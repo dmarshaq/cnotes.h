@@ -12,7 +12,8 @@ int value __attribute__((vector_size(16))) = {1, 2, 3, 4};
 
 // Flagged in Clang, but is allowed in GCC.
 // In GCC is viewed as pointer to vector of 4 int.
-int *vec __attribute__((vector_size(16))) = (void *)0;
+// `__vector_size__` is alternative spelling too,
+int *vec __attribute__((__vector_size__(16))) = (void *)0;
 
 int test_member_access(void) {
     int a = value[0];
@@ -20,3 +21,5 @@ int test_member_access(void) {
     value = value * a;
     value += *vec;
 }
+
+

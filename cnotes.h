@@ -9060,9 +9060,13 @@ const Cn_Token_Literal CN_KEYWORD_TOKENS[] = {
 #endif
 
     { CN_TOKEN_RESTRICT,        CN_STR_BUFFER("__restrict") },
+    { CN_TOKEN_RESTRICT,        CN_STR_BUFFER("__restrict__") },
     { CN_TOKEN_INLINE,          CN_STR_BUFFER("__inline") },
     { CN_TOKEN_INLINE,          CN_STR_BUFFER("__inline__") },
+    { CN_TOKEN_VOLATILE,        CN_STR_BUFFER("__volatile") },
     { CN_TOKEN_VOLATILE,        CN_STR_BUFFER("__volatile__") },
+    { CN_TOKEN_SIGNED,          CN_STR_BUFFER("__signed") },
+    { CN_TOKEN_SIGNED,          CN_STR_BUFFER("__signed__") },
 };
 
 const Cn_Token_Literal CN_LITERAL_TOKENS[] = {
@@ -12407,6 +12411,10 @@ CNDEF bool cn__analyze_complete_tag(Cn_Ast_Node *tag_specifier, Cn_Binding_Idx b
         cn_analyze_layout_default(type, (Cn_Layout_Opt) {0});
     }
 
+    // Remember which specifier defined the tag, used for "previous definition" diagnostics.
+    // and to recognize the same specifier being re-analyzed for another declarator.
+    cn_binding_get(binding_idx)->src = tag_specifier;
+
     cn_array_list_append(&cn__tu_data->binding_defined_idx_list, binding_idx);
     return true;
 }
@@ -12420,6 +12428,7 @@ CNDEF bool cn__analyze_complete_tag(Cn_Ast_Node *tag_specifier, Cn_Binding_Idx b
 CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts) {
     Cn_Ast_Struct_Specifier *struct_spec = cn_ast_as(Struct_Specifier, ts);
     Cn_String tag = struct_spec->identifier->name;
+
     Cn_Binding_Idx binding_idx = cn_binding_declare_tag(tag, CN_STRUCT);
     if (binding_idx == CN_BINDING_NIL_IDX) goto error;
  
@@ -12427,10 +12436,15 @@ CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts) {
     // Type is stored in type arena, so its pointer stays valid.
     Cn_Binding *binding = cn_binding_get(binding_idx);
     Cn_Type *type = binding->type;
+
+    // Same specifier analyze again, for example in `typedef struct S {...} A, *B`, 
+    // case each declarator A and B get same specifier analyzed twice, not a redefinition.
+    if (binding->src == ts) return type;
  
     if (struct_spec->member_declarations.length > 0) {
         if ((type->flags & CN_TYPE_COMPLETE) && binding->scope_idx == CN_SCOPE_STACK_CURRENT_IDX) {
             cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, ts, CN_DC_REDEFINITION, "Redefinition of 'struct %.*s' is not allowed within the same scope.", CN_STR_UNPACK(tag));
+            if (binding->src != NULL) cn_diagnostic_node(CN_DIAGNOSTIC_INFO, binding->src, CN_DC_REDEFINITION, "Previous struct definition is here.");
             goto error;
         }
  
@@ -12497,10 +12511,13 @@ CNDEF Cn_Type *cn__analyze_type_from_union(Cn_Ast_Node *ts) {
     // IMPORTANT: Binding itself is not kept, member analysis can add bindings and move binding list.
     Cn_Binding *binding = cn_binding_get(binding_idx);
     Cn_Type *type = binding->type;
+
+    if (binding->src == ts) return type;
  
     if (union_spec->member_declarations.length > 0) {
         if ((type->flags & CN_TYPE_COMPLETE) && binding->scope_idx == CN_SCOPE_STACK_CURRENT_IDX) {
             cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, ts, CN_DC_REDEFINITION, "Redefinition of 'union %.*s' is not allowed within the same scope.", CN_STR_UNPACK(tag));
+            if (binding->src != NULL) cn_diagnostic_node(CN_DIAGNOSTIC_INFO, binding->src, CN_DC_REDEFINITION, "Previous union definition is here.");
             goto error;
         }
  
@@ -12567,10 +12584,13 @@ CNDEF Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts) {
     // IMPORTANT: Binding itself is not kept, enumerators add bindings and can move binding list.
     Cn_Binding *binding = cn_binding_get(binding_idx);
     Cn_Type *type = binding->type;
+
+    if (binding->src == ts) return type;
  
     if (enum_spec->flags & CN_AST_ENUM_HAS_DEFINITION) {
         if ((type->flags & CN_TYPE_COMPLETE) && binding->scope_idx == CN_SCOPE_STACK_CURRENT_IDX) {
             cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, ts, CN_DC_REDEFINITION, "Redefinition of 'enum %.*s' is not allowed within the same scope.", CN_STR_UNPACK(tag));
+            if (binding->src != NULL) cn_diagnostic_node(CN_DIAGNOSTIC_INFO, binding->src, CN_DC_REDEFINITION, "Previous enum definition is here.");
             goto error;
         }
  
@@ -20866,6 +20886,9 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
                             Revised `cn_get_attribute` and `cn_get_attribute_info` to now take attribute specifiers instead of any ast node.
                             Added array to pointer decaying during typechecking.
                             Fixed binary typechecking for relational operations, additions and subtractions.
+                            Fixed same type specifier being re-analyzed causing redefinition error in tagged types.
+                            Added "previous definition here" info diagnostic to pin point where redefinition is comming from.
+                            Fixed `cn__analyze_complete_tag` now it is tracking type specifier that completed tag binding.
         0.3.0 (2026-11-27)  Revised whole documentation throughout public API:
                                 - All items now contain entries.
                                 - All items now contain `SINCE` tag, marking when entry was added.
