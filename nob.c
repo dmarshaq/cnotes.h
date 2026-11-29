@@ -2152,12 +2152,28 @@ int doc_command(int *argc, char ***argv) {
         }
 
         // Internal `cn__` declarations are not documented.
-        if (symbol.data[3] == '_') continue;
+        if (symbol.data[3] == '_') {
+            nob_log(NOB_WARNING, "Documented symbol '%.*s' is internal, skipping it.", DOC_SV_UNPACK(symbol));
+            continue;
+        }
 
         Nob_String_View signature = doc_make_signature(decl, kind, &signature_sb);
         if (!doc_parse_entry(symbol, signature, doc, &doc_entry)) return -1;
         doc_entry.kind   = kind;
         doc_entry.module = module;
+
+        // Emitting warning if declaration.
+        bool has_since_tag = false;
+        nob_da_foreach(Doc_Tag, t, &doc_entry.tags) {
+            if (t->kind == SINCE) {
+                has_since_tag = true;
+                break;
+            }
+        }
+
+        if (!has_since_tag) {
+            nob_log(NOB_WARNING, "Documented symbol '%.*s' doesn't contain SINCE tag.", DOC_SV_UNPACK(symbol));
+        }
 
         if (entry_count > 0) fputs(",\n", json);
         doc_print_json_entry(json, &doc_entry);

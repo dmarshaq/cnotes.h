@@ -2506,13 +2506,13 @@ CNDEF bool cn_type_is_compatible_no_qualifiers(const Cn_Type *a, const Cn_Type *
 CNDEF Cn_Type *cn_type_greatest_arithmetic_rank(const Cn_Type *a, const Cn_Type *b);
 
 /**
- * Checks whether `type` is scalar: arithmetic, pointer or `bool`.
+ * Checks whether `type` is scalar: arithmetic, pointer, bool or opaque.
  *
  * RETURNS: `true` if type is scalar, `false` otherwise.
  *
  * SINCE: 0.3.0
  */
-CNDEF bool cn_type_is_scalar(Cn_Type *type);
+CNDEF bool cn_type_is_scalar(const Cn_Type *type);
 
 /**
  * ============================================
@@ -4721,9 +4721,12 @@ typedef enum {
  *
  * IMPORTANT: Each registered hook will be called at least once.
  *
- * PARAM ast_is_modified [out]: Set to `true` if AST modifications occured.
+ * PARAM ast_is_modified [out]: 
  *
- * PARAM first: Is `true` if and only if this is the first call of this specific hook.
+ *      Set to `true` if AST modifications occured.
+ *
+ * PARAM first: 
+ *      Is `true` if and only if this is the first call of this specific hook.
  *
  * NOTE: The reason why `node_ptr` is `Cn_Ast_Node **` is because the hook
  * can completely delete the AST node by setting `*node_ptr = NULL`.
@@ -4782,7 +4785,10 @@ typedef Cn_Hook_Response (Cn_Hook_Analyze_Declarator)(const Cn_Ast_Node *declara
  * Member at index `i` of the type comes from the `i`-th member declarator of `tag_specifier`, in declaration
  * order, so member specific attributes can be found on those declarators.
  *
- * PARAM type [in out]: Laid out and marked with `CN_TYPE_COMPLETE`. Left incomplete if not handled by the hook.
+ * PARAM type [in out]: 
+ *
+ *      Laid out and marked with `CN_TYPE_COMPLETE`.
+ *      Left incomplete if not handled by the hook.
  *
  * SINCE: 0.3.0
  */
@@ -4900,9 +4906,11 @@ CNDEF bool cn__analyze_declaration_opt(void *declaration_specifiers, Cn_Analyze_
  *
  * Modifies the global state and performs typechecking.
  *
- * RETURNS: `true` on success, `false` if any errors occurred.
+ * PARAM function_binding_idx [out]: 
  *
- * PARAM function_binding_idx [out]: Function binding on success.
+ *      Function binding on success.
+ *
+ * RETURNS: `true` on success, `false` if any errors occurred.
  *
  * SINCE: 0.3.0
  */
@@ -4951,12 +4959,18 @@ CNDEF Cn_Type *cn__analyze_to_type_opt(Cn_Ast_Qualifier_Flags qualifier, void *t
 /**
  * Optional values of `cn_analyze_layout_default`, zeroed options give natural C layout.
  *
- * MEMBER max_align: Caps natural alignment of every member, `0` for no cap, `1` packs the type.
+ * MEMBER max_align: 
  *
- * MEMBER min_align: Minimal alignment of the whole type, `0` for none.
+ *      Caps natural alignment of every member, `0` for no cap, `1` packs the type.
  *
- * MEMBER member_aligns [optional]: Array with one entry per member, explicit alignment of the member,
- * `0` entry keeps natural alignment. Explicit alignment is not capped by `max_align`.
+ * MEMBER min_align: 
+ *
+ *      Minimal alignment of the whole type, `0` for none.
+ *
+ * MEMBER member_aligns [optional]: 
+ *
+ *      Array with one entry per member, explicit alignment of the member,
+ *      `0` entry keeps natural alignment. Explicit alignment is not capped by `max_align`.
  *
  * SINCE: 0.3.0
  */
@@ -4973,9 +4987,13 @@ typedef struct {
  * all start at `0`. Size is padded to the alignment of the type. Enum takes size and alignment
  * of its member type, only `min_align` option applies to it.
  *
- * PARAM type [in out]: Gets its `size`, `align` and struct member offsets, then is marked with `CN_TYPE_COMPLETE`.
+ * PARAM type [in out]:
  *
- * NOTE: Meant to be called by layout analyze hooks with custom options, see `Cn_Hook_Analyze_Layout`.
+ *      Gets its `size`, `align` and struct member offsets, then is marked with `CN_TYPE_COMPLETE`.
+ *
+ * NOTE: 
+ *
+ *      Meant to be called by layout analyze hooks with custom options, see `Cn_Hook_Analyze_Layout`.
  *
  * SINCE: 0.3.0
  */
@@ -5074,11 +5092,17 @@ typedef enum {
 /**
  * Struct definition of emitter.
  *
- * MEMBER written_length: Total length written during the whole emit.
+ * MEMBER written_length: 
  *
- * MEMBER indent: Indentation level to be added.
+ *      Total length written during the whole emit.
  *
- * MEMBER ctx: User data or context that is shared with every write call made by emitter.
+ * MEMBER indent: 
+ *
+ *      Indentation level to be added.
+ *
+ * MEMBER ctx:
+ *
+ *      User data or context that is shared with every write call made by emitter.
  * 
  * SINCE: 0.3.0
  */
@@ -5685,6 +5709,8 @@ typedef enum {
  * PARAM min_precedence: Lowest precedence of binary operators that are parsed, `-1` to parse all of them.
  *
  * RETURNS: Parsed expression, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Node *cn_parse_expression(Cn_Lexer *lexer, int min_precedence, Cn_Parse_Expression_Flags flags);
 
@@ -5802,6 +5828,8 @@ CNDEF Cn_Ast_Node *cn_parse_expression(Cn_Lexer *lexer, int min_precedence, Cn_P
  * RETURNS: Parsed expression, `NULL` on error.
  *
  * NOTE: Naturally, this function constructs right leaning tree on binary expressions.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Node *cn_parse_expression_increasing_precedence(Cn_Lexer *lexer, void * left, int min_precedence, Cn_Parse_Expression_Flags flags);
 
@@ -5811,6 +5839,8 @@ CNDEF Cn_Ast_Node *cn_parse_expression_increasing_precedence(Cn_Lexer *lexer, vo
  * Detects and parses unary operators, but doesn't parse binary or postfix expressions.
  *
  * RETURNS: Parsed expression, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Node *cn_parse_expression_leaf(Cn_Lexer *lexer, Cn_Parse_Expression_Flags flags);
 
@@ -5827,6 +5857,8 @@ CNDEF Cn_Ast_Node *cn_parse_expression_leaf(Cn_Lexer *lexer, Cn_Parse_Expression
  * RETURNS: Parsed list of init declarators.
  *
  * PARAM ok [out]: `true` on success, `false` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Nodes cn_parse_finish_init_declarators(Cn_Lexer *lexer, void *declarator, bool *ok, void *declaration_specifiers);
 
@@ -5842,6 +5874,8 @@ CNDEF Cn_Ast_Nodes cn_parse_finish_init_declarators(Cn_Lexer *lexer, void *decla
  * RETURNS: Parsed list of init declarators.
  *
  * PARAM ok [out]: `true` on success, `false` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Nodes cn_parse_init_declarators(Cn_Lexer *lexer, bool *ok, void *declaration_specifiers);
 
@@ -5856,6 +5890,8 @@ CNDEF Cn_Ast_Nodes cn_parse_init_declarators(Cn_Lexer *lexer, bool *ok, void *de
  * ```
  *
  * RETURNS: Parsed init declarator, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Init_Declarator *cn_parse_finish_init_declarator(Cn_Lexer *lexer, Cn_Ast_Declarator *declarator, void *declaration_specifiers);
 
@@ -5869,6 +5905,8 @@ CNDEF Cn_Ast_Init_Declarator *cn_parse_finish_init_declarator(Cn_Lexer *lexer, C
  * ```
  *
  * RETURNS: Parsed init declarator, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Init_Declarator *cn_parse_init_declarator(Cn_Lexer *lexer, void *declaration_specifiers);
 
@@ -5883,6 +5921,8 @@ CNDEF Cn_Ast_Init_Declarator *cn_parse_init_declarator(Cn_Lexer *lexer, void *de
  * ```
  *
  * RETURNS: Parsed initializer, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Initializer *cn_parse_initializer(Cn_Lexer *lexer);
 
@@ -5898,6 +5938,8 @@ CNDEF Cn_Ast_Initializer *cn_parse_initializer(Cn_Lexer *lexer);
  * RETURNS: Parsed list of designations.
  *
  * PARAM ok [out]: `true` on success, `false` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Nodes cn_parse_designations(Cn_Lexer *lexer, bool *ok);
 
@@ -5911,6 +5953,8 @@ CNDEF Cn_Ast_Nodes cn_parse_designations(Cn_Lexer *lexer, bool *ok);
  * ```
  *
  * RETURNS: Parsed designation, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Designation *cn_parse_designation(Cn_Lexer *lexer);
 
@@ -5926,6 +5970,8 @@ CNDEF Cn_Ast_Designation *cn_parse_designation(Cn_Lexer *lexer);
  * RETURNS: Parsed list of designators.
  *
  * PARAM ok [out]: `true` on success, `false` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Nodes cn_parse_designators(Cn_Lexer *lexer, bool *ok);
 
@@ -5941,6 +5987,8 @@ CNDEF Cn_Ast_Nodes cn_parse_designators(Cn_Lexer *lexer, bool *ok);
  * ```
  *
  * RETURNS: Parsed designator, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Designator *cn_parse_designator(Cn_Lexer *lexer);
 
@@ -5952,6 +6000,8 @@ CNDEF Cn_Ast_Designator *cn_parse_designator(Cn_Lexer *lexer);
  * RETURNS: `true` if tokens indicate start of a designator, `false` otherwise.
  *
  * NOTE: Doesn't alter state of `lexer`.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF bool cn_parse_starts_designator(Cn_Lexer *lexer);
 
@@ -5971,6 +6021,8 @@ CNDEF bool cn_parse_starts_designator(Cn_Lexer *lexer);
  * NOTE: `NULL` can be returned on success, only in case of a completely empty abstract declarator,
  * meaning abstract declarator without direct declarator. In that case no tokens are consumed, since
  * nothing is parsed.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Declarator *cn_parse_declarator(Cn_Lexer *lexer, bool *ok);
 
@@ -5984,6 +6036,8 @@ CNDEF Cn_Ast_Declarator *cn_parse_declarator(Cn_Lexer *lexer, bool *ok);
  * ```
  *
  * RETURNS: Parsed pointer, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Pointer *cn_parse_pointer(Cn_Lexer *lexer);
 
@@ -6003,6 +6057,8 @@ CNDEF Cn_Ast_Pointer *cn_parse_pointer(Cn_Lexer *lexer);
  *
  * PARAM is_abstract [out]: `true` if no identifier was found at the end of the direct declarator,
  * `false` otherwise.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Node *cn_parse_direct_declarator(Cn_Lexer *lexer, bool *is_abstract);
 
@@ -6010,6 +6066,8 @@ CNDEF Cn_Ast_Node *cn_parse_direct_declarator(Cn_Lexer *lexer, bool *is_abstract
  * Parses identifier from the current token of `lexer`.
  *
  * RETURNS: Parsed identifier, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Identifier *cn_parse_identifier(Cn_Lexer *lexer);
 
@@ -6017,6 +6075,8 @@ CNDEF Cn_Ast_Identifier *cn_parse_identifier(Cn_Lexer *lexer);
  * Parses integer from the current token of `lexer`.
  *
  * RETURNS: Parsed integer, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Integer *cn_parse_integer(Cn_Lexer *lexer);
 
@@ -6024,6 +6084,8 @@ CNDEF Cn_Ast_Integer *cn_parse_integer(Cn_Lexer *lexer);
  * Parses float from the current token of `lexer`.
  *
  * RETURNS: Parsed float, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Float *cn_parse_float(Cn_Lexer *lexer);
 
@@ -6033,6 +6095,8 @@ CNDEF Cn_Ast_Float *cn_parse_float(Cn_Lexer *lexer);
  * RETURNS: Parsed character, `NULL` on error.
  *
  * NOTE: Value of the char is parsed, so any escape sequence is converted.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Char *cn_parse_character(Cn_Lexer *lexer);
 
@@ -6042,6 +6106,8 @@ CNDEF Cn_Ast_Char *cn_parse_character(Cn_Lexer *lexer);
  * RETURNS: Parsed string, `NULL` on error.
  *
  * NOTE: Any neighboring string tokens are concatenated, until a non-string token is reached.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_String *cn_parse_string(Cn_Lexer *lexer);
 
@@ -6061,6 +6127,8 @@ CNDEF Cn_Ast_String *cn_parse_string(Cn_Lexer *lexer);
  * ```
  *
  * RETURNS: Parsed declaration specifiers, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Declaration_Specifiers *cn_parse_declaration_specifiers(Cn_Lexer *lexer);
 
@@ -6080,6 +6148,8 @@ CNDEF Cn_Ast_Declaration_Specifiers *cn_parse_declaration_specifiers(Cn_Lexer *l
  * RETURNS: `0` on success, `1` if token wasn't accepted, `2` on error.
  *
  * PARAM output [in out]: Parsed storage specifier is added to the flags.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF int cn_parse_try_storage_specifier(Cn_Lexer *lexer, Cn_Ast_Storage_Specifier_Flags *output);
 
@@ -6098,6 +6168,8 @@ CNDEF int cn_parse_try_storage_specifier(Cn_Lexer *lexer, Cn_Ast_Storage_Specifi
  * RETURNS: `0` on success, `1` if token wasn't accepted, `2` on error.
  *
  * PARAM output [in out]: Parsed qualifier is added to the flags.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF int cn_parse_try_qualifier(Cn_Lexer *lexer, Cn_Ast_Qualifier_Flags *output);
 
@@ -6114,11 +6186,15 @@ CNDEF int cn_parse_try_qualifier(Cn_Lexer *lexer, Cn_Ast_Qualifier_Flags *output
  * RETURNS: `0` on success, `1` if token wasn't accepted, `2` on error.
  *
  * PARAM output [in out]: Parsed function specifier is added to the flags.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF int cn_parse_try_function_specifier(Cn_Lexer *lexer, Cn_Ast_Function_Specifier_Flags *output);
 
 /**
  * Helper struct for accumulating primitive type specifier info during parsing.
+ *
+ * SINCE: 0.3.0
  */
 typedef struct {
     Cn_Ast_Type_Kind  kind;
@@ -6165,6 +6241,8 @@ typedef struct {
  *
  * TODO: Refactor implementation of this function and its interface.
  * It can be simpler, without need of the helper primitive type info struct.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Primitive_Type_Info *primitive_info, Cn_Ast_Node **type_specifier);
 
@@ -6178,6 +6256,8 @@ CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Primitive_Type_Info *p
  * ```
  *
  * RETURNS: Parsed type name, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Type_Name *cn_parse_type_name(Cn_Lexer *lexer);
 
@@ -6191,6 +6271,8 @@ CNDEF Cn_Ast_Type_Name *cn_parse_type_name(Cn_Lexer *lexer);
  * ```
  *
  * RETURNS: Parsed specifier qualifier, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Specifier_Qualifier *cn_parse_specifier_qualifier(Cn_Lexer *lexer);
 
@@ -6210,9 +6292,11 @@ CNDEF Cn_Ast_Specifier_Qualifier *cn_parse_specifier_qualifier(Cn_Lexer *lexer);
  *
  * RETURNS: Parsed list of parameter declarations.
  *
- * PARAM variadic [out]: `true` if list ends with `...`.
+ * PARAM variadic   [out]: `true` if list ends with `...`.
  *
- * PARAM ok [out]: `true` on success, `false` on error.
+ * PARAM ok         [out]: `true` on success, `false` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Nodes cn_parse_parameter_declarations(Cn_Lexer *lexer, bool *variadic, bool *ok);
 
@@ -6226,6 +6310,8 @@ CNDEF Cn_Ast_Nodes cn_parse_parameter_declarations(Cn_Lexer *lexer, bool *variad
  * ```
  *
  * RETURNS: Parsed parameter declaration, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Parameter_Declaration *cn_parse_parameter_declaration(Cn_Lexer *lexer);
 
@@ -6247,6 +6333,8 @@ CNDEF Cn_Ast_Parameter_Declaration *cn_parse_parameter_declaration(Cn_Lexer *lex
  * ```
  *
  * RETURNS: Parsed `struct` or `union` specifier, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Node *cn_parse_struct_or_union_specifier(Cn_Lexer *lexer);
 
@@ -6260,6 +6348,8 @@ CNDEF Cn_Ast_Node *cn_parse_struct_or_union_specifier(Cn_Lexer *lexer);
  * ```
  *
  * RETURNS: Parsed member declaration, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Member_Declaration *cn_parse_member_declaration(Cn_Lexer *lexer);
 
@@ -6275,6 +6365,8 @@ CNDEF Cn_Ast_Member_Declaration *cn_parse_member_declaration(Cn_Lexer *lexer);
  * RETURNS: Parsed list of member declarators.
  *
  * PARAM ok [out]: `true` on success, `false` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Nodes cn_parse_member_declarators(Cn_Lexer *lexer, bool *ok);
 
@@ -6289,6 +6381,8 @@ CNDEF Cn_Ast_Nodes cn_parse_member_declarators(Cn_Lexer *lexer, bool *ok);
  * ```
  *
  * RETURNS: Parsed member declarator, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Member_Declarator *cn_parse_member_declarator(Cn_Lexer *lexer);
 
@@ -6304,6 +6398,8 @@ CNDEF Cn_Ast_Member_Declarator *cn_parse_member_declarator(Cn_Lexer *lexer);
  * ```
  *
  * RETURNS: Parsed `enum` specifier, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Node *cn_parse_enum_specifier(Cn_Lexer *lexer);
 
@@ -6317,6 +6413,8 @@ CNDEF Cn_Ast_Node *cn_parse_enum_specifier(Cn_Lexer *lexer);
  * ```
  *
  * RETURNS: Parsed enumerator, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Enumerator *cn_parse_enumerator(Cn_Lexer *lexer);
 
@@ -6332,6 +6430,8 @@ CNDEF Cn_Ast_Enumerator *cn_parse_enumerator(Cn_Lexer *lexer);
  * RETURNS: Parsed list of attribute specifiers.
  *
  * PARAM ok [out]: `true` on success, `false` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Nodes cn_parse_attribute_specifiers(Cn_Lexer *lexer, bool *ok);
 
@@ -6345,6 +6445,8 @@ CNDEF Cn_Ast_Nodes cn_parse_attribute_specifiers(Cn_Lexer *lexer, bool *ok);
  * ```
  *
  * RETURNS: Parsed attribute specifier, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Attribute_Specifier *cn_parse_attribute_specifier(Cn_Lexer *lexer);
 
@@ -6360,6 +6462,8 @@ CNDEF Cn_Ast_Attribute_Specifier *cn_parse_attribute_specifier(Cn_Lexer *lexer);
  * RETURNS: Parsed list of attributes.
  *
  * PARAM ok [out]: `true` on success, `false` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Nodes cn_parse_attributes(Cn_Lexer *lexer, bool *ok);
 
@@ -6373,6 +6477,8 @@ CNDEF Cn_Ast_Nodes cn_parse_attributes(Cn_Lexer *lexer, bool *ok);
  * ```
  *
  * RETURNS: Parsed attribute, `NULL` on error.
+ *
+ * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Attribute *cn_parse_attribute(Cn_Lexer *lexer);
 
@@ -6390,8 +6496,10 @@ CNDEF Cn_Ast_Attribute *cn_parse_attribute(Cn_Lexer *lexer);
  *
  * NOTE: Keyword only disables pedantic diagnostics in GCC, so it is not stored as a node,
  * callers set `CN_AST_GNU_EXTENSION` flag on the node that follows it.
+ *
+ * SINCE: 0.3.0
  */
-CNDEF bool cn__parse_gnu_extension(Cn_Lexer *lexer);
+CNDEF bool cn_parse_gnu_extension(Cn_Lexer *lexer);
 
 /**
  * Parses GNU `typeof` specifier from the current token of `lexer`.
@@ -6652,10 +6760,14 @@ CNDEF bool cn_parse_float_literal(Cn_String literal, double *out);
  *
  * RETURNS: `true` on success, `false` on error.
  *
- * PARAM out [out]: Value of the literal. It is 64 bits wide, because multi-character
- * literal can occupy more than one byte.
+ * PARAM out            [out]: 
  *
- * PARAM unit_count_out [out]: Number of character units in the literal.
+ *      Value of the literal. It is 64 bits wide, because multi-character
+ *      literal can occupy more than one byte.
+ *
+ * PARAM unit_count_out [out]: 
+ *
+ *      Number of character units in the literal.
  *
  * AI: Generated.
  *
@@ -6672,15 +6784,19 @@ CNDEF bool cn_parse_char_literal(Cn_String literal, uint64_t *out, int *unit_cou
 /**
  * Optional values that can be set for most of the `cn_build_*` functions.
  *
- * MEMBER alloc: Defines whether call to build function should allocate memory internally,
- * in permanent arena, for any supplied data. If set to `false`, the function trusts its user 
- * to manage passed memory, for example any names, snippets of code, etc.
- * Setting it to `false` is helpful if certain piece of code is inserted a lot.
- * For example, it prevents build function from allocating memory over and over again
- * for the same piece of string data.
+ * MEMBER alloc: 
  *
- * MEMBER file: File and line indicate where specific build function was called from,
- * used to trace meta program code insertions.
+ *      Defines whether call to build function should allocate memory internally,
+ *      in permanent arena, for any supplied data. If set to `false`, the function trusts its user 
+ *      to manage passed memory, for example any names, snippets of code, etc.
+ *      Setting it to `false` is helpful if certain piece of code is inserted a lot.
+ *      For example, it prevents build function from allocating memory over and over again
+ *      for the same piece of string data.
+ *
+ * MEMBER file: 
+ *
+ *      File and line indicate where specific build function was called from,
+ *      used to trace meta program code insertions.
  *
  * SINCE: 0.3.0
  */
@@ -10117,8 +10233,8 @@ CNDEF bool cn_type_is_arithmetic(const Cn_Type *type) {
 }
 
 CNDEF bool cn_type_is_assignable(const Cn_Type *to, const Cn_Type *from) {
-    to = cn_type_unqualified(to);
-    from = cn_type_unqualified(from);
+    to    = cn_type_unqualified(to);
+    from  = cn_type_unqualified(from);
 
     if (to == from) return true;
 
@@ -10272,7 +10388,6 @@ CNDEF bool cn_type_is_compatible_no_qualifiers(const Cn_Type *a, const Cn_Type *
 }
 
 CNDEF Cn_Type *cn_type_greatest_arithmetic_rank(const Cn_Type *a, const Cn_Type *b) {
-    // AI: Generated.
     // Opaque rank is unknown, so result is trusted to be opaque.
     if (a->kind == CN_OPAQUE) return (Cn_Type *)a;
     if (b->kind == CN_OPAQUE) return (Cn_Type *)b;
@@ -10294,10 +10409,8 @@ CNDEF Cn_Type *cn_type_greatest_arithmetic_rank(const Cn_Type *a, const Cn_Type 
     return (Cn_Type *)(!((const Cn_Type_Integer *)a)->is_signed ? a : b);
 }
 
-CNDEF bool cn_type_is_scalar(Cn_Type *type) {
-    // Opaque is trusted to be a scalar, 
-    // for example `__builtin_mul_overflow` used as a condition.
-    return cn_type_is_arithmetic(type) || type->kind == CN_POINTER || type->kind == CN_OPAQUE;
+CNDEF bool cn_type_is_scalar(const Cn_Type *type) {
+    return cn_type_is_arithmetic(type) || type->kind == CN_POINTER;
 }
 
 /**
@@ -12857,6 +12970,15 @@ error:
     return NULL;
 }
 
+CNDEF Cn_Type *cn__analyze_decay_to_pointer(Cn_Type *type) { 
+    if (type->kind == CN_ARRAY) {
+        Cn_Type ptr = cn_type_make_pointer(type->array.element_type);
+        return cn_analyze_intern_type(&ptr);
+    }
+
+    return type;
+}
+
 CNDEF Cn_Type *cn__analyze_integer_promote(Cn_Type *type) {
     // Integer types of rank lower than int (and _Bool) promote to int.
     if (type->kind == CN_BOOL) {
@@ -12999,37 +13121,39 @@ CNDEF bool cn__analyze_is_modifiable_lvalue(Cn_Ast_Node *expression) {
 CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_BINARY);
 
-    Cn_Type *left = cn_analyze_typecheck_expression(cn_ast_as(Binary, node)->left);
+    Cn_Ast_Binary *binary = cn_ast_as(Binary, node);
+
+    Cn_Type *left = cn_analyze_typecheck_expression(binary->left);
     if (left == NULL) goto error;
 
-    Cn_Type *right = cn_analyze_typecheck_expression(cn_ast_as(Binary, node)->right);
+    Cn_Type *right = cn_analyze_typecheck_expression(binary->right);
     if (right == NULL) goto error;
 
     // Dropping qualifiers for binary typechecing.
-    left = cn_type_unqualified(left);
+    left  = cn_type_unqualified(left);
     right = cn_type_unqualified(right);
 
-    // AI: Generated.
-    // Opaque operands are trusted, see `cn__analyze_is_opaque`.
-    bool left_opaque  = left->kind  == CN_OPAQUE;
-    bool right_opaque = right->kind == CN_OPAQUE;
+    // Decaying to pointers if types are arrays, only will decay array to pointer type.
+    left  = cn__analyze_decay_to_pointer(left);
+    right = cn__analyze_decay_to_pointer(right);
 
-    switch (cn_ast_as(Binary, node)->operator) {
+    switch (binary->operator) {
         case CN_AST_BINARY_OP_ADDITION: 
             {
-                if (cn_type_is_arithmetic(left) && cn_type_is_arithmetic(right)) {
-                    return cn_type_greatest_arithmetic_rank(left, right);
-                }
+                if (cn_type_is_arithmetic(left) && cn_type_is_arithmetic(right))
+                    return binary->type = cn_type_greatest_arithmetic_rank(left, right);
+
                 if (left->kind == CN_POINTER || right->kind == CN_POINTER) {
                     Cn_Type *ptr_type   = left->kind == CN_POINTER ? left  : right;
                     Cn_Type *other_type = left->kind == CN_POINTER ? right : left;
-                    // AI: Generated.
+                    
                     // Opaque is trusted to be an integer.
-                    if (other_type->kind != CN_INTEGER && other_type->kind != CN_OPAQUE) {
-                        cn__analyze_error_illegal_binary(node, left, right, "pointer addition");
-                        goto error;
+                    if (other_type->kind == CN_INTEGER || other_type->kind == CN_OPAQUE) {
+                        return binary->type = ptr_type;
                     }
-                    return ptr_type;
+
+                    cn__analyze_error_illegal_binary(node, left, right, "pointer addition");
+                    goto error;
                 }
                 cn__analyze_error_illegal_binary(node, left, right, "addition");
                 goto error;
@@ -13037,60 +13161,62 @@ CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
 
         case CN_AST_BINARY_OP_SUBTRACTION: 
             {
-                if (cn_type_is_arithmetic(left) && cn_type_is_arithmetic(right)) {
-                    return cn_type_greatest_arithmetic_rank(left, right);
+                if (cn_type_is_arithmetic(left) && cn_type_is_arithmetic(right))
+                    return binary->type = cn_type_greatest_arithmetic_rank(left, right);
+                
+                if (left->kind == CN_POINTER) {
+                    // If right is opaque, we don't know if resulting type is ptrdiff or ptr.
+                    // So return opaque.
+                    if (right->kind == CN_OPAQUE)
+                        return binary->type = right;
+
+                    if (right->kind == CN_POINTER) 
+                        return binary->type = cn_analyze_intern_type(&CN_TYPE_PTRDIFF);
+
+                    if (right->kind == CN_INTEGER)
+                        return binary->type = left;
+
+
+                    cn__analyze_error_illegal_binary(node, left, right, "pointer subtraction");
+                    goto error;
                 }
-                if (left->kind == CN_POINTER || right->kind == CN_POINTER) {
-                    Cn_Type *ptr_type   = left->kind == CN_POINTER ? left  : right;
-                    Cn_Type *other_type = left->kind == CN_POINTER ? right : left;
-                    // AI: Generated.
-                    // 'p - opaque' is either a pointer or a difference, so result is opaque.
-                    // 'opaque - p' is only valid as a difference of two pointers.
-                    if (other_type->kind == CN_OPAQUE) {
-                        if (left->kind == CN_POINTER) return other_type;
-                        return cn_analyze_intern_type((Cn_Type *)&CN_TYPE_PTRDIFF);
-                    }
-                    if (other_type->kind != CN_INTEGER) {
-                        if (other_type->kind == CN_POINTER) {
-                            return cn_analyze_intern_type((Cn_Type *)&CN_TYPE_PTRDIFF);
-                        }
-                        cn__analyze_error_illegal_binary(node, left, right, "pointer subtraction");
-                        goto error;
-                    }
-                    return ptr_type;
+
+                // If left is opaque and right is ptr then only non error result
+                // is if left happens to be ptr too, so trusting that we return ptrdiff.
+                if (left->kind == CN_OPAQUE && right->kind == CN_POINTER) {
+                    return binary->type = cn_analyze_intern_type(&CN_TYPE_PTRDIFF);
                 }
+
                 cn__analyze_error_illegal_binary(node, left, right, "subtraction");
                 goto error;
             }
 
         case CN_AST_BINARY_OP_ARRAY_SUB: 
             {
-                // AI: Generated (opaque cases).
-                if (left->kind != CN_POINTER && left->kind != CN_ARRAY && !left_opaque) {
+                if (left->kind != CN_POINTER && left->kind != CN_OPAQUE) {
                     cn__analyze_error_illegal_binary(node, left, right, "array subscript (left operand must be a pointer or array)");
                     goto error;
                 }
-                if (right->kind != CN_INTEGER && !right_opaque) {
+
+                if (right->kind != CN_INTEGER && right->kind != CN_OPAQUE) {
                     cn__analyze_error_illegal_binary(node, left, right, "array subscript (subscript must be an integer)");
                     goto error;
                 }
 
                 // Element type of opaque is unknown.
-                if (left_opaque) return left;
+                if (left->kind == CN_OPAQUE) return binary->type = left;
 
-                return left->kind == CN_POINTER ? left->pointer.ptr_to : left->array.element_type;
+                return binary->type = left->pointer.ptr_to;
             }
 
         // Arithmetic, usual arithmetic conversions.
         case CN_AST_BINARY_OP_MULTIPLICATION:
         case CN_AST_BINARY_OP_DIVISION: 
             {
-                if (cn_type_is_arithmetic(left) && cn_type_is_arithmetic(right)) {
-                    return cn__analyze_usual_arithmetic_conversion(left, right);
-                }
-                cn__analyze_error_illegal_binary(node, left, right,
-                        cn_ast_as(Binary, node)->operator == CN_AST_BINARY_OP_MULTIPLICATION
-                        ? "multiplication" : "division");
+                if (cn_type_is_arithmetic(left) && cn_type_is_arithmetic(right))
+                    return binary->type = cn__analyze_usual_arithmetic_conversion(left, right);
+
+                cn__analyze_error_illegal_binary(node, left, right, binary->operator == CN_AST_BINARY_OP_MULTIPLICATION ? "multiplication" : "division");
                 goto error;
             }
 
@@ -13100,10 +13226,11 @@ CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
         case CN_AST_BINARY_OP_BIT_XOR:
         case CN_AST_BINARY_OP_BIT_OR: 
             {
-                // AI: Generated (opaque cases).
-                if ((left->kind == CN_INTEGER || left_opaque) && (right->kind == CN_INTEGER || right_opaque)) {
-                    return cn__analyze_usual_arithmetic_conversion(left, right);
+                if ((left->kind == CN_INTEGER || left->kind == CN_OPAQUE) && 
+                        (right->kind == CN_INTEGER || right->kind == CN_OPAQUE)) {
+                    return binary->type = cn__analyze_usual_arithmetic_conversion(left, right);
                 }
+
                 cn__analyze_error_illegal_binary(node, left, right, "integer operation");
                 goto error;
             }
@@ -13113,71 +13240,57 @@ CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
         case CN_AST_BINARY_OP_LSHIFT:
         case CN_AST_BINARY_OP_RSHIFT: 
             {
-                // AI: Generated (opaque cases).
                 // Opaque left operand stays opaque after promotion.
-                if ((left->kind == CN_INTEGER || left_opaque) && (right->kind == CN_INTEGER || right_opaque)) {
-                    return cn__analyze_integer_promote(left);
+                if ((left->kind == CN_INTEGER || left->kind == CN_OPAQUE) && 
+                        (right->kind == CN_INTEGER || right->kind == CN_OPAQUE)) {
+                    return binary->type = cn__analyze_integer_promote(left);
                 }
+
                 cn__analyze_error_illegal_binary(node, left, right, "shift");
                 goto error;
             }
 
-        // Relational: arithmetic vs arithmetic, or pointer vs pointer. Result is int.
+        // Relational: arithmetic vs arithmetic, pointer vs pointer, or pointer vs integer. Result is int.
         case CN_AST_BINARY_OP_LESS:
         case CN_AST_BINARY_OP_LESS_EQ:
         case CN_AST_BINARY_OP_GREATER:
         case CN_AST_BINARY_OP_GREATER_EQ: 
-            {
-                // AI: Generated (opaque cases).
-                // Arithmetic covers opaque, so only pointer vs opaque is added.
-                bool ok = (cn_type_is_arithmetic(left) && cn_type_is_arithmetic(right))
-                    || (left->kind == CN_POINTER && right->kind == CN_POINTER)
-                    || (left->kind == CN_POINTER && right_opaque)
-                    || (left_opaque && right->kind == CN_POINTER);
-                if (!ok) {
-                    cn__analyze_error_illegal_binary(node, left, right, "relational comparison");
-                    goto error;
-                }
-                return cn_analyze_intern_type((Cn_Type *)&CN_TYPE_INT);
-            }
-
-        // Equality: as relational, plus pointer vs integer (null constant). Result int.
         case CN_AST_BINARY_OP_EQ:
         case CN_AST_BINARY_OP_NOT_EQ: 
             {
-                // AI: Generated (opaque cases).
-                // Arithmetic covers opaque, so only pointer vs opaque is added.
                 bool ok = (cn_type_is_arithmetic(left) && cn_type_is_arithmetic(right))
                     || (left->kind == CN_POINTER && right->kind == CN_POINTER)
                     || (left->kind == CN_POINTER && right->kind == CN_INTEGER)
                     || (left->kind == CN_INTEGER && right->kind == CN_POINTER)
-                    || (left->kind == CN_POINTER && right_opaque)
-                    || (left_opaque && right->kind == CN_POINTER);
+                    || (left->kind == CN_POINTER && right->kind == CN_OPAQUE)
+                    || (left->kind == CN_OPAQUE && right->kind == CN_POINTER);
                 if (!ok) {
-                    cn__analyze_error_illegal_binary(node, left, right, "equality comparison");
+                    cn__analyze_error_illegal_binary(node, left, right, "relational comparison");
                     goto error;
                 }
-                return cn_analyze_intern_type((Cn_Type *)&CN_TYPE_INT);
+                return binary->type = cn_analyze_intern_type(&CN_TYPE_INT);
             }
 
         // Logical: scalar operands, no arithmetic conversions, result is int.
         case CN_AST_BINARY_OP_AND:
-        case CN_AST_BINARY_OP_OR: {
-            if (cn_type_is_scalar(left) && cn_type_is_scalar(right)) {
-                return cn_analyze_intern_type((Cn_Type *)&CN_TYPE_INT);
+        case CN_AST_BINARY_OP_OR: 
+            {
+                if (cn_type_is_scalar(left) && cn_type_is_scalar(right)) {
+                    return binary->type = cn_analyze_intern_type(&CN_TYPE_INT);
+                }
+                cn__analyze_error_illegal_binary(node, left, right, "logical operation");
+                goto error;
             }
-            cn__analyze_error_illegal_binary(node, left, right, "logical operation");
-            goto error;
-        }
 
         // Comma: result is the type of the right operand.
         case CN_AST_BINARY_OP_COMMA:
-            return right;
+            return binary->type = right;
 
-        default: {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_TOKEN, "Expected binary operator.");
-            goto error;
-        }
+        default: 
+            {
+                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_TOKEN, "Expected binary operator.");
+                goto error;
+            }
     }
 
 error:
@@ -13188,18 +13301,19 @@ error:
 CNDEF Cn_Type *cn__analyze_typecheck_access(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_ACCESS);
 
-    Cn_Type *base = cn_analyze_typecheck_expression(cn_ast_as(Access, node)->expression);
+    Cn_Ast_Access *access = cn_ast_as(Access, node);
+
+    Cn_Type *base = cn_analyze_typecheck_expression(access->expression);
     if (base == NULL) goto error;
 
     // Removing qualifiers from base type here, won't need them.
     base = cn_type_unqualified(base);
 
-    // AI: Generated.
     // Opaque base is trusted to have the member, its type is unknown.
-    if (base->kind == CN_OPAQUE) return base;
+    if (base->kind == CN_OPAQUE) return access->type = base;
 
     Cn_Type *struct_or_union_type;
-    if (node->flags & CN_AST_ACCESS_IS_POINTER) {
+    if (access->flags & CN_AST_ACCESS_IS_POINTER) {
         // '->' : operand must be a pointer to a struct/union.
         if (base->kind != CN_POINTER) {
             cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "'->' requires a pointer operand.");
@@ -13214,9 +13328,8 @@ CNDEF Cn_Type *cn__analyze_typecheck_access(Cn_Ast_Node *node) {
     // Stripping qualifiers because, we won't need them in following checks.
     struct_or_union_type = cn_type_unqualified(struct_or_union_type);
 
-    // AI: Generated.
     // Pointer to opaque, same as opaque base.
-    if (struct_or_union_type->kind == CN_OPAQUE) return struct_or_union_type;
+    if (struct_or_union_type->kind == CN_OPAQUE) return access->type = struct_or_union_type;
 
     if (struct_or_union_type->kind != CN_STRUCT && struct_or_union_type->kind != CN_UNION) {
         cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Member access on non-struct or non-union type.");
@@ -13228,24 +13341,23 @@ CNDEF Cn_Type *cn__analyze_typecheck_access(Cn_Ast_Node *node) {
         goto error;
     }
 
-    Cn_Ast_Identifier *ident = (cn_ast_as(Access, node)->member);
+    Cn_Ast_Identifier *ident = (access->member);
     
     if (struct_or_union_type->kind == CN_STRUCT) {
         Cn_Type_Struct *ts = (Cn_Type_Struct *)struct_or_union_type;
         for (int64_t i = 0; i < ts->members_length; i++) {
             if (cn_str_equals(&ts->members[i].name, &ident->name)) {
-                return ts->members[i].type;
+                return access->type = ts->members[i].type;
             }
         }
     } else {
         Cn_Type_Union *tu = (Cn_Type_Union *)struct_or_union_type;
         for (int64_t i = 0; i < tu->members_length; i++) {
             if (cn_str_equals(&tu->members[i].name, &ident->name)) {
-                return tu->members[i].type;
+                return access->type = tu->members[i].type;
             }
         }
     }
-
 
     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_INVALID_SYMBOL, "No member named '%.*s' in struct.", CN_STR_UNPACK(ident->name));
     goto error;
@@ -13258,36 +13370,34 @@ error:
 CNDEF Cn_Type *cn__analyze_typecheck_call(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_CALL);
 
-    Cn_Type *callee = cn_analyze_typecheck_expression(cn_ast_as(Call, node)->expression);
+    Cn_Ast_Call *call = cn_ast_as(Call, node);
+
+    Cn_Type *callee = cn_analyze_typecheck_expression(call->expression);
     if (callee == NULL) goto error;
+    callee = cn_type_unqualified(callee);
 
     // A function itself or a pointer to function may be called. Getting function type itself.
     Cn_Type *fn = callee;
     if (fn->kind == CN_POINTER) fn = ((Cn_Type_Pointer *)fn)->ptr_to;
+    fn = cn_type_unqualified(fn);
 
-    // AI: Generated.
-    // If opaque, or pointer to opaque, call is trusted, arguments can't be checked against parameters.
+    // If our underlying type of fn happens to be opaque, it is trusted, arguments can't be checked against parameters.
     // But arguments themselves are still typechecked, so their symbols are resolved and types are known.
-    if (cn__analyze_is_opaque(fn)) {
-        for (int64_t i = 0; i < cn_ast_as(Call, node)->arguments.length; i++) {
-            if (cn_analyze_typecheck_expression(cn_ast_as(Call, node)->arguments.ptrs[i]) == NULL) goto error;
+    if (fn->kind == CN_OPAQUE) {
+        for (int64_t i = 0; i < call->arguments.length; i++) {
+            if (cn_analyze_typecheck_expression(call->arguments.ptrs[i]) == NULL) goto error;
         }
-        return fn;
+        return call->type = fn;
     }
     
     if (fn->kind != CN_FUNCTION) {
         cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Called object is not a function or function pointer.");
         goto error;
     }
-
-
     Cn_Type_Function *func_type = (Cn_Type_Function *)fn;
 
-    // Argument count must match parameter count.
-    // NOTE: variadics aren't tracked in Cn_Type_Function yet, 
-    // so this is exact-match only.
-    // TODO: ^^^ Is this still a thing?
-    int64_t arg_count = cn_ast_as(Call, node)->arguments.length;
+    // Checking argument count against parameter count, if variadic, expecting at least certain count of arguments.
+    int64_t arg_count = call->arguments.length;
     if (func_type->is_variadic) {
         if (arg_count < func_type->params_length) {
             cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Variadic function expects at least %lld argument(s) but %lld were provided.", func_type->params_length, arg_count);
@@ -13299,19 +13409,19 @@ CNDEF Cn_Type *cn__analyze_typecheck_call(Cn_Ast_Node *node) {
     }
 
     // Each argument must be assignable to its corresponding parameter type.
-    for (int64_t i = 0; i < cn_ast_as(Call, node)->arguments.length; i++) {
-        Cn_Ast_Node *arg = cn_ast_as(Call, node)->arguments.ptrs[i];
+    for (int64_t i = 0; i < call->arguments.length; i++) {
+        Cn_Ast_Node *arg = call->arguments.ptrs[i];
 
         Cn_Type *arg_type = cn_analyze_typecheck_expression(arg);
         if (arg_type == NULL) goto error;
-
 
         // If parameter is not part of variadic list, typechecking with function param type, otherwise ignoring.
         if (!func_type->is_variadic || i < func_type->params_length) {
             Cn_Type *param_type = func_type->params[i].type;
 
             if (!cn_type_is_assignable(param_type, arg_type)) {
-                // Additionally to checking type assignable checking edge case of NULL pointer assignment to pointer type, example int *a = 0
+                // Additionally to checking type assignable checking edge case of `NULL` pointer assignment 
+                // to pointer type, example int *a = 0.
                 if (!(param_type->kind == CN_POINTER && cn__analyze_is_null_pointer_constant(arg))) {
                         Cn_String a_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), arg_type, (Cn_String) {0});
                         Cn_String p_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), param_type, (Cn_String) {0});
@@ -13322,7 +13432,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_call(Cn_Ast_Node *node) {
         }
     }
 
-    return func_type->return_type;
+    return call->type = func_type->return_type;
 
 error:
     CN__TRACE_ERROR
@@ -13738,31 +13848,16 @@ error:
     return NULL;
 }
 
-CNDEF Cn_Type *cn_analyze_typecheck_expression(void * expression) {
+CNDEF Cn_Type *cn_analyze_typecheck_expression(void *expression) {
     CN_ASSERT(expression != NULL);
     Cn_Ast_Node *node = expression;
 
     Cn_Type *result = NULL;
 
     switch(node->kind) {
-        case CN_AST_BINARY: 
-            {   
-                result = cn__analyze_typecheck_binary(node);
-                cn_ast_as(Binary, node)->type = result;
-                break;
-            }
-        case CN_AST_ACCESS:
-            {
-                result = cn__analyze_typecheck_access(node);
-                cn_ast_as(Access, node)->type = result;
-                break;
-            }
-        case CN_AST_CALL:
-            {
-                result = cn__analyze_typecheck_call(node);
-                cn_ast_as(Call, node)->type = result;
-                break;
-            }
+        case CN_AST_BINARY: result = cn__analyze_typecheck_binary(node);    break;
+        case CN_AST_ACCESS: result = cn__analyze_typecheck_access(node);    break;
+        case CN_AST_CALL:   result = cn__analyze_typecheck_call(node);      break;
         case CN_AST_UNARY:
             {
                 result = cn__analyze_typecheck_unary(node);
@@ -13814,8 +13909,7 @@ CNDEF Cn_Type *cn_analyze_typecheck_expression(void * expression) {
                             Cn_Binding_Idx idx = cn_binding_table_get(cn_ast_as(Identifier, literal)->name, &cn__tu_data->symbol_binding_table);
 
                             if (idx == CN_BINDING_NIL_IDX) {
-                                
-                                // Hook to detect and handle builtins as they appear.
+                                // Detecting and handling builtins as they appear.
                                 Cn_String name = cn_ast_as(Identifier, literal)->name;
                                 if (cn_str_starts_with(name, CN_STR_LIT("__builtin_"))) {
                                     idx = cn_binding_declare_builtin(name, literal);
@@ -15837,7 +15931,7 @@ CNDEF Cn_Ast_External_Declaration *cn_parse_external_declaration(Cn_Lexer *lexer
     Cn_Ast_External_Declaration node = { .kind = CN_AST_EXTERNAL_DECLARATION, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
 #ifdef CN_GNU
-    if (cn__parse_gnu_extension(lexer)) node.flags |= CN_AST_GNU_EXTENSION;
+    if (cn_parse_gnu_extension(lexer)) node.flags |= CN_AST_GNU_EXTENSION;
 #endif
 
     // If stray ';' case, it still can be prefixed.
@@ -16288,7 +16382,7 @@ CNDEF Cn_Ast_Block_Item *cn_parse_block_item(Cn_Lexer *lexer) {
 
     bool has_declaration_prefix_changes = false;
 #ifdef CN_GNU
-    has_declaration_prefix_changes = cn__parse_gnu_extension(lexer);
+    has_declaration_prefix_changes = cn_parse_gnu_extension(lexer);
 #endif
 
 
@@ -16497,7 +16591,7 @@ CNDEF Cn_Ast_Node *cn_parse_for_statement(Cn_Lexer *lexer) {
 
         bool has_declaration_prefix_changes = false;
 #ifdef CN_GNU
-        has_declaration_prefix_changes = cn__parse_gnu_extension(lexer);
+        has_declaration_prefix_changes = cn_parse_gnu_extension(lexer);
 #endif
 
         bool ok;
@@ -17046,7 +17140,7 @@ CNDEF Cn_Ast_Node *cn_parse_expression_leaf(Cn_Lexer *lexer, Cn_Parse_Expression
 
 #ifdef CN_GNU
     // '__extension__' as a unary operator, attached to the expression that follows it.
-    if (cn__parse_gnu_extension(lexer)) {
+    if (cn_parse_gnu_extension(lexer)) {
         Cn_Ast_Node *expression = cn_parse_expression(lexer, CN_AST_UNARY_OPERATOR_PRECEDENCE, flags);
         if (expression == NULL) goto error;
 
@@ -18365,7 +18459,7 @@ CNDEF Cn_Ast_Member_Declaration *cn_parse_member_declaration(Cn_Lexer *lexer) {
     bool ok;
 
 #ifdef CN_GNU
-    if (cn__parse_gnu_extension(lexer)) node.flags |= CN_AST_GNU_EXTENSION;
+    if (cn_parse_gnu_extension(lexer)) node.flags |= CN_AST_GNU_EXTENSION;
 #endif
 
     node.attribute_specifiers = cn_parse_attribute_specifiers(lexer, &ok);
@@ -18688,7 +18782,7 @@ error:
 }
 
 #ifdef CN_GNU
-CNDEF bool cn__parse_gnu_extension(Cn_Lexer *lexer) {
+CNDEF bool cn_parse_gnu_extension(Cn_Lexer *lexer) {
     bool found = false;
     while (cn_parse_optional(lexer, CN_TOKEN_GNU_EXTENSION)) found = true;
     return found;
@@ -20770,6 +20864,8 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
                             Added GNU `__attribute__((vector_size(...)))` support, now it sets base type to `OPAQUE` whenever applied.
                             Added `cn_get_attribute_specifiers` which returns attribute specifiers on any node, empty list if non are present.
                             Revised `cn_get_attribute` and `cn_get_attribute_info` to now take attribute specifiers instead of any ast node.
+                            Added array to pointer decaying during typechecking.
+                            Fixed binary typechecking for relational operations, additions and subtractions.
         0.3.0 (2026-11-27)  Revised whole documentation throughout public API:
                                 - All items now contain entries.
                                 - All items now contain `SINCE` tag, marking when entry was added.

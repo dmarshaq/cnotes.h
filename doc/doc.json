@@ -2596,8 +2596,8 @@
     "symbol": "cn_type_is_scalar",
     "kind": "function",
     "module": "Type",
-    "decl": "bool cn_type_is_scalar(Cn_Type *type)",
-    "summary": "Checks whether `type` is scalar: arithmetic, pointer or `bool`.",
+    "decl": "bool cn_type_is_scalar(const Cn_Type *type)",
+    "summary": "Checks whether `type` is scalar: arithmetic, pointer, bool or opaque.",
     "description": "",
     "tags": [
       { "kind": "RETURNS", "text": "`true` if type is scalar, `false` otherwise." },
@@ -4796,7 +4796,7 @@
     "summary": "Analyze hook that lays out tag `type` defined by `tag_specifier`: `struct`, `union` or `enum` specifier.",
     "description": "Called once types and names of all members are resolved into `type`, while it is still incomplete.\nHook lays out the type by filling its `size`, `align` and offsets of struct members, and then marks it\nwith `CN_TYPE_COMPLETE`. Usually done by calling `cn_analyze_layout_default` with custom options.\n\nMember at index `i` of the type comes from the `i`-th member declarator of `tag_specifier`, in declaration\norder, so member specific attributes can be found on those declarators.",
     "tags": [
-      { "kind": "PARAM", "name": "type", "modifiers": ["in", "out"], "text": "Laid out and marked with `CN_TYPE_COMPLETE`. Left incomplete if not handled by the hook." },
+      { "kind": "PARAM", "name": "type", "modifiers": ["in", "out"], "text": "Laid out and marked with `CN_TYPE_COMPLETE`.\nLeft incomplete if not handled by the hook." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -4913,8 +4913,8 @@
     "summary": "Analyzes already constructed ast nodes as function definition, adding proper function binding.",
     "description": "Modifies the global state and performs typechecking.",
     "tags": [
-      { "kind": "RETURNS", "text": "`true` on success, `false` if any errors occurred." },
       { "kind": "PARAM", "name": "function_binding_idx", "modifiers": ["out"], "text": "Function binding on success." },
+      { "kind": "RETURNS", "text": "`true` on success, `false` if any errors occurred." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -5448,7 +5448,8 @@
     "description": "First parses left leaf, and then calls increasing precedence parsing until it returns left leaf,\nutilizing the following precedence table as a guide to properly structure ast nodes in order.\n\n```\n C OPERATOR PRECEDENCE TABLE highest (14) to lowest (0)\n ===============================================================\n\n 14                              Associativity: Left-to-right\n ---------------------------------------------------------------\n   ++  --        Postfix increment/decrement\n   ()            Function call\n   []            Array subscript\n   .             Member access\n   ->            Member access through pointer\n   (type){...}   Compound literal\n\n 13                              Associativity: Right-to-left\n ---------------------------------------------------------------\n   ++  --        Prefix increment/decrement\n   +   -         Unary plus/minus\n   !   ~         Logical NOT, bitwise NOT\n   (type)        Cast\n   *             Dereference\n   &             Address-of\n   sizeof        Size-of\n\n 12                              Associativity: Left-to-right\n ---------------------------------------------------------------\n   *   /   %     Multiplication, division, remainder\n\n 11                              Associativity: Left-to-right\n ---------------------------------------------------------------\n   +   -         Addition, subtraction\n\n 10                              Associativity: Left-to-right\n ---------------------------------------------------------------\n   <<  >>        Bitwise left/right shift\n\n 9                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   <   <=        Less than, less-or-equal\n   >   >=        Greater than, greater-or-equal\n\n 8                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   ==  !=        Equal, not equal\n\n 7                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   &             Bitwise AND\n\n 6                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   ^             Bitwise XOR\n\n 5                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   |             Bitwise OR\n\n 4                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   &&            Logical AND\n\n 3                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   ||            Logical OR\n\n 2                               Associativity: Right-to-left\n ---------------------------------------------------------------\n   ? :           Ternary conditional\n\n 1                               Associativity: Right-to-left\n ---------------------------------------------------------------\n   =             Simple assignment\n   +=  -=        Compound assignment (additive)\n   *=  /=  %=    Compound assignment (multiplicative)\n   <<=  >>=      Compound assignment (shift)\n   &=  ^=  |=    Compound assignment (bitwise)\n\n 0                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   ,             Comma\n```\n\nFollowing grammar rules group expressions into certain kinds, but in reality all parsing is based\non the precedence table. Grammar rules only show the general logic, and which specific tokens\nparser might expect in certain expressions.\n\n```\n expression\n         : binary_expression\n         | function_expression\n         | access_expression\n         | unary_expression\n         | cast_expression\n         | compound_literal\n         | sizeof_expression\n         | primary_expression\n         | ternary_expression\n         | assignment_expression\n         | postfix_expression\n         ;\n\n binary_expression\n         : expression binary_operator expression\n         | expression '[' expression ']'\n         | function_expression\n         | access_expression\n         ;\n\n function_expression\n         : expression '(' argument_list? ')'\n         ;\n\n access_expression\n         : expression '.' identifier\n         | expression '->' identifier\n         ;\n\n unary_expression\n         : cast_expression\n         | '(' expression ')'\n         | sizeof_expression\n         | unary_operator expression\n         | gnu_extensions expression\n         ;\n\n cast_expression\n         : '(' type_name ')' expression\n         | compound\n         ;\n\n compound\n         : '(' type_name ')' designations\n         ;\n\n sizeof_expression\n         : 'sizeof' expression\n         | 'sizeof' '(' type_name ')'\n         ;\n\n primary_expression\n         : identifier\n         | integer\n         | float\n         | string\n         ;\n\n ternary_expression\n         : expression '?' expression ':' expression\n         ;\n\n assignment_expression\n         : expression assignment_operator expression\n         ;\n\n postfix_expression\n         : expression '++'\n         | expression '--'\n         ;\n```",
     "tags": [
       { "kind": "PARAM", "name": "min_precedence", "modifiers": ["in"], "text": "Lowest precedence of binary operators that are parsed, `-1` to parse all of them." },
-      { "kind": "RETURNS", "text": "Parsed expression, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed expression, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5461,7 +5462,8 @@
     "description": "Constructs right leaning tree if next binary operator has increasing precedence,\notherwise just returns `left` leaf. Recursively calls `cn_parse_expression` to get right leaf.\n\nExample of `a + b * c`, strictly increasing precedence results in right leaning tree:\n\n```\n   +\n  /\n a\n\n   +\n  / \\\n a   *\n    /\n   b\n\n   +\n  / \\\n a   *\n    / \\\n   b   c\n```\n\nBut there is also a situation where left leaning tree must be constructed.\nExample of `a + b - c`, same precedence results in left leaning tree:\n\n```\n   +\n  /\n a\n\n     -\n    /\n   +\n  / \\\n a   b\n\n     -\n    / \\\n   +   c\n  / \\\n a   b\n```\n\nA more sophisticated example, `a + b * c + d` is parsed like `((a + (b * c)) + d)`:\n\n```\nparse0 min_prec -1:\n\n  +\n / \\\na   parse1\n\nparse1 min_prec 11:\n\n  *\n / \\\nb   parse2\n\nparse2 min_prec 12:\n\nc\n\nRETURNING\n\nparse1 min_prec 11:\n\n  *\n / \\\nb   c\n\nparse0 min_prec -1:\n\n  +\n / \\\na   *\n   / \\\n  b   c\n\nparse0 min_prec -1:\n\n    +\n   / \\\n  +   parse3\n / \\\na   *\n   / \\\n  b   c\n\nparse3 min_prec 11:\n\nd\n\nRETURNING\n\nparse0 min_prec -1:\n\n    +\n   / \\\n  +   d\n / \\\na   *\n   / \\\n  b   c\n\nNO MORE INPUT, STOP.\n```",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed expression, `NULL` on error." },
-      { "kind": "NOTE", "text": "Naturally, this function constructs right leaning tree on binary expressions." }
+      { "kind": "NOTE", "text": "Naturally, this function constructs right leaning tree on binary expressions." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5473,7 +5475,8 @@
     "summary": "Parses non-binary leaf expression from the current token of `lexer`.",
     "description": "Detects and parses unary operators, but doesn't parse binary or postfix expressions.",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed expression, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed expression, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5486,7 +5489,8 @@
     "description": "```\n init_declarators\n         : init_declarator (',' init_declarator)*\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed list of init declarators." },
-      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." }
+      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5499,7 +5503,8 @@
     "description": "```\n init_declarators\n         : init_declarator (',' init_declarator)*\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed list of init declarators." },
-      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." }
+      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5511,7 +5516,8 @@
     "summary": "Finishes parsing init declarator from the current token of `lexer`, using already parsed\n`declarator`.",
     "description": "```\n init_declarator\n         : declarator (gnu_asm_label | gnu_attribute_specifier)* ('=' initializer)?\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed init declarator, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed init declarator, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5523,7 +5529,8 @@
     "summary": "Parses init declarator from the current token of `lexer`.",
     "description": "```\n init_declarator\n         : declarator (gnu_asm_label | gnu_attribute_specifier)* ('=' initializer)?\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed init declarator, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed init declarator, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5535,7 +5542,8 @@
     "summary": "Parses initializer from the current token of `lexer`.",
     "description": "```\n initializer\n         : expression\n         | designations\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed initializer, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed initializer, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5548,7 +5556,8 @@
     "description": "```\n designations\n         : '{' ( designation (',' designation)* )? ','? '}'\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed list of designations." },
-      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." }
+      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5560,7 +5569,8 @@
     "summary": "Parses designation from the current token of `lexer`.",
     "description": "```\n designation\n         : (designators '=')? initializer\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed designation, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed designation, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5573,7 +5583,8 @@
     "description": "```\n designators\n         : designator+\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed list of designators." },
-      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." }
+      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5585,7 +5596,8 @@
     "summary": "Parses designator from the current token of `lexer`.",
     "description": "```\n designator\n         : '.' identifier\n         | '[' expression ']'\n         | '[' expression '...' expression ']'\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed designator, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed designator, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5598,7 +5610,8 @@
     "description": "Used to distinguish between designator and initializer before parsing them.",
     "tags": [
       { "kind": "RETURNS", "text": "`true` if tokens indicate start of a designator, `false` otherwise." },
-      { "kind": "NOTE", "text": "Doesn't alter state of `lexer`." }
+      { "kind": "NOTE", "text": "Doesn't alter state of `lexer`." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5612,7 +5625,8 @@
     "tags": [
       { "kind": "RETURNS", "text": "Parsed declarator, `NULL` on error or if declarator is completely empty." },
       { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." },
-      { "kind": "NOTE", "text": "`NULL` can be returned on success, only in case of a completely empty abstract declarator,\nmeaning abstract declarator without direct declarator. In that case no tokens are consumed, since\nnothing is parsed." }
+      { "kind": "NOTE", "text": "`NULL` can be returned on success, only in case of a completely empty abstract declarator,\nmeaning abstract declarator without direct declarator. In that case no tokens are consumed, since\nnothing is parsed." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5624,7 +5638,8 @@
     "summary": "Parses pointer from the current token of `lexer`.",
     "description": "```\n pointer\n         : '*' (qualifier | gnu_attribute_specifier)* pointer?\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed pointer, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed pointer, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5637,7 +5652,8 @@
     "description": "```\n direct_declarator\n         : identifier\n         | '(' declarator ')'\n         | direct_declarator '[' expression? ']'\n         | direct_declarator '(' ('void' | parameter_type_list)? ')'\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed direct declarator, `NULL` on error." },
-      { "kind": "PARAM", "name": "is_abstract", "modifiers": ["out"], "text": "`true` if no identifier was found at the end of the direct declarator,\n`false` otherwise." }
+      { "kind": "PARAM", "name": "is_abstract", "modifiers": ["out"], "text": "`true` if no identifier was found at the end of the direct declarator,\n`false` otherwise." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5649,7 +5665,8 @@
     "summary": "Parses identifier from the current token of `lexer`.",
     "description": "",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed identifier, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed identifier, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5661,7 +5678,8 @@
     "summary": "Parses integer from the current token of `lexer`.",
     "description": "",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed integer, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed integer, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5673,7 +5691,8 @@
     "summary": "Parses float from the current token of `lexer`.",
     "description": "",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed float, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed float, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5686,7 +5705,8 @@
     "description": "",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed character, `NULL` on error." },
-      { "kind": "NOTE", "text": "Value of the char is parsed, so any escape sequence is converted." }
+      { "kind": "NOTE", "text": "Value of the char is parsed, so any escape sequence is converted." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5699,7 +5719,8 @@
     "description": "",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed string, `NULL` on error." },
-      { "kind": "NOTE", "text": "Any neighboring string tokens are concatenated, until a non-string token is reached." }
+      { "kind": "NOTE", "text": "Any neighboring string tokens are concatenated, until a non-string token is reached." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5711,7 +5732,8 @@
     "summary": "Parses declaration specifiers from the current token of `lexer`.",
     "description": "```\n declaration_specifiers\n         : (\n             storage_specifier\n             | qualifier\n             | function_specifier\n             | gnu_attribute_specifier\n             | type_specifier\n             )+\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed declaration specifiers, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed declaration specifiers, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5724,7 +5746,8 @@
     "description": "```\n storage_specifier\n         : 'static'\n         | 'extern'\n         | 'register'\n         | 'auto'\n         | 'typedef'\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "`0` on success, `1` if token wasn't accepted, `2` on error." },
-      { "kind": "PARAM", "name": "output", "modifiers": ["in", "out"], "text": "Parsed storage specifier is added to the flags." }
+      { "kind": "PARAM", "name": "output", "modifiers": ["in", "out"], "text": "Parsed storage specifier is added to the flags." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5737,7 +5760,8 @@
     "description": "```\n qualifier\n         : 'const'\n         | 'restrict'\n         | 'volatile'\n         | '_Atomic'\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "`0` on success, `1` if token wasn't accepted, `2` on error." },
-      { "kind": "PARAM", "name": "output", "modifiers": ["in", "out"], "text": "Parsed qualifier is added to the flags." }
+      { "kind": "PARAM", "name": "output", "modifiers": ["in", "out"], "text": "Parsed qualifier is added to the flags." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5750,7 +5774,8 @@
     "description": "```\n function_specifier\n         : 'inline'\n         | '_Noreturn'\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "`0` on success, `1` if token wasn't accepted, `2` on error." },
-      { "kind": "PARAM", "name": "output", "modifiers": ["in", "out"], "text": "Parsed function specifier is added to the flags." }
+      { "kind": "PARAM", "name": "output", "modifiers": ["in", "out"], "text": "Parsed function specifier is added to the flags." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5761,7 +5786,9 @@
     "decl": "typedef struct {\n    Cn_Ast_Type_Kind  kind;\n    Cn_Ast_Type_Width width;\n    Cn_Ast_Type_Sign  sign;\n} Cn_Primitive_Type_Info",
     "summary": "Helper struct for accumulating primitive type specifier info during parsing.",
     "description": "",
-    "tags": [],
+    "tags": [
+      { "kind": "SINCE", "text": "0.3.0" }
+    ],
     "flags": []
   },
   {
@@ -5776,7 +5803,8 @@
       { "kind": "PARAM", "name": "primitive_info", "modifiers": ["in", "out"], "text": "Updated for primitive types like `int`, `char`, `signed`, `unsigned`,\n`long`, `short`, etc." },
       { "kind": "PARAM", "name": "type_specifier", "modifiers": ["out"], "text": "Set to the node for typedef, `struct`, `union`, `enum` and `typeof`." },
       { "kind": "NOTE", "text": "Returning `1` is NOT an error. It occurs when current token is not a valid token\ntype specifier can accept, and no errors occurred. This way type specifier can check everything\nit needs, and if there is no work to be done, signal to the outer function\nthat current token is definitely not a type specifier." },
-      { "kind": "TODO", "text": "Refactor implementation of this function and its interface.\nIt can be simpler, without need of the helper primitive type info struct." }
+      { "kind": "TODO", "text": "Refactor implementation of this function and its interface.\nIt can be simpler, without need of the helper primitive type info struct." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5788,7 +5816,8 @@
     "summary": "Parses type name from the current token of `lexer`.",
     "description": "```\n type_name\n         : specifier_qualifier abstract_declarator\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed type name, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed type name, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5800,7 +5829,8 @@
     "summary": "Parses specifier qualifier from the current token of `lexer`.",
     "description": "```\n specifier_qualifier\n         : gnu_attribute_specifiers (qualifier | type_specifier)+\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed specifier qualifier, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed specifier qualifier, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5814,7 +5844,8 @@
     "tags": [
       { "kind": "RETURNS", "text": "Parsed list of parameter declarations." },
       { "kind": "PARAM", "name": "variadic", "modifiers": ["out"], "text": "`true` if list ends with `...`." },
-      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." }
+      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5826,7 +5857,8 @@
     "summary": "Parses parameter declaration from the current token of `lexer`.",
     "description": "```\n parameter_declaration\n         : declaration_specifiers declarator\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed parameter declaration, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed parameter declaration, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5838,7 +5870,8 @@
     "summary": "Parses `struct` or `union` specifier from the current token of `lexer`.",
     "description": "```\n struct_specifier\n         : 'struct' (attribute_specifier | gnu_attribute_specifier)*\n         ( identifier? '{' member_declaration* '}' )\n         | identifier\n         ;\n\n union_specifier\n         : 'union' (attribute_specifier | gnu_attribute_specifier)*\n         ( identifier? '{' member_declaration* '}' )\n         | identifier\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed `struct` or `union` specifier, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed `struct` or `union` specifier, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5850,7 +5883,8 @@
     "summary": "Parses member declaration from the current token of `lexer`.",
     "description": "```\n member_declaration\n         : gnu_extensions? attribute_specifiers specifier_qualifier member_declarators ';'\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed member declaration, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed member declaration, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5863,7 +5897,8 @@
     "description": "```\n member_declarators\n         : member_declarator (',' member_declarator)*\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed list of member declarators." },
-      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." }
+      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5875,7 +5910,8 @@
     "summary": "Parses member declarator from the current token of `lexer`.",
     "description": "```\n member_declarator\n         : declarator gnu_attribute_specifiers\n         | declarator? ':' expression gnu_attribute_specifiers\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed member declarator, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed member declarator, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5887,7 +5923,8 @@
     "summary": "Parses `enum` specifier from the current token of `lexer`.",
     "description": "```\n enum_specifier\n         : 'enum' (attribute_specifier | gnu_attribute_specifier)*\n         ( identifier? (':' specifier_qualifier)? '{' ( enumerator (',' enumerator)* ','? )? '}' )\n         | identifier  (':' specifier_qualifier)?\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed `enum` specifier, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed `enum` specifier, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5899,7 +5936,8 @@
     "summary": "Parses enumerator from the current token of `lexer`.",
     "description": "```\n enumerator\n         : identifier (attribute_specifier | gnu_attribute_specifier)* ('=' expression)?\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed enumerator, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed enumerator, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5912,7 +5950,8 @@
     "description": "```\n attribute_specifiers\n         : attribute_specifier*\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed list of attribute specifiers." },
-      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." }
+      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5924,7 +5963,8 @@
     "summary": "Parses attribute specifier from the current token of `lexer`.",
     "description": "```\n attribute_specifier\n         : '[' '[' attribute_list? ']' ']'\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed attribute specifier, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed attribute specifier, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5937,7 +5977,8 @@
     "description": "```\n attributes\n         : attribute (',' attribute)*\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed list of attributes." },
-      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." }
+      { "kind": "PARAM", "name": "ok", "modifiers": ["out"], "text": "`true` on success, `false` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
@@ -5949,7 +5990,22 @@
     "summary": "Parses attribute from the current token of `lexer`.",
     "description": "```\n attribute\n         : ( identifier ':' ':' )? identifier ( '(' arguments ')' )?\n         ;\n```",
     "tags": [
-      { "kind": "RETURNS", "text": "Parsed attribute, `NULL` on error." }
+      { "kind": "RETURNS", "text": "Parsed attribute, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.3.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_parse_gnu_extension",
+    "kind": "function",
+    "module": "Parse",
+    "decl": "bool cn_parse_gnu_extension(Cn_Lexer *lexer)",
+    "summary": "Parses GNU `__extension__` keywords from the current token of `lexer`, if present.",
+    "description": "```\n gnu_extensions\n         : '__extension__'+\n         ;\n```",
+    "tags": [
+      { "kind": "RETURNS", "text": "`true` if at least one keyword was parsed." },
+      { "kind": "NOTE", "text": "Keyword only disables pedantic diagnostics in GCC, so it is not stored as a node,\ncallers set `CN_AST_GNU_EXTENSION` flag on the node that follows it." },
+      { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
