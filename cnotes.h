@@ -10228,6 +10228,7 @@ CNDEF Cn_Type *cn_type_unqualified(const Cn_Type *type) {
     while (t->kind == CN_QUALIFIED) {
         t = ((Cn_Type_Qualified *)t)->base_type;
     }
+
     return t;
 }
 
@@ -13072,14 +13073,14 @@ CNDEF bool cn__analyze_is_lvalue(Cn_Ast_Node *expression) {
  * Expects expression to be typechecked.
  */
 CNDEF bool cn__analyze_is_modifiable_lvalue(Cn_Ast_Node *expression) {
-    Cn_Ast_Node *node = expression;
     Cn_Type *type = NULL;
 
-    switch (node->kind) {
+    switch (expression->kind) {
         case CN_AST_PRIMARY:
-            if (((Cn_Ast_Node *)(cn_ast_as(Primary, node)->literal))->kind == CN_AST_IDENTIFIER) {
-                // Only non-constant identifiers denote objects; integer/float/string literals don't.
-                type = cn_ast_as(Primary, node)->type;
+            if (cn_ast_as(Primary, expression)->literal->kind == CN_AST_IDENTIFIER) {
+                // Only non-constant identifiers denote objects;
+                // integer/float/string literals don't.
+                type = cn_ast_as(Primary, expression)->type;
 
                 if (cn_type_is_constant(type)) return false;
 
@@ -13091,8 +13092,8 @@ CNDEF bool cn__analyze_is_modifiable_lvalue(Cn_Ast_Node *expression) {
         case CN_AST_UNARY:
             // *p is an lvalue; -x, !x, &x, etc. are not.
             // *p type must be non constant.
-            if (cn_ast_as(Unary, node)->operator == CN_AST_UNARY_OP_DEREF) {
-                type = cn_ast_as(Unary, node)->type;
+            if (cn_ast_as(Unary, expression)->operator == CN_AST_UNARY_OP_DEREF) {
+                type = cn_ast_as(Unary, expression)->type;
                 if (cn_type_is_constant(type)) return false;
 
                 return true;
@@ -13105,17 +13106,17 @@ CNDEF bool cn__analyze_is_modifiable_lvalue(Cn_Ast_Node *expression) {
             // Base type of p must not be constant.
             // p->m type must not be constant.
             // s.m type must not be constant.
-            type = cn_ast_as(Access, node)->type;
+            type = cn_ast_as(Access, expression)->type;
             if (cn_type_is_constant(type)) return false;
 
-            if (!(node->flags & CN_AST_ACCESS_IS_POINTER)) {
-                return cn__analyze_is_modifiable_lvalue(cn_ast_as(Access, node)->expression);
+            if (!(expression->flags & CN_AST_ACCESS_IS_POINTER)) {
+                return cn__analyze_is_modifiable_lvalue(cn_ast_as(Access, expression)->expression);
             } 
 
-            Cn_Type *p = cn_get_expression_type(cn_ast_as(Access, node)->expression);
+            Cn_Type *p = cn_get_expression_type(cn_ast_as(Access, expression)->expression);
             p = cn_type_unqualified(p);
             // AI: Generated.
-            if (p->kind == CN_OPAQUE) return true;
+            if (p->kind == CN_OPAQUE)  return true;
             if (p->kind != CN_POINTER) return false;
             if (cn_type_is_constant(((Cn_Type_Pointer *)p)->ptr_to)) return false;
 
@@ -13124,8 +13125,8 @@ CNDEF bool cn__analyze_is_modifiable_lvalue(Cn_Ast_Node *expression) {
         case CN_AST_BINARY:
             // a[b] is an lvalue; no other binary result is.
             // a[b] must not be constant.
-            if (cn_ast_as(Binary, node)->operator == CN_AST_BINARY_OP_ARRAY_SUB) {
-                type = cn_ast_as(Binary, node)->type;
+            if (cn_ast_as(Binary, expression)->operator == CN_AST_BINARY_OP_ARRAY_SUB) {
+                type = cn_ast_as(Binary, expression)->type;
                 if (cn_type_is_constant(type)) return false;
 
                 return true;
@@ -13462,13 +13463,21 @@ error:
 
 CNDEF Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_UNARY);
+    Cn_Ast_Unary *unary = cn_ast_as(Unary, node);
 
-    Cn_Ast_Node *operand_node = cn_ast_as(Unary, node)->expression;
+    Cn_Ast_Node *operand_node = unary->expression;
+
     Cn_Type *operand = cn_analyze_typecheck_expression(operand_node);
     if (operand == NULL) goto error;
 
-    switch (cn_ast_as(Unary, node)->operator) {
-        // ++x / --x : modifiable lvalue of scalar type; result is the operand's type.
+    // Stripping qualifiers.
+    // Modifiable lvalue check accepts typechecked node anyway
+    // so we don't need to preserve qualifiers here.
+    operand = cn_type_unqualified(operand);
+
+    switch (unary->operator) {
+        // ++x / --x : modifiable lvalue of scalar type;
+        // result is the operand's type.
         case CN_AST_UNARY_OP_INCREMENT:
         case CN_AST_UNARY_OP_DECREMENT: 
             {
@@ -13476,12 +13485,13 @@ CNDEF Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Operand of '++'/'--' is not a modifiable lvalue.");
                     goto error;
                 }
+
                 if (!cn_type_is_scalar(operand)) {
                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Operand of '++'/'--' must be of scalar type.");
                     goto error;
                 }
 
-                return operand;
+                return unary->type = operand;
             }
 
         // +x / -x : arithmetic operand; result is integer-promoted.
@@ -13492,18 +13502,17 @@ CNDEF Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Operand of unary '+'/'-' must be of arithmetic type.");
                     goto error;
                 }
-                return cn__analyze_integer_promote(operand);
+                return unary->type = cn__analyze_integer_promote(operand);
             }
 
         // ~x : integer operand; result is integer-promoted.
         case CN_AST_UNARY_OP_BIT_NOT: 
             {
-                // AI: Generated (opaque case).
-                if (operand->kind != CN_INTEGER && !cn__analyze_is_opaque(operand)) {
+                if (operand->kind != CN_INTEGER && operand->kind != CN_OPAQUE) {
                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Operand of '~' must be of integer type.");
                     goto error;
                 }
-                return cn__analyze_integer_promote(operand);
+                return unary->type = cn__analyze_integer_promote(operand);
             }
 
         // !x : scalar operand; result is always int.
@@ -13513,15 +13522,15 @@ CNDEF Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Operand of '!' must be of scalar type.");
                     goto error;
                 }
-                return cn_analyze_intern_type((Cn_Type *)&CN_TYPE_INT);
+
+                return unary->type = cn_analyze_intern_type(&CN_TYPE_INT);
             }
 
         // *x : pointer operand; result is the pointed-to type (an lvalue).
         case CN_AST_UNARY_OP_DEREF:
             {
-                // AI: Generated.
                 // Opaque is trusted to be a pointer, pointed-to type is unknown.
-                if (cn__analyze_is_opaque(operand)) return operand;
+                if (operand->kind == CN_OPAQUE) return unary->type = operand;
 
                 if (operand->kind != CN_POINTER) {
                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot dereference a non-pointer type.");
@@ -13534,7 +13543,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
                     goto error;
                 }
 
-                return ptr_to;
+                return unary->type = ptr_to;
             }
 
         // &x : operand must be an lvalue; result is pointer-to-operand-type.
@@ -13544,9 +13553,11 @@ CNDEF Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot take the address of a non-lvalue.");
                     goto error;
                 }
-                Cn_Type *void_t = cn_analyze_intern_type((Cn_Type *)&CN_TYPE_VOID);
-                Cn_Type ptr = cn_type_make_pointer(void_t);
-                return cn_analyze_intern_type(&ptr);
+
+                // Making sure type pointer is to the qualified 
+                // version of operand type.
+                Cn_Type ptr = cn_type_make_pointer(cn_get_expression_type(operand_node));
+                return unary->type = cn_analyze_intern_type(&ptr);
             }
 
         default: 
@@ -13563,14 +13574,26 @@ error:
 
 CNDEF Cn_Type *cn__analyze_typecheck_cast(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_CAST);
+    Cn_Ast_Cast *cast = cn_ast_as(Cast, node);
 
-    // Resolve the target type from the typename.
-    Cn_Ast_Node *type_name = cn_ast_upcast((cn_ast_as(Cast, node)->type_name));
-    Cn_Ast_Node *spec_qual = cn_ast_upcast((cn_ast_as(Type_Name, type_name)->specifier_qualifier));
-    Cn_Type *target = cn_analyze_to_type(cn_ast_as(Specifier_Qualifier, spec_qual)->qualifiers, cn_ast_as(Specifier_Qualifier, spec_qual)->type_specifier, .declarator = cn_ast_as(Type_Name, type_name)->abstract_declarator);
+    // Getting all needed ast nodes to extract type.
+    Cn_Ast_Type_Name           *type_name = cn_ast_as(Type_Name, cast->type_name);
+    Cn_Ast_Specifier_Qualifier *spec_qual = cn_ast_as(Specifier_Qualifier, type_name->specifier_qualifier);
+
+    // Resolve the target type from type_name.
+    Cn_Type *target = cn_analyze_to_type(
+            spec_qual->qualifiers, 
+            spec_qual->type_specifier, 
+            .declarator = cn_ast_as(Type_Name, type_name)->abstract_declarator,
+#ifdef CN_GNU
+            .attribute_specifiers = spec_qual->attribute_specifiers,
+#endif // CN_GNU
+            );
     if (target == NULL) goto error;
 
-    Cn_Type *operand = cn_analyze_typecheck_expression(cn_ast_as(Cast, node)->expression);
+    // resumehere
+
+    Cn_Type *operand = cn_analyze_typecheck_expression(cast->expression);
     if (operand == NULL) goto error;
 
     // Cast to void: always allowed, value is discarded.
@@ -13878,12 +13901,7 @@ CNDEF Cn_Type *cn_analyze_typecheck_expression(void *expression) {
         case CN_AST_BINARY: result = cn__analyze_typecheck_binary(node);    break;
         case CN_AST_ACCESS: result = cn__analyze_typecheck_access(node);    break;
         case CN_AST_CALL:   result = cn__analyze_typecheck_call(node);      break;
-        case CN_AST_UNARY:
-            {
-                result = cn__analyze_typecheck_unary(node);
-                cn_ast_as(Unary, node)->type = result;
-                break;
-            }
+        case CN_AST_UNARY:  result = cn__analyze_typecheck_unary(node);     break;
         case CN_AST_CAST:
             {
                 result = cn__analyze_typecheck_cast(node);
