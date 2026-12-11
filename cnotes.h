@@ -20907,6 +20907,8 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
                             Fixed same type specifier being re-analyzed causing redefinition error in tagged types.
                             Added "previous definition here" info diagnostic to pin point where redefinition is comming from.
                             Fixed `cn__analyze_complete_tag` now it is tracking type specifier that completed tag binding.
+                            Fixed unary, access typechecking, cleaned small code snippets.
+                            Added testing for access lvalue and unary typechecking.
         0.3.0 (2026-11-27)  Revised whole documentation throughout public API:
                                 - All items now contain entries.
                                 - All items now contain `SINCE` tag, marking when entry was added.
