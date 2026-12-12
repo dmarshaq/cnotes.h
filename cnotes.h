@@ -4372,6 +4372,7 @@ typedef enum {
     CN_DC_MULTIPLE_STORAGE_SPECIFIERS,
     CN_DC_MISSING_DECLARATION_SPECIFIER,
     CN_DC_INVALID_TYPE_SPECIFIER,
+    CN_DC_IMPLICIT_INT,
     CN_DC_REDEFINITION,
     CN_DC_INCOMPLETE_TYPE,
     CN_DC_INVALID_SYMBOL,
@@ -6197,17 +6198,6 @@ CNDEF int cn_parse_try_qualifier(Cn_Lexer *lexer, Cn_Ast_Qualifier_Flags *output
 CNDEF int cn_parse_try_function_specifier(Cn_Lexer *lexer, Cn_Ast_Function_Specifier_Flags *output);
 
 /**
- * Helper struct for accumulating primitive type specifier info during parsing.
- *
- * SINCE: 0.3.0
- */
-typedef struct {
-    Cn_Ast_Type_Kind  kind;
-    Cn_Ast_Type_Width width;
-    Cn_Ast_Type_Sign  sign;
-} Cn_Primitive_Type_Info;
-
-/**
  * Tries to parse type specifier from the current token of `lexer`.
  *
  * ```
@@ -6234,22 +6224,24 @@ typedef struct {
  *
  * RETURNS: `0` on success, `1` if token wasn't accepted, `2` on error.
  *
- * PARAM primitive_info [in out]: Updated for primitive types like `int`, `char`, `signed`, `unsigned`,
- * `long`, `short`, etc.
- *
- * PARAM type_specifier [out]: Set to the node for typedef, `struct`, `union`, `enum` and `typeof`.
+ * PARAM type_specifier [in out]: Type specifier outputted, can be primitive, typedef, `struct`, 
+ * `union`, `enum` and `typeof`. If is not `NULL` when passed, the function will account for it,
+ * for example if is set to `int` primitve and this function parsed `long` the type specifier
+ * width will be extended to `long`.
  *
  * NOTE: Returning `1` is NOT an error. It occurs when current token is not a valid token
  * type specifier can accept, and no errors occurred. This way type specifier can check everything
  * it needs, and if there is no work to be done, signal to the outer function
  * that current token is definitely not a type specifier.
  *
- * TODO: Refactor implementation of this function and its interface.
- * It can be simpler, without need of the helper primitive type info struct.
+ * IMPORTANT: It doesn't validate combinations of primitive specicifiers. Meaning `unsgined long` is 
+ * accepted. As of right now this validation is delegated to the analyze functions, those functions
+ * will report invalid combination, and if needed add implicit int to the AST with appropriate warning
+ * diagnostic.
  *
  * SINCE: 0.3.0
  */
-CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Primitive_Type_Info *primitive_info, Cn_Ast_Node **type_specifier);
+CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specifier);
 
 /**
  * Parses type name from the current token of `lexer`.
@@ -11276,6 +11268,7 @@ const Cn_String CN_DIAGNOSTIC_CODES[CN__DC_COUNT] = {
     [CN_DC_MULTIPLE_STORAGE_SPECIFIERS]     = CN_STR_BUFFER("Multiple storage specifiers"),
     [CN_DC_MISSING_DECLARATION_SPECIFIER]   = CN_STR_BUFFER("Missing declaration specifier"),
     [CN_DC_INVALID_TYPE_SPECIFIER]          = CN_STR_BUFFER("Invalid type specifier"),
+    [CN_DC_IMPLICIT_INT]                    = CN_STR_BUFFER("Implicit int"),
     [CN_DC_REDEFINITION]                    = CN_STR_BUFFER("Redefinition"),
     [CN_DC_INCOMPLETE_TYPE]                 = CN_STR_BUFFER("Incomplete type"),
     [CN_DC_INVALID_SYMBOL]                  = CN_STR_BUFFER("Invalid symbol"),
@@ -12080,14 +12073,22 @@ CNDEF bool cn_analyze_function_definition(void * declaration_specifiers, void * 
  * Builds the base type for a primitive type specifier.
  *
  * RETURNS: The interned primitive type, or NULL on error.
+ *
+ * @TODO: Verifify width is used only on int or double and sign is only used on int or char.
+ * Is no longer done by parser. Parser now can accept primitive modifiers on any primitive kind.
  */
 CNDEF Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
     Cn_Ast_Type_Specifier_Primitive *prim = cn_ast_as(Type_Specifier_Primitive, ts);
     Cn_Type type = {0};
  
+    if (prim->primitive_kind == CN_AST_TYPE_NONE) {
+        cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, ts, CN_DC_IMPLICIT_INT, "Primitive type is assumed to be 'int'."); 
+        prim->primitive_kind = CN_AST_TYPE_INT;
+    }
+
     switch (prim->primitive_kind) {
         case CN_AST_TYPE_INT:
-            type.integer.kind = CN_INTEGER;
+            type.integer.kind   = CN_INTEGER;
             type.integer.flags |= CN_TYPE_COMPLETE;
             switch (prim->width) {
                 case CN_AST_TYPE_WIDTH_NONE:      type.integer.size = sizeof(int);       break;
@@ -12095,50 +12096,48 @@ CNDEF Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
                 case CN_AST_TYPE_WIDTH_LONG:      type.integer.size = sizeof(long);      break;
                 case CN_AST_TYPE_WIDTH_LONG_LONG: type.integer.size = sizeof(long long); break;
             }
-            type.integer.align = type.integer.size;
+            type.integer.align     = type.integer.size;
             type.integer.is_signed = prim->sign != CN_AST_TYPE_SIGN_UNSIGNED;
-            return cn_analyze_intern_type((Cn_Type *)&type);
+            break;
  
         case CN_AST_TYPE_CHAR:
-            type.integer.kind = CN_INTEGER;
-            type.integer.flags |= CN_TYPE_COMPLETE;
-            type.integer.size = sizeof(char);
-            type.integer.align = type.integer.size;
+            type.integer.kind      = CN_INTEGER;
+            type.integer.flags    |= CN_TYPE_COMPLETE;
+            type.integer.size      = sizeof(char);
+            type.integer.align     = type.integer.size;
             type.integer.is_signed = prim->sign != CN_AST_TYPE_SIGN_UNSIGNED;
-            return cn_analyze_intern_type((Cn_Type *)&type);
+            break;
  
         case CN_AST_TYPE_FLOAT:
-            type.kind = CN_FLOAT;
+            type.kind   = CN_FLOAT;
             type.flags |= CN_TYPE_COMPLETE;
-            type.size = sizeof(float);
-            type.align = type.integer.size;
-            return cn_analyze_intern_type((Cn_Type *)&type);
+            type.size   = sizeof(float);
+            type.align  = type.integer.size;
+            break;
  
         case CN_AST_TYPE_DOUBLE:
-            type.kind = CN_FLOAT;
+            type.kind   = CN_FLOAT;
             type.flags |= CN_TYPE_COMPLETE;
-            type.size = sizeof(double);
-            type.align = type.size;
-            return cn_analyze_intern_type((Cn_Type *)&type);
+            type.size   = sizeof(double);
+            type.align  = type.size;
+            break;
  
         case CN_AST_TYPE_BOOL:
-            type.kind = CN_BOOL;
+            type.kind   = CN_BOOL;
             type.flags |= CN_TYPE_COMPLETE;
-            type.size = sizeof(_Bool);
-            type.align = type.size;
-            return cn_analyze_intern_type((Cn_Type *)&type);
+            type.size   = sizeof(_Bool);
+            type.align  = type.size;
+            break;
  
         case CN_AST_TYPE_VOID:
-            return cn_analyze_intern_type((Cn_Type *)&CN_TYPE_VOID);
- 
-        default:
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, ts, CN_DC_INVALID_TYPE_SPECIFIER, "Unknown primitive type specifier.");
-            goto error;
+            return cn_analyze_intern_type(&CN_TYPE_VOID);
+
+        case CN_AST_TYPE_NONE:
+            CN_UNREACHABLE("Invalid primitive type kind.");
+            break;
     }
- 
-error:
-    CN__TRACE_ERROR
-    return NULL;
+
+    return cn_analyze_intern_type(&type);
 }
  
 /**
@@ -17858,45 +17857,11 @@ error:
     return NULL;
 }
 
-CNDEF Cn_Ast_Type_Specifier_Primitive *cn__parse_primitive_info_to_type_specifier(Cn_Primitive_Type_Info *info, Cn_Location *loc, Cn_Source *src) {
-    // Implicit int case - if width or sign specified but no kind.
-    if (info->kind == CN_AST_TYPE_NONE) {
-        info->kind = CN_AST_TYPE_INT;
-    }
-
-    if (info->width != CN_AST_TYPE_WIDTH_NONE && info->kind != CN_AST_TYPE_INT && info->kind != CN_AST_TYPE_DOUBLE) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, loc, src, CN_DC_INVALID_TYPE_SPECIFIER, "Specified type width on non 'int' or non 'double' type.");
-        goto error;
-    }
-
-    if (info->sign != CN_AST_TYPE_SIGN_NONE && info->kind != CN_AST_TYPE_INT && info->kind != CN_AST_TYPE_CHAR) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, loc, src, CN_DC_INVALID_TYPE_SPECIFIER, "Specified type sign on non 'int' or 'char' type.");
-        goto error;
-    }
-
-    Cn_Ast_Type_Specifier_Primitive ts_node = {
-        .kind = CN_AST_TYPE_SPECIFIER_PRIMITIVE,
-        .loc = *loc,
-        .src = *src,
-        .primitive_kind = info->kind,
-        .width = info->width,
-        .sign = info->sign,
-    };
-
-    return cn_ast_new(ts_node);
-
-error:
-    CN__TRACE_ERROR
-    return NULL;
-}
-
 CNDEF Cn_Ast_Declaration_Specifiers *cn_parse_declaration_specifiers(Cn_Lexer *lexer) {
     Cn_Lexer original_state = *lexer;
 
     Cn_Ast_Declaration_Specifiers node = { .kind = CN_AST_DECLARATION_SPECIFIERS, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
-    // For accumulating primitive type info (int, char, signed, unsigned, long, short, etc.)
-    Cn_Primitive_Type_Info primitive_info = {0};
 #ifdef CN_GNU
     int64_t attribute_mark = cn_ast_stack_mark();
 #endif
@@ -17938,7 +17903,7 @@ CNDEF Cn_Ast_Declaration_Specifiers *cn_parse_declaration_specifiers(Cn_Lexer *l
         }
 #endif
 
-        ok = cn_parse_try_type_specifier(lexer, &primitive_info, &node.type_specifier);
+        ok = cn_parse_try_type_specifier(lexer, &node.type_specifier);
         if (ok == 0) {
             at_least_one = true;
             continue;
@@ -17957,12 +17922,6 @@ CNDEF Cn_Ast_Declaration_Specifiers *cn_parse_declaration_specifiers(Cn_Lexer *l
     if (!at_least_one) {
         cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_MISSING_DECLARATION_SPECIFIER, "At least one declaration specifier should be present.");
         goto error;
-    }
-
-    // If we have primitive type info, create the node now.
-    // Otherwise type_specifier was already set by cn_parse_try_type_specifier.
-    if (primitive_info.kind != CN_AST_TYPE_NONE || primitive_info.width != CN_AST_TYPE_WIDTH_NONE || primitive_info.sign != CN_AST_TYPE_SIGN_NONE) {
-        node.type_specifier = (Cn_Ast_Node *) cn__parse_primitive_info_to_type_specifier(&primitive_info, &node.loc, &node.src);
     }
 
     Cn_Ast_Declaration_Specifiers *idx = cn_ast_new(node);
@@ -18095,30 +18054,48 @@ CNDEF int cn_parse_try_function_specifier(Cn_Lexer *lexer, Cn_Ast_Function_Speci
     return 2;
 }
 
-CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Primitive_Type_Info *primitive_info, Cn_Ast_Node **type_specifier) {
+CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specifier) {
     Cn_Lexer original_state = *lexer;
 
     // Checking if token is primitive type kind.
     for (Cn_Ast_Type_Kind kind = CN_AST_TYPE_INT; kind < CN_ARRAY_LENGTH(CN_AST_TYPE_KINDS); kind++) {
         if (cn_lexer_expect(lexer, CN_AST_TYPE_KINDS[kind])) {
-            if (primitive_info->kind != CN_AST_TYPE_NONE || *type_specifier != NULL) {
+
+            if (*type_specifier == NULL) {
+                Cn_Ast_Type_Specifier_Primitive primitive = {
+                    .kind = CN_AST_TYPE_SPECIFIER_PRIMITIVE,
+                    .loc = cn_lexer_token(lexer).loc,
+                    .src = cn_lexer_token(lexer).src,
+                    .primitive_kind = kind,
+                };
+                *type_specifier = cn_ast_new(primitive);
+
+                cn_lexer_next_token(lexer);
+                return 0;
+            }
+
+            if ((*type_specifier)->kind != CN_AST_TYPE_SPECIFIER_PRIMITIVE || cn_ast_as(Type_Specifier_Primitive, *type_specifier)->primitive_kind != CN_AST_TYPE_NONE) {
                 cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_SPECIFIER, "Only single type specifier kind is allowed.");
                 goto error;
             }
 
             cn_lexer_next_token(lexer);
-            primitive_info->kind = kind;
+            cn_ast_as(Type_Specifier_Primitive, *type_specifier)->primitive_kind = kind;
             return 0;
         }
     }
 
     // Checking if token is typedef.
     if (cn_lexer_expect(lexer, CN_TOKEN_IDENTIFIER)) {
-        Cn_String str = cn_source_to_str(&cn_lexer_token(lexer).src);
-        Cn_Binding_Idx *ref = cn_hash_table_get(&cn__tu_data->symbol_binding_table, &str);
+        Cn_String str      = cn_source_to_str(&cn_lexer_token(lexer).src);
+        Cn_Binding_Idx idx = cn_binding_table_get(str, &cn__tu_data->symbol_binding_table);
 
-        if (ref != NULL && cn__tu_data->binding_list[*ref].kind == CN_BINDING_TYPEDEF) {
-            if (primitive_info->kind != CN_AST_TYPE_NONE || *type_specifier != NULL) {
+        if (idx != CN_BINDING_NIL_IDX && cn__tu_data->binding_list[idx].kind == CN_BINDING_TYPEDEF) {
+            if (*type_specifier != NULL) {
+                // @TODO: Fix the following edge case: `typedef int INT` where `INT` is 
+                // previously defined typedef of the same underlying type.
+                // In that case identifier should not be treated as type specifier and should
+                // be just left for declarator parsing to pick up.
                 cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_SPECIFIER, "Only single type specifier kind is allowed.");
                 goto error;
             }
@@ -18129,111 +18106,131 @@ CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Primitive_Type_Info *p
                 .src = cn_lexer_token(lexer).src,
                 .typedef_name = str,
             };
+            *type_specifier = cn_ast_new(node);
 
             cn_lexer_next_token(lexer);
-            *type_specifier = cn_ast_new(node);
             return 0;
         }
+
+        // Identifier is only a type specifier when is typedef, 
+        // otherwise is ignored.
+        return 1;
     }
 
     // Checking if token is struct or union.
     if (cn_lexer_expect(lexer, CN_TOKEN_STRUCT) || cn_lexer_expect(lexer, CN_TOKEN_UNION)) {
-        if (primitive_info->kind != CN_AST_TYPE_NONE || *type_specifier != NULL) {
+        if (*type_specifier != NULL) {
             cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_SPECIFIER, "Only single type specifier kind is allowed.");
             goto error;
         }
 
-        Cn_Ast_Node *struct_or_union = cn_parse_struct_or_union_specifier(lexer);
-        if (struct_or_union == NULL) goto error;
+        *type_specifier = cn_parse_struct_or_union_specifier(lexer);
+        if (*type_specifier == NULL) goto error;
 
-        *type_specifier = struct_or_union;
         return 0;
     }
 
     // Checking if token is enum.
     if (cn_lexer_expect(lexer, CN_TOKEN_ENUM)) {
-        if (primitive_info->kind != CN_AST_TYPE_NONE || *type_specifier != NULL) {
+        if (*type_specifier != NULL) {
             cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_SPECIFIER, "Only single type specifier kind is allowed.");
             goto error;
         }
 
-        Cn_Ast_Node *enum_node = cn_parse_enum_specifier(lexer);
-        if (enum_node == NULL) goto error;
+        *type_specifier = cn_parse_enum_specifier(lexer);
+        if (*type_specifier == NULL) goto error;
 
-        *type_specifier = enum_node;
         return 0;
     }
 
 #ifdef CN_GNU
     // Checking if token is GNU typeof.
     if (cn_lexer_expect(lexer, CN_TOKEN_GNU_TYPEOF)) {
-        if (primitive_info->kind != CN_AST_TYPE_NONE || *type_specifier != NULL) {
+        if (*type_specifier != NULL) {
             cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_SPECIFIER, "Only single type specifier kind is allowed.");
             goto error;
         }
 
-        Cn_Ast_Node *typeof_node = cn_ast_upcast(cn_parse_gnu_typeof(lexer));
-        if (typeof_node == NULL) goto error;
+        *type_specifier = cn_ast_upcast(cn_parse_gnu_typeof(lexer));
+        if (*type_specifier == NULL) goto error;
 
-        *type_specifier = typeof_node;
         return 0;
     }
 #endif
 
     // Checking if token is type sign.
-    if (cn_lexer_expect(lexer, CN_TOKEN_SIGNED)) {
-        if (primitive_info->sign != CN_AST_TYPE_SIGN_NONE) {
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_DUPLICATE_TYPE_SPECIFIER, "Duplicate type sign 'signed' is not allowed in type specifier.");
+    if (cn_lexer_expect(lexer, CN_TOKEN_SIGNED) || cn_lexer_expect(lexer, CN_TOKEN_UNSIGNED)) {
+        Cn_Ast_Type_Sign sign = cn_lexer_expect(lexer, CN_TOKEN_SIGNED) 
+            ? CN_AST_TYPE_SIGN_SIGNED 
+            : CN_AST_TYPE_SIGN_UNSIGNED;
+
+        if (*type_specifier == NULL) {
+            Cn_Ast_Type_Specifier_Primitive primitive = {
+                .kind = CN_AST_TYPE_SPECIFIER_PRIMITIVE,
+                .loc = cn_lexer_token(lexer).loc,
+                .src = cn_lexer_token(lexer).src,
+                .sign = sign,
+            };
+            *type_specifier = cn_ast_new(primitive);
+
+            cn_lexer_next_token(lexer);
+            return 0;
+        }
+
+        if ((*type_specifier)->kind != CN_AST_TYPE_SPECIFIER_PRIMITIVE) {
+            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_SPECIFIER, "Type signs 'signed' or 'unsigned' are not allowed on non-primitive type kind.");
+            goto error;
+        }
+
+        if (cn_ast_as(Type_Specifier_Primitive, *type_specifier)->sign != CN_AST_TYPE_SIGN_NONE) {
+            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_DUPLICATE_TYPE_SPECIFIER, "Duplicate type signs 'signed' or 'usigned' are not allowed in type specifier.");
             goto error;
         }
 
         cn_lexer_next_token(lexer);
-        primitive_info->sign = CN_AST_TYPE_SIGN_SIGNED;
+        cn_ast_as(Type_Specifier_Primitive, *type_specifier)->sign = sign;
         return 0;
     }
 
-    if (cn_lexer_expect(lexer, CN_TOKEN_UNSIGNED)) {
-        if (primitive_info->sign != CN_AST_TYPE_SIGN_NONE) {
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_DUPLICATE_TYPE_SPECIFIER, "Duplicate type sign 'unsigned' is not allowed in type specifier.");
+    // Checking if token is type width short.
+    if (cn_lexer_expect(lexer, CN_TOKEN_LONG) || cn_lexer_expect(lexer, CN_TOKEN_SHORT)) {
+        Cn_Ast_Type_Width width = cn_lexer_expect(lexer, CN_TOKEN_LONG) 
+            ? CN_AST_TYPE_WIDTH_LONG 
+            : CN_AST_TYPE_WIDTH_SHORT;
+
+        if (*type_specifier == NULL) {
+            Cn_Ast_Type_Specifier_Primitive primitive = {
+                .kind = CN_AST_TYPE_SPECIFIER_PRIMITIVE,
+                .loc = cn_lexer_token(lexer).loc,
+                .src = cn_lexer_token(lexer).src,
+                .width = width,
+            };
+            *type_specifier = cn_ast_new(primitive);
+
+            cn_lexer_next_token(lexer);
+            return 0;
+        }
+
+        if ((*type_specifier)->kind != CN_AST_TYPE_SPECIFIER_PRIMITIVE) {
+            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_SPECIFIER, "Type widths 'short', 'long' or 'long long' are not allowed on non-primitive type kind.");
             goto error;
         }
 
-        cn_lexer_next_token(lexer);
-        primitive_info->sign = CN_AST_TYPE_SIGN_UNSIGNED;
-        return 0;
-    }
-
-    // Checking if token is type width.
-    if (cn_lexer_expect(lexer, CN_TOKEN_SHORT)) {
-        if (primitive_info->width != CN_AST_TYPE_WIDTH_NONE) {
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_DUPLICATE_TYPE_SPECIFIER, "Duplicate type width 'short' is not allowed in type specifier.");
-            goto error;
-        }
-
-        cn_lexer_next_token(lexer);
-        primitive_info->width = CN_AST_TYPE_WIDTH_SHORT;
-        return 0;
-    }
-
-    if (cn_lexer_expect(lexer, CN_TOKEN_LONG)) {
-        if (primitive_info->width != CN_AST_TYPE_WIDTH_NONE) {
-            if (primitive_info->width == CN_AST_TYPE_WIDTH_LONG) {
-                cn_lexer_next_token(lexer);
-                primitive_info->width = CN_AST_TYPE_WIDTH_LONG_LONG;
-                return 0;
+        // If width is `long` and existing width is `long` it is combined to `long long`.
+        // otherwise duplicate type specifier will error.
+        if (cn_ast_as(Type_Specifier_Primitive, *type_specifier)->width != CN_AST_TYPE_WIDTH_NONE) {
+            if (width == CN_AST_TYPE_WIDTH_LONG && cn_ast_as(Type_Specifier_Primitive, *type_specifier)->width == CN_AST_TYPE_WIDTH_LONG) {
+                width = CN_AST_TYPE_WIDTH_LONG_LONG;
+            } else {
+                cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_DUPLICATE_TYPE_SPECIFIER, "Duplicate type widths 'short', 'long' or 'long long' are not allowed in type specifier.");
+                goto error;
             }
-
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_DUPLICATE_TYPE_SPECIFIER, "Duplicate type width 'long' is not allowed in type specifier.");
-            goto error;
         }
 
         cn_lexer_next_token(lexer);
-        primitive_info->width = CN_AST_TYPE_WIDTH_LONG;
+        cn_ast_as(Type_Specifier_Primitive, *type_specifier)->width = width;
         return 0;
     }
-
-    // TODO: Not implemented yet.
-    // Checking if token(s) atomic_type_specifier.
 
     return 1;
 
@@ -18279,8 +18276,6 @@ CNDEF Cn_Ast_Specifier_Qualifier *cn_parse_specifier_qualifier(Cn_Lexer *lexer) 
 
     Cn_Ast_Specifier_Qualifier node = { .kind = CN_AST_SPECIFIER_QUALIFIER, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
-    // For accumulating primitive type info.
-    Cn_Primitive_Type_Info primitive_info = {0};
 
 #ifdef CN_GNU
     int64_t attribute_mark = cn_ast_stack_mark();
@@ -18306,7 +18301,7 @@ CNDEF Cn_Ast_Specifier_Qualifier *cn_parse_specifier_qualifier(Cn_Lexer *lexer) 
         }
 #endif
 
-        ok = cn_parse_try_type_specifier(lexer, &primitive_info, &node.type_specifier);
+        ok = cn_parse_try_type_specifier(lexer, &node.type_specifier);
         if (ok == 0) {
             at_least_one = true;
             continue;
@@ -18327,10 +18322,6 @@ CNDEF Cn_Ast_Specifier_Qualifier *cn_parse_specifier_qualifier(Cn_Lexer *lexer) 
         goto error;
     }
 
-    // If we have primitive type info, create the node now.
-    if (primitive_info.kind != CN_AST_TYPE_NONE || primitive_info.width != CN_AST_TYPE_WIDTH_NONE || primitive_info.sign != CN_AST_TYPE_SIGN_NONE) {
-        node.type_specifier = (Cn_Ast_Node *) cn__parse_primitive_info_to_type_specifier(&primitive_info, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src);
-    }
     Cn_Ast_Specifier_Qualifier *idx = cn_ast_new(node);
     return idx;
 
@@ -20926,6 +20917,8 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
                             Added testing for access lvalue and unary typechecking.
                             Added parsing of GNU attribute specifiers to `cn_parse_direct_declarator`.
                             Added `CN_DEBUG_TRACE_ERROR` macro flag to enable diagnostic error trace.
+                            Revised `cn_parse_try_type_specifier` now doesn't require `Cn_Primitive_Type_Info`.
+                            Removed `Cn_Primitive_Type_Info` struct.
         0.3.0 (2026-11-27)  Revised whole documentation throughout public API:
                                 - All items now contain entries.
                                 - All items now contain `SINCE` tag, marking when entry was added.

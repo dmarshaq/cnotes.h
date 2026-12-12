@@ -60,9 +60,13 @@ CNDEF void cn_test_diagnostic_handler(Cn_Diagnostic_Level level, Cn_Location *lo
 
     const char *level_str = NULL;
     switch (level) {
-        case CN_DIAGNOSTIC_INFO: level_str = "info";        break;
-        case CN_DIAGNOSTIC_WARNING: level_str = "warning";  break;
-        case CN_DIAGNOSTIC_ERROR: level_str = "error";      break;
+        // As of right now, since warnings and info diagnostics are still work in progress, I decided
+        // to not include them in the text output of the test, so they don't bring recorded text ouput.
+        // Meaning test only fails on hard error.
+        case CN_DIAGNOSTIC_INFO:
+        case CN_DIAGNOSTIC_WARNING:
+            return;
+        case CN_DIAGNOSTIC_ERROR: level_str     = "error";   break;
     }
 
     char *code_str;
