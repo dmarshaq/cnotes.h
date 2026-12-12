@@ -31,7 +31,7 @@
 // above is a real attribute on a real ast node, and `defer_hook` picks it up like any other defer
 // the user could have written by hand.
 
-#include "cnotes.h"
+#include "../../cnotes.h"
 
 Cn_Hook_Response timer_hook(Cn_Ast_Node **node_ptr, bool *ast_is_modified, bool first);
 

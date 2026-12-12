@@ -17,6 +17,7 @@
                                             for more information.
       - CN_ANSI_NO_COLOR                    Sets all CN_ANSI_* macros to empty string, disabling any colored output.
       - CN_GNU                              Enables GNU support.
+      - CN_DEBUG_TRACE_ERROR                Whenever enabled trace of where the diagnostic error is coming from will be printed.
 
     ## Redefinable Macros
 
@@ -138,6 +139,7 @@
 #include <stdarg.h>
 #include <ctype.h>
 #include <string.h>
+#include <inttypes.h>
 #include <stdint.h>
 #include <stddef.h>
 
@@ -2688,10 +2690,10 @@ CNDEF void cn_scope_stack_pop();
  * ============================================
  */
 
-// TODO: Make this macro be active only when needed through compilation.
-#define CN__TRACE_ERROR
-#ifndef CN__TRACE_ERROR
+#ifdef CN_DEBUG_TRACE_ERROR
 #   define CN__TRACE_ERROR   fprintf(stderr, "   error from '%s()'\n", __FUNCTION__);
+#else
+#   define CN__TRACE_ERROR
 #endif // CN__TRACE_ERROR
 
 /**
@@ -3539,6 +3541,9 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
+#ifdef CN_GNU
+    Cn_Ast_Nodes       attribute_specifiers;
+#endif // CN_GNU
     Cn_Ast_Declarator *declarator;
 } Cn_Ast_Direct_Declarator_Grouped;
 
@@ -4473,7 +4478,7 @@ CNDEF void cn_diagnostic_node(Cn_Diagnostic_Level level, void *node, Cn_Diagnost
  *
  * SINCE: 0.3.0
  */
-typedef uint32_t Cn_Binding_Idx;
+typedef int64_t Cn_Binding_Idx;
 
 /**
  * `NIL` binding idx value.
@@ -4856,7 +4861,7 @@ CNDEF bool cn__extension_register(Cn_Extension *extensions[], int64_t length);
  *
  * NOTE: `type` itself can be a temporary, it is copied when stored.
  *
- * TODO: Make sure if exposed to public API, that it properly handles interning of tagged types.
+ * @TODO: Make sure if exposed to public API, that it properly handles interning of tagged types.
  *
  * SINCE: 0.3.0
  */
@@ -6047,7 +6052,7 @@ CNDEF Cn_Ast_Pointer *cn_parse_pointer(Cn_Lexer *lexer);
  * ```
  *  direct_declarator
  *          : identifier
- *          | '(' declarator ')'
+ *          | '(' gnu_attribute_specifier* declarator ')'
  *          | direct_declarator '[' expression? ']'
  *          | direct_declarator '(' ('void' | parameter_type_list)? ')'
  *          ;
@@ -7740,7 +7745,7 @@ CNDEF float cn_str_parse_float(Cn_String str) {
         result += frac;
     }
 
-    return sign * result;
+    return (float)(sign * result);
 }
 
 CNDEF int64_t cn_str_count_chars(Cn_String str, char c) {
@@ -8559,14 +8564,14 @@ CNDEF void cn_hash_table_print(FILE *f, void **table) {
         if (slot->state == CN_HASH_TABLE_SLOT_OCCUPIED) {
             // Print the item in hex based on item_size.
             fprintf(f, "item: 0x");
-            for (int64_t i = 0; i < header->item_size; i++) {
-                fprintf(f, "%02x", *(item + i)); // Print each byte of the item.
+            for (int64_t j = 0; j < header->item_size; j++) {
+                fprintf(f, "%02x", *(item + j)); // Print each byte of the item.
             }
 
             fprintf(f, " | state: 0x%02x, ", slot->state);
             fprintf(f, "hash: 0x");
-            for (int64_t i = 0; i < 8; i++) {
-                fprintf(f, "%02x", *((uint8_t *)(&slot->hash) + i)); // Print each byte of the hash.
+            for (int64_t j = 0; j < 8; j++) {
+                fprintf(f, "%02x", *((uint8_t *)(&slot->hash) + j)); // Print each byte of the hash.
             }
 
             fprintf(f, "\n");
@@ -8623,7 +8628,7 @@ CNDEF int64_t cn__hash_table_item_size(void *table) {
 CNDEF void cn__hash_table_resize_to_fit(void **table, int64_t requiered_length) {
     Cn_Hash_Table_Header *header = cn_hash_table_header(table);
 
-    if (requiered_length > header->capacity * header->load_factor) {
+    if (requiered_length > (int64_t)((double)header->capacity * header->load_factor)) {
         // IMPORTANT: To understand where this calculation comes from check cn__array_list_resize_to_fit implementation.
         // It uses same calculation that simplifies pow and log of base 2 caluclation to just using bit manipulation.
         int64_t ratio = requiered_length / header->capacity;
@@ -8797,7 +8802,7 @@ CNDEF int64_t cn__hash_set_probe_insert(void *data, Cn_Hash_Set_Header *header, 
 
 CNDEF Cn_Hash_Set_Header *cn__hash_set_resize_to_fit(Cn_Hash_Set_Header *header, int64_t requiered_length) {
 
-    if (requiered_length > header->capacity * header->load_factor) {
+    if (requiered_length > (int64_t)((double)header->capacity * header->load_factor)) {
         // IMPORTANT: To understand where this calculation comes from check cn__array_list_resize_to_fit implementation.
         // It uses same calculation that simplifies pow and log of base 2 caluclation to just using bit manipulation.
         int64_t ratio = requiered_length / header->capacity;
@@ -9761,7 +9766,7 @@ CNDEF void cn_lexer_print_snippet(Cn_Lexer *lexer, uint64_t index, int64_t lengt
     line = cn_str_substring(line, 0, end);
     uint64_t underline_offset = index - lexer->bol;
 
-    fprintf(stderr, "\n%4lu | %.*s", lexer->line, CN_STR_UNPACK(cn_str_substring(line, 0, underline_offset)));
+    fprintf(stderr, "\n%4"PRId64" | %.*s", lexer->line, CN_STR_UNPACK(cn_str_substring(line, 0, underline_offset)));
     fprintf(stderr, "\033[31m%.*s\033[0m", CN_STR_UNPACK(cn_str_substring(line, underline_offset, underline_offset + length)));
     fprintf(stderr, "%.*s\n", CN_STR_UNPACK(cn_str_substring(line, underline_offset + length, line.length)));
     fprintf(stderr, "     | %*s\033[31m^", (int)underline_offset, "");
@@ -10713,7 +10718,7 @@ CNDEF void cn_scope_stack_pop() {
     if (CN_SCOPE_STACK_CURRENT_IDX == cn__tu_data->function_scope_idx) {
 
         // Removing label bindings from hash table entries.
-        for (int i = scope->label_binding_idx; i < cn_array_list_length(&cn__tu_data->label_binding_list); i++) {
+        for (int64_t i = scope->label_binding_idx; i < cn_array_list_length(&cn__tu_data->label_binding_list); i++) {
             // Resolve each binding, properly dispose each binding.
             if (cn__tu_data->label_binding_list[i].next_idx == CN_BINDING_NIL_IDX) {
                 cn_hash_table_remove(&cn__tu_data->label_binding_table, &cn__tu_data->label_binding_list[i].name);
@@ -10899,7 +10904,7 @@ const char *CN__AST_PRINT_EMPTY_TAB = "    ";
 const char *CN__AST_PRINT_FLAT_TAB  = "│   ";
 const char *CN__AST_PRINT_SPLIT_TAB = "├── ";
 const char *CN__AST_PRINT_LAST_TAB  = "└── ";
-#define CN__AST_PRINT_TABS(depth, prefix) for (int i = 0; i < depth; i++) { fprintf(stderr, "%s", cn__ast_print_prefixes[i]); } fprintf(stderr, "%s", prefix)
+#define CN__AST_PRINT_TABS(depth, prefix) for (int j = 0; j < depth; j++) { fprintf(stderr, "%s", cn__ast_print_prefixes[j]); } fprintf(stderr, "%s", prefix)
 #define CN__AST_PRINT_LAST()  do { cn__ast_print_prefixes[depth] = CN__AST_PRINT_EMPTY_TAB; CN__AST_PRINT_TABS(depth, CN__AST_PRINT_LAST_TAB); } while(0)
 #define CN__AST_PRINT_SPLIT() do { CN__AST_PRINT_TABS(depth, CN__AST_PRINT_SPLIT_TAB); } while(0)
 
@@ -11309,7 +11314,7 @@ CNDEF void cn_default_diagnostic_handler(Cn_Diagnostic_Level level, Cn_Location 
     if (loc->line == 0 && loc->column == 0) {
         fprintf(stderr, CN_ANSI_BOLD"%.*s"CN_ANSI_RESET" ", CN_STR_UNPACK(loc->file));
     } else {
-        fprintf(stderr, CN_ANSI_BOLD"%.*s:%ld:%ld:"CN_ANSI_RESET" ", CN_STR_UNPACK(loc->file), loc->line, loc->column);
+        fprintf(stderr, CN_ANSI_BOLD"%.*s:%"PRId64":%"PRId64":"CN_ANSI_RESET" ", CN_STR_UNPACK(loc->file), loc->line, loc->column);
     }
 
     if (!cn_str_is_empty(CN_DIAGNOSTIC_CODES[code])) {
@@ -12584,7 +12589,7 @@ CNDEF Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts) {
  
     // IMPORTANT: Binding itself is not kept, enumerators add bindings and can move binding list.
     Cn_Binding *binding = cn_binding_get(binding_idx);
-    Cn_Type *type = binding->type;
+    Cn_Type    *type    = binding->type;
 
     if (binding->src == ts) return type;
  
@@ -12624,11 +12629,11 @@ CNDEF Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts) {
             if (enumerator->expression != NULL) {
                 uint8_t buffer[CN_TYPE_SCALAR_MAX_SIZE];
                 
-                Cn_Type *type = cn_analyze_typecheck_expression(enumerator->expression);
-                if (type == NULL) goto error;
+                Cn_Type *expr_type = cn_analyze_typecheck_expression(enumerator->expression);
+                if (expr_type == NULL) goto error;
 
                 // AI: Generated (opaque case).
-                if (type->kind != CN_INTEGER && !cn__analyze_is_opaque(type)) {
+                if (expr_type->kind != CN_INTEGER && !cn__analyze_is_opaque(expr_type)) {
                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, enumerator->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Expected integer result from constant expression in enumerator.");
                     goto error;
                 } 
@@ -12638,7 +12643,7 @@ CNDEF Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts) {
                 // AI: Generated.
                 // Enumerator value must be known, opaque type is trusted, but its value can't be evaluated.
                 if (cn_any_is_empty(result)) {
-                    if (cn__analyze_is_opaque(type)) {
+                    if (cn__analyze_is_opaque(expr_type)) {
                         cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, enumerator->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Value of opaque expression in enumerator can't be evaluated.");
                     } else {
                         cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, enumerator->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Invalid constant expression in enumerator.");
@@ -14116,13 +14121,14 @@ CNDEF Cn_Any cn__analyze_evaluate_binary(Cn_Ast_Node *node, void *buffer) {
                 bool res = false;
                 if (float_operands) {
                     double a = cn_any_as_double(l), b = cn_any_as_double(r);
-                    switch (op) {
+                    switch (op)
+                    {
                         case CN_AST_BINARY_OP_LESS:       res = a <  b; break;
                         case CN_AST_BINARY_OP_LESS_EQ:    res = a <= b; break;
                         case CN_AST_BINARY_OP_GREATER:    res = a >  b; break;
                         case CN_AST_BINARY_OP_GREATER_EQ: res = a >= b; break;
-                        case CN_AST_BINARY_OP_EQ:         res = a == b; break;
-                        default:                      res = a != b; break;
+                        case CN_AST_BINARY_OP_EQ:         res =  (a <= b && a >= b); break; // Same as `a == b` but goes past warning.
+                        default:                          res = !(a <= b && a >= b); break; // Same as `a != b` but goes past warning.
                     }
                 } else {
                     int64_t a = cn_any_read_int(l), b = cn_any_read_int(r);
@@ -15391,6 +15397,9 @@ CNDEF void cn__emit_pointer(Cn_Emitter *e, Cn_Ast_Pointer *node) {
 
 CNDEF void cn__emit_direct_declarator_grouped(Cn_Emitter *e, Cn_Ast_Direct_Declarator_Grouped *node) {
     cn__emit_str_lit(e, "(");
+#ifdef CN_GNU
+    cn__emit_attribute_specifiers(e, node->attribute_specifiers);
+#endif
     cn_emit(e, node->declarator);
     cn__emit_str_lit(e, ")");
 }
@@ -16914,7 +16923,7 @@ CNDEF Cn_Ast_Node *cn_parse_expression_increasing_precedence(Cn_Lexer *lexer, vo
         return parent;
     }
 
-    int8_t op_kind;
+    int op_kind;
 
     // Binary operator case.
     op_kind = cn_ast_is_binary_operator(lexer);
@@ -17593,11 +17602,17 @@ CNDEF Cn_Ast_Node *cn_parse_direct_declarator(Cn_Lexer *lexer, bool *is_abstract
 
     Cn_Ast_Node *direct_declarator;
 
-    // '(' declarator ')' case.
+    // '(' attribute_specifier? declarator ')' case.
     if (cn_lexer_expect(lexer, CN_TOKEN_PARAN_OPEN)) {
         Cn_Ast_Direct_Declarator_Grouped node = { .kind = CN_AST_DIRECT_DECLARATOR_GROUPED, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
         cn_lexer_next_token(lexer);
+
+#ifdef CN_GNU
+        bool ok_attributes;
+        node.attribute_specifiers = cn_parse_gnu_attribute_specifiers(lexer, &ok_attributes);
+        if (!ok_attributes) goto error;
+#endif
 
         bool ok;
         Cn_Ast_Declarator *child = cn_parse_declarator(lexer, &ok);
@@ -19877,7 +19892,7 @@ CNDEF void cn__tu_rollback(Cn_Tu_Saved *state) {
     }
 
     // Removing bindings from hash table entries.
-    for (int i = state->saved_binding_length; i < cn_array_list_length(&cn__tu_data->binding_list); i++) {
+    for (int64_t i = state->saved_binding_length; i < cn_array_list_length(&cn__tu_data->binding_list); i++) {
         // Resolve each binding, properly dispose each binding.
         if (cn__tu_data->binding_list[i].kind == CN_BINDING_TAG) {
             if (cn__tu_data->binding_list[i].next_idx == CN_BINDING_NIL_IDX) {
@@ -19896,7 +19911,7 @@ CNDEF void cn__tu_rollback(Cn_Tu_Saved *state) {
     cn_array_list_pop_multiple(&cn__tu_data->binding_list, cn_array_list_length(&cn__tu_data->binding_list) - state->saved_binding_length);
     
     // Removing label bindings from hash table entries.
-    for (int i = state->saved_label_binding_length; i < cn_array_list_length(&cn__tu_data->label_binding_list); i++) {
+    for (int64_t i = state->saved_label_binding_length; i < cn_array_list_length(&cn__tu_data->label_binding_list); i++) {
         // Resolve each binding, properly dispose each binding.
         if (cn__tu_data->label_binding_list[i].next_idx == CN_BINDING_NIL_IDX) {
             cn_hash_table_remove(&cn__tu_data->label_binding_table, &cn__tu_data->label_binding_list[i].name);
@@ -20899,7 +20914,7 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
         0.4.0 ()            Revised documentation layout and added tag modifiers for PARAM and MEMBER.
                             Added optional parameters to `cn_analyze_to_type`.
                             Added ability to pass additional attribute specifiers to `cn_analyze_to_type` and `cn_analyze_declaration`.
-                            Added GNU `__attribute__((vector_size(...)))` support, now it sets base type to `OPAQUE` whenever applied.
+                            Added hacky GNU `__attribute__((vector_size(...)))` support, now it sets base type to `OPAQUE` whenever applied.
                             Added `cn_get_attribute_specifiers` which returns attribute specifiers on any node, empty list if non are present.
                             Revised `cn_get_attribute` and `cn_get_attribute_info` to now take attribute specifiers instead of any ast node.
                             Added array to pointer decaying during typechecking.
@@ -20909,6 +20924,8 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
                             Fixed `cn__analyze_complete_tag` now it is tracking type specifier that completed tag binding.
                             Fixed unary, access typechecking, cleaned small code snippets.
                             Added testing for access lvalue and unary typechecking.
+                            Added parsing of GNU attribute specifiers to `cn_parse_direct_declarator`.
+                            Added `CN_DEBUG_TRACE_ERROR` macro flag to enable diagnostic error trace.
         0.3.0 (2026-11-27)  Revised whole documentation throughout public API:
                                 - All items now contain entries.
                                 - All items now contain `SINCE` tag, marking when entry was added.

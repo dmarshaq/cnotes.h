@@ -2,7 +2,7 @@
 // replacing any jumps and attaching clean up closures at the end of the scope.
 // In the future this how_to will showcase defer using Control-Flow Graph analysis to properly find and resolve any jumps.
 
-#include "cnotes.h"
+#include "../../cnotes.h"
 #include <stdint.h>
 
 // Defer takes in any function definitions, once were modified too, so to keep track which function definitions were deferred.

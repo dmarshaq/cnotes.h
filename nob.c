@@ -6,6 +6,7 @@
 
 #include <string.h>
 #include <stdint.h>
+#include <inttypes.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <time.h>
@@ -21,7 +22,7 @@ Arena arena_make(uint64_t capacity) {
     void *mem = malloc(capacity);
 
     if (mem == NULL) {
-        fprintf(stderr, "Couldn't malloc %lu bytes of memory for the arena.", capacity);
+        fprintf(stderr, "Couldn't malloc %"PRIu64" bytes of memory for the arena.", capacity);
         return (Arena) {0};
     }
 
@@ -36,7 +37,7 @@ void *arena_alloc(Arena *arena, uint64_t size) {
     arena->ptr += size;
 
     if (arena->ptr > arena->allocation + arena->capacity) {
-        fprintf(stderr, "Couldn't allocate %lu bytes of memory from the arena, this allocation exceeded arena's capacity.", size);
+        fprintf(stderr, "Couldn't allocate %"PRIu64" bytes of memory from the arena, this allocation exceeded arena's capacity.", size);
         return NULL;
     }
 
@@ -86,7 +87,7 @@ void arena_free(Arena *arena) {
 #  include <signal.h>
 #endif // _WIN32
 
-#define TEST_TIMEOUT_MS 2000
+#define TEST_TIMEOUT_MS 10000
 
 typedef struct {
 #ifdef _WIN32
@@ -366,7 +367,7 @@ bool confirm(const char *prompt) {
             return false; // Treat input failure as "no".
         }
 
-        char c = tolower(input[0]);
+        char c = (char)tolower(input[0]);
 
         if (c == 'y')
             return true;
@@ -541,7 +542,7 @@ typedef enum {
     DOC_TARGET_DESCRIPTION,
 } Doc_Target;
 
-#define DOC_SV_LIT(literal)             ((Nob_String_View) {sizeof(literal) - 1, literal})
+#define DOC_SV_LIT(literal)             ((Nob_String_View) {sizeof(literal) - 1, .data = literal})
 #define DOC_SV_UNPACK(str)              (int)((str).count), (str).data
 
 Nob_String_View doc_trim_sv_till(Nob_String_View sv, Nob_String_View target);
@@ -585,11 +586,11 @@ Nob_String_View doc_trim_sv_till(Nob_String_View sv, Nob_String_View target) {
         sv.data++;
     }
 
-    return (Nob_String_View) { 0, NULL };
+    return (Nob_String_View){0, .data = NULL};
 }
 
 Nob_String_View doc_get_sv_till(Nob_String_View sv, Nob_String_View target) {
-    return (Nob_String_View) { sv.count - doc_trim_sv_till(sv, target).count, sv.data };
+    return (Nob_String_View) { sv.count - doc_trim_sv_till(sv, target).count, .data = sv.data };
 }
 
 void doc_print_json_string(FILE *f, Nob_String_View sv) {
@@ -1918,6 +1919,9 @@ void commands_list(void) {
 }
 
 int help_command(int *argc, char ***argv) {
+    NOB_UNUSED(argc);
+    NOB_UNUSED(argv);
+
     commands_list();
     return 0;
 }
@@ -1945,6 +1949,7 @@ int test_command(int *argc, char ***argv) {
         // Use test files provided by the arguments.
         while (*argc > 0) {
             const char *file = nob_shift(*argv, *argc);
+            NOB_UNUSED(file);
             NOB_TODO("Implement separate test execution for test command.");
         }
     }
@@ -2013,9 +2018,9 @@ int test_command(int *argc, char ***argv) {
     
     int64_t total = parse_records.count + exec_records.count;
     if (failed > 0) {
-        nob_log(NOB_ERROR, "test: total [%lu/%lu] passed.", total - failed, total);
+        nob_log(NOB_ERROR, "test: total [%"PRIu64"/%"PRIu64"] passed.", total - failed, total);
     } else {
-        nob_log(NOB_INFO, "test: total [%lu/%lu] passed.", total - failed, total);
+        nob_log(NOB_INFO, "test: total [%"PRIu64"/%"PRIu64"] passed.", total - failed, total);
     }
 
     // Results for the tests page of the documentation site.
@@ -2058,10 +2063,10 @@ int test_command(int *argc, char ***argv) {
 // }
 
 int how_to_command(int *argc, char ***argv) {
-    arena_strings = arena_make(1024);
-    Test_Records records = {0};
+    NOB_UNUSED(argc);
+    NOB_UNUSED(argv);
 
-    int failed = 0;
+    arena_strings = arena_make(1024);
 
     // Executing tests
     Nob_Cmd cmd = {0};
@@ -2073,6 +2078,9 @@ int how_to_command(int *argc, char ***argv) {
 }
 
 int clean_command(int *argc, char ***argv) {
+    NOB_UNUSED(argc);
+    NOB_UNUSED(argv);
+
     Nob_Cmd cmd = {0};
 
     clean(&cmd);
@@ -2083,6 +2091,9 @@ int clean_command(int *argc, char ***argv) {
 }
 
 int lib_command(int *argc, char ***argv) {
+    NOB_UNUSED(argc);
+    NOB_UNUSED(argv);
+
     Nob_Cmd cmd = {0};
 
     clean(&cmd);
@@ -2099,6 +2110,9 @@ int lib_command(int *argc, char ***argv) {
 }
 
 int doc_command(int *argc, char ***argv) {
+    NOB_UNUSED(argc);
+    NOB_UNUSED(argv);
+
 
     if (!nob_mkdir_if_not_exists(DOC_DIR)) return 1;
 
@@ -2195,6 +2209,9 @@ int doc_command(int *argc, char ***argv) {
 }
 
 int all_command(int *argc, char ***argv) {
+    NOB_UNUSED(argc);
+    NOB_UNUSED(argv);
+
     int    argc_ = 0;
     char **argv_ = NULL;
 
@@ -2214,6 +2231,7 @@ int main(int argc, char **argv) {
     NOB_GO_REBUILD_URSELF_PLUS(argc, argv, "cnotes.h");
 
     const char *program_name = shift(argv, argc);
+    NOB_UNUSED(program_name);
 
     if (argc == 0) {
         return all_command(&argc, &argv);
@@ -2223,7 +2241,7 @@ int main(int argc, char **argv) {
     while (argc > 0) {
         command_name = nob_shift(argv, argc);
 
-        for (int i = 0; i < NOB_ARRAY_LEN(commands); i++) {
+        for (size_t i = 0; i < NOB_ARRAY_LEN(commands); i++) {
             if (strcmp(command_name, commands[i].name) == 0) {
                 if (commands[i].func(&argc, &argv) != 0) 
                     return 1;

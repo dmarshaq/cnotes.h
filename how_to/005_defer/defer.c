@@ -38,7 +38,7 @@
 // where the user wrote the `return`, not after the clean up code had a chance to touch the
 // variables it reads.
 
-#include "cnotes.h"
+#include "../../cnotes.h"
 #include <stdint.h>
 
 // Everything we need to remember about a single deferred statement.

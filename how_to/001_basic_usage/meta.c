@@ -18,7 +18,7 @@
 // This is done by defining CN_IMPLEMENTATION macro. So that when `#include "cnotes.h"` expands it will paste implementation right after the header portion of the library.
 // That mechanism gives you power to decide where you want library's implementation to go.
 #define CN_IMPLEMENTATION
-#include "cnotes.h"
+#include "../../cnotes.h"
 
 // In here we forward declare two functions.
 //

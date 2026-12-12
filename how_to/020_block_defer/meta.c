@@ -1,5 +1,5 @@
 #define CN_IMPLEMENTATION
-#include "cnotes.h"
+#include "../../cnotes.h"
 
 // Forward declaring `defer_extension` that is defined in `defer.c`.
 bool defer_extension(Cn_Hooks *hooks);

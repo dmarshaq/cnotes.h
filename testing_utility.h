@@ -107,8 +107,8 @@ CNDEF void cn_test_diagnostic_handler(Cn_Diagnostic_Level level, Cn_Location *lo
 
     /* numeric fields */
     fprintf(stdout,
-        "\"line\":%ld,"
-        "\"column\":%ld,",
+        "\"line\":%"PRIi64","
+        "\"column\":%"PRIi64",",
         loc->line,
         loc->column);
 
