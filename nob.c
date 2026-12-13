@@ -1422,7 +1422,7 @@ bool test_prepare_parse_entry(Nob_Walk_Entry entry);
 bool test_prepare_exec_entry(Nob_Walk_Entry entry);
 void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner);
 void test_execute_exec(Test_Record *r, Nob_Cmd *cmd);
-void test_print_results(Test_Records *record);
+void test_print_results(Test_Records *record, bool only_failed);
 bool test_scan_record(Test_Record *r);
 const char *test_status_to_lit(Test_Status status);
 const char *test_kind_to_lit(Test_Kind kind);
@@ -1478,17 +1478,16 @@ void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
     }
 
     switch (build_proc_wait(&proc, TEST_TIMEOUT_MS)) {
-    case PROC_TIMEOUT:
-        nob_log(NOB_ERROR, "test: '%s' timed out after %d ms", r->path, TEST_TIMEOUT_MS);
-        r->status = TIMEOUT;
-        return;
-    case PROC_FAIL:
-        nob_log(NOB_ERROR, "test: '%s' fail.", r->path);
-        r->status = RUNTIME_FAIL;
-        return;
-    case PROC_OK:
-        nob_log(NOB_INFO, "test: '%s' ok.", r->path);
-        break;
+        case PROC_TIMEOUT:
+            nob_log(NOB_ERROR, "test: '%s' timed out after %d ms", r->path, TEST_TIMEOUT_MS);
+            r->status = TIMEOUT;
+            return;
+        case PROC_FAIL:
+            nob_log(NOB_ERROR, "test: '%s' fail.", r->path);
+            r->status = RUNTIME_FAIL;
+            return;
+        case PROC_OK:
+            break;
     }
 
     // Comparing output against golden.
@@ -1504,6 +1503,7 @@ void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
     }
 
     r->status = SUCCESS;
+    nob_log(NOB_INFO, "test: '%s' ok.", r->path);
 }
 
 void test_execute_exec(Test_Record *r, Nob_Cmd *cmd) {
@@ -1576,9 +1576,10 @@ void test_execute_exec(Test_Record *r, Nob_Cmd *cmd) {
     r->status = SUCCESS;
 }
 
-void test_print_results(Test_Records *records) {
+void test_print_results(Test_Records *records, bool only_failed) {
     nob_da_foreach(Test_Record, r, records) {
         if (r->status == EXCLUDED) continue;
+        if (r->status == SUCCESS && only_failed) continue;
 
         fprintf(stderr, "%64s : ", r->path);
     
@@ -1971,10 +1972,10 @@ int test_command(int *argc, char ***argv) {
     }
 
     // Showing test results
-    fprintf(stderr, "PARSE:\n");
-    test_print_results(&parse_records);
-    fprintf(stderr, "EXEC:\n");
-    test_print_results(&exec_records);
+    fprintf(stderr, "\n");
+    test_print_results(&parse_records, failed > 0);
+    test_print_results(&exec_records, failed > 0);
+    fprintf(stderr, "\n");
     
     int64_t total = parse_records.count + exec_records.count - excluded;
     if (failed > 0) {

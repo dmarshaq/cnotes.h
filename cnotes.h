@@ -4305,6 +4305,7 @@ typedef enum {
     CN_DC_EXPECTED_AST_NODE,
     CN_DC_UNEXPECTED_FUNCTION,
     CN_DC_ILLEGAL_ATTRIBUTE,
+    CN_DC_UNKNOWN_BUILTIN,
     CN__DC_COUNT,
 } Cn_Diagnostic_Code;
 
@@ -11157,6 +11158,7 @@ const Cn_String CN_DIAGNOSTIC_CODES[CN__DC_COUNT] = {
     [CN_DC_EXPECTED_AST_NODE]               = CN_STR_BUFFER("Expected ast node"),
     [CN_DC_UNEXPECTED_FUNCTION]             = CN_STR_BUFFER("Unexpected function definition"),
     [CN_DC_ILLEGAL_ATTRIBUTE]               = CN_STR_BUFFER("Illegal attribute"),
+    [CN_DC_UNKNOWN_BUILTIN]                 = CN_STR_BUFFER("Unknown builtin"),
 };
 
 Cn_Diagnostic_Level cn_min_diagnostic_level = CN_DIAGNOSTIC_INFO;
@@ -11523,7 +11525,7 @@ CNDEF Cn_Binding_Idx cn_binding_declare_variable(Cn_String name, void * source, 
     return cn_binding_table_put(binding, &cn__tu_data->symbol_binding_table);
 }
 
-CNDEF Cn_Binding_Idx cn_binding_declare_typedef(Cn_String name, void * source, Cn_Type *type) {
+CNDEF Cn_Binding_Idx cn_binding_declare_typedef(Cn_String name, void *source, Cn_Type *type) {
     CN_ASSERT(cn_array_list_length(&cn__tu_data->scope_stack) > 0);
 
     Cn_Binding binding = { 
@@ -11544,9 +11546,9 @@ CNDEF Cn_Binding_Idx cn_binding_declare_typedef(Cn_String name, void * source, C
             // If bindings conflict in general, based on type or kind.
             if (cn__binding_conflict(current, &binding)) return CN_BINDING_NIL_IDX;
 
-            // Typedef is not allowed to be redefined.
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, source, CN_DC_ILLEGAL_BINDING, "'%.*s' typedef redifinition.", CN_STR_UNPACK(name));
-            return CN_BINDING_NIL_IDX;
+            // C11/GNU: Typedef is allowed to be redefined.
+            // If same scope and type.
+            return current_idx;
         }
     } else {
         binding.name = cn__scope_save_string(name);
@@ -13881,9 +13883,11 @@ CNDEF Cn_Type *cn_analyze_typecheck_expression(void *expression) {
                             if (idx == CN_BINDING_NIL_IDX) {
                                 // Detecting and handling builtins as they appear.
                                 Cn_String name = cn_ast_as(Identifier, literal)->name;
-                                if (cn_str_starts_with(name, CN_STR_LIT("__builtin_"))) {
+                                if (cn_str_starts_with(name, CN_STR_LIT("__builtin_")) || cn_str_starts_with(name, CN_STR_LIT("__sync_"))) {
                                     idx = cn_binding_declare_builtin(name, literal);
                                     if (idx == CN_BINDING_NIL_IDX) goto error;
+
+                                    cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, literal, CN_DC_UNKNOWN_BUILTIN, "Detected '%.*s' as unknown builtin, it is binded, but no type information can be extracted from it.", name);
                                 } else {
                                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, literal, CN_DC_INVALID_SYMBOL, "Primary expression identifier is not a known symbol.");
                                     goto error;
@@ -18017,13 +18021,17 @@ CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specif
         Cn_Binding_Idx idx = cn_binding_table_get(str, &cn__tu_data->symbol_binding_table);
 
         if (idx != CN_BINDING_NIL_IDX && cn__tu_data->binding_list[idx].kind == CN_BINDING_TYPEDEF) {
+            // C11/GNU: Edge case: `typedef int INT` where `INT` is 
+            // previously defined typedef of the same underlying type.
+            // In that case identifier should NOT be treated as type specifier and should
+            // be just left for declarator parsing to pick up.
+            //
+            // So a hacky way to decide whether accept this identifer typedef it is simply 
+            // only accept it if and only if it is the only type specifier present.
+            // Otherwise if type specifier is already not `NULL` we just ignore it completely
+            // and leave it for declarator parser.
             if (*type_specifier != NULL) {
-                // @TODO: Fix the following edge case: `typedef int INT` where `INT` is 
-                // previously defined typedef of the same underlying type.
-                // In that case identifier should not be treated as type specifier and should
-                // be just left for declarator parsing to pick up.
-                cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_SPECIFIER, "Only single type specifier kind is allowed.");
-                goto error;
+                return 1;
             }
 
             Cn_Ast_Type_Specifier_Typedef node = {
@@ -18038,7 +18046,7 @@ CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specif
             return 0;
         }
 
-        // Identifier is only a type specifier when is typedef, 
+        // Identifier is can be a type specifier when is typedef, 
         // otherwise is ignored.
         return 1;
     }
@@ -20845,6 +20853,8 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
                                 - `cn_analyze_intern_type` is now `cn__analyze_intern_type`.
                                 - `cn_type_make_pointer` is now `cn__analyze_make_pointer`.
                                 - `cn_type_make_qualified` is now `cn__analyze_make_qualified`.
+                            Fixed `cn_parse_try_type_specifier` typedef edge case.
+                            Added support for C11/GNU typedef redefinition to `cn_binding_declare_typedef`.
         0.3.0 (2026-11-27)  Revised whole documentation throughout public API:
                                 - All items now contain entries.
                                 - All items now contain `SINCE` tag, marking when entry was added.

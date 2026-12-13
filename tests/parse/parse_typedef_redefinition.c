@@ -5,3 +5,4 @@
  */
 typedef int INT;
 typedef int INT;
+typedef int (INT);
