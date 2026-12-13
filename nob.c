@@ -295,6 +295,12 @@ Proc_Result build_proc_wait(Build_Proc *p, unsigned timeout_ms) {
 // Testing tools.
 //
 
+#ifdef _WIN32
+#   define PATH_SLASH "\\"
+#else
+#   define PATH_SLASH "/"
+#endif // _WIN32
+
 bool        is_c_file(const char *path);
 const char *get_file_name(const char *path);
 const char *cut_file_extension(const char *path);
@@ -309,7 +315,7 @@ bool is_c_file(const char *path) {
 }
 
 const char *get_file_name(const char *path) {
-    const char *name = strrchr(path, '/');
+    const char *name = strrchr(path, PATH_SLASH[0]);
     if (name == NULL) name = path;
     else name++;
     return name;
@@ -400,20 +406,20 @@ void compile_static_lib(Nob_Cmd *cmd) {
 #if defined(__GNUC__) || defined(__clang__)
     // GCC, Clang
 
-    nob_write_entire_file(BUILD_DIR"/temp.c", "", 0);
+    nob_write_entire_file(BUILD_DIR PATH_SLASH"temp.c", "", 0);
 
     nob_cc(cmd);
     nob_cc_flags(cmd);
     // Flags to tell to compile only, define CN_IMPLEMENTATION, and include cnotes.h.
     nob_cmd_append(cmd, "-c", "-DCN_IMPLEMENTATION", "-include", "cnotes.h");
-    nob_cc_inputs(cmd, BUILD_DIR"/temp.c");
-    nob_cc_output(cmd, BUILD_DIR"/"OBJ_DIR"/cnotes.o");
+    nob_cc_inputs(cmd, BUILD_DIR PATH_SLASH"temp.c");
+    nob_cc_output(cmd, BUILD_DIR PATH_SLASH OBJ_DIR PATH_SLASH"cnotes.o");
 
     if (!nob_cmd_run(cmd)) {
         nob_log(NOB_ERROR, "couldn't compile cnotes object file.");
     }
 
-    nob_cmd_append(cmd, "ar", "rcs", BIN_DIR"/libcnotes.a", BUILD_DIR"/"OBJ_DIR"/cnotes.o");
+    nob_cmd_append(cmd, "ar", "rcs", BIN_DIR PATH_SLASH"libcnotes.a", BUILD_DIR PATH_SLASH OBJ_DIR PATH_SLASH"cnotes.o");
     
     if (!nob_cmd_run(cmd)) {
         nob_log(NOB_ERROR, "couldn't produce static lib.");
@@ -1386,6 +1392,7 @@ typedef enum : uint8_t {
     UNEXPECTED_OUTPUT,
     TIMEOUT,
     SUCCESS,
+    EXCLUDED,
 } Test_Status;
 
 typedef enum : uint8_t {
@@ -1457,7 +1464,7 @@ void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
     nob_log(NOB_INFO, "    : parsing '%s'.", r->path);
 
     CSTR_BUFFER(stdout_path, 64);
-    CSTR_BUFFER_APPEND(stdout_path, BUILD_DIR"/");
+    CSTR_BUFFER_APPEND(stdout_path, BUILD_DIR PATH_SLASH);
     CSTR_BUFFER_APPEND(stdout_path, r->path);
     cut_file_extension(stdout_path);
     CSTR_BUFFER_APPEND(stdout_path, STDOUT_TXT_FILE_EXTENSION);
@@ -1506,7 +1513,7 @@ void test_execute_exec(Test_Record *r, Nob_Cmd *cmd) {
 
     // Making executable output path for the test.
     CSTR_BUFFER(output_path_buffer, 64);
-    CSTR_BUFFER_APPEND(output_path_buffer, BUILD_DIR"/");
+    CSTR_BUFFER_APPEND(output_path_buffer, BUILD_DIR PATH_SLASH);
     CSTR_BUFFER_APPEND(output_path_buffer, r->path);
     cut_file_extension(output_path_buffer);
 
@@ -1518,7 +1525,7 @@ void test_execute_exec(Test_Record *r, Nob_Cmd *cmd) {
 
     nob_cc_output(cmd, output_path_buffer);
     nob_cc_inputs(cmd, r->path);
-    nob_cmd_append(cmd, BIN_DIR"/libcnotes.a");
+    nob_cmd_append(cmd, BIN_DIR PATH_SLASH"libcnotes.a");
 
     if (!nob_cmd_run(cmd)) {
         r->status = BUILD_FAIL;
@@ -1571,32 +1578,31 @@ void test_execute_exec(Test_Record *r, Nob_Cmd *cmd) {
 
 void test_print_results(Test_Records *records) {
     nob_da_foreach(Test_Record, r, records) {
+        if (r->status == EXCLUDED) continue;
+
         fprintf(stderr, "%64s : ", r->path);
     
         switch (r->status) {
             case PENDING:
                 fprintf(stderr, "\033[1;33mIGNORED\033[0m       ");
                 break;
-        
             case BUILD_FAIL:
                 fprintf(stderr, "\033[1;31mBUILD FAIL\033[0m    ");
                 break;
-        
             case RUNTIME_FAIL:
                 fprintf(stderr, "\033[31mRUNTIME FAIL\033[0m    ");
                 break;
-
             case UNEXPECTED_OUTPUT:
                 fprintf(stderr, "\033[31mUNEXPECTED OUTPUT\033[0m    ");
                 break;
-
             case TIMEOUT:
                 fprintf(stderr, "\033[31mTIMEOUT\033[0m    ");
                 break;
-        
             case SUCCESS:
                 fprintf(stderr, "\033[1;32mSUCCESS\033[0m       ");
                 break;
+            case EXCLUDED:
+                NOB_UNREACHABLE("Unreachable test status.");
         }
     
         fprintf(stderr, "\n");
@@ -1658,6 +1664,7 @@ const char *test_status_to_lit(Test_Status status) {
     case UNEXPECTED_OUTPUT: return "unexpected_output";
     case TIMEOUT:           return "timeout";
     case SUCCESS:           return "success";
+    case EXCLUDED:          return "ignored";
     }
     return "<UNKNOWN>";
 }
@@ -1728,97 +1735,6 @@ bool test_write_json(Test_Records *parse_records, Test_Records *exec_records, co
     return true;
 }
 
-// void test_record(const char *source, Nob_Cmd *cmd);
-// 
-// bool test_record_entry(Nob_Walk_Entry entry) {
-//     Nob_Cmd *cmd = (Nob_Cmd *)entry.data;
-//     if (entry.type == FILE_REGULAR && strcmp(entry.path + strlen(entry.path) - 2, ".c") == 0) {
-//         test_record(entry.path, cmd);
-//     }
-// 
-//     return true;
-// }
-// 
-// /**
-//  * This function does following things:
-//  * First it copies the source file .c into tests directory, compiles and runs it there. 
-//  * Generating .stdout.txt which contains information about expected output.
-//  * After that it cleans up generated executable leaving only expected .stdout.txt.
-//  * TODO: Sanitize test files.
-//  */
-// void test_record(const char *source, Nob_Cmd *cmd) {
-//     Nob_String_Builder sb = {0};
-// 
-//     if (strcmp(source + strlen(source) - 2, ".c") != 0) {
-//         nob_log(NOB_ERROR, "record: '%s' is not a C file.", source);
-//         return;
-//     }
-// 
-//     if (!nob_read_entire_file(source, &sb)) {
-//         return;
-//     }
-// 
-//     const char *name = strrchr(source, '/');
-//     if (name == NULL) name = source;
-//     else name++;
-//     
-//     char test_path[strlen(TESTS_DIR"/") + strlen(name) + 1];
-//     test_path[0] = '\0';
-//     strcat(test_path, TESTS_DIR"/");
-//     strcat(test_path, name);
-// 
-//     if (!nob_write_entire_file(test_path, sb.items, sb.count)) {
-//         nob_log(NOB_ERROR, "record: couldn't write '%s' file.", test_path);
-//         NOB_FREE(sb.items);
-//         return;
-//     }
-// 
-// 
-//     // Copypasta from test_execute.
-//     char output_path_buffer[64];
-//     int output_path_length;
-// 
-//     output_path_length = snprintf(output_path_buffer, sizeof(output_path_buffer), "%s", test_path);
-//     if (output_path_length < 0 && output_path_length >= sizeof(output_path_buffer)) {
-//         nob_log(NOB_ERROR, "record: test path is too long exceeds %lu buffer size.", sizeof(output_path_buffer));
-//         NOB_FREE(sb.items);
-//         return;
-//     }
-//     output_path_buffer[output_path_length - 2] = '\0';
-//     
-//     nob_cc(cmd);
-//     nob_cc_flags(cmd);
-// 
-//     nob_cc_output(cmd, output_path_buffer);
-//     nob_cc_inputs(cmd, test_path);
-//     nob_cmd_append(cmd, BIN_DIR"/libcnotes.a");
-// 
-//     if (!nob_cmd_run(cmd)) {
-//         NOB_FREE(sb.items);
-//         return;
-//     }
-// 
-//     nob_cmd_append(cmd, output_path_buffer);
-// 
-//     char stdout_path[strlen(output_path_buffer) + strlen(STDOUT_TXT_FILE_EXTENSION) + 1];
-//     stdout_path[0] = '\0';
-//     strcat(stdout_path, output_path_buffer);
-//     strcat(stdout_path, STDOUT_TXT_FILE_EXTENSION);
-// 
-//     if (!nob_cmd_run(cmd, .stdout_path = stdout_path)) {
-//         nob_delete_file(output_path_buffer);
-//         NOB_FREE(sb.items);
-//         return;
-//     }
-// 
-//     nob_delete_file(output_path_buffer);
-//     NOB_FREE(sb.items);
-//     nob_log(NOB_INFO, "record: successfuly recorded '%s' file.", test_path);
-// }
-
-
-
-
 Proc_Result how_to_execute(char *path, Nob_Cmd *cmd) {
     nob_log(NOB_INFO, "how_to: running '%s' how_to.", path);
     nob_cmd_append(cmd, "make", "-C", path);
@@ -1873,7 +1789,6 @@ typedef struct {
 
 int help_command(int *argc, char ***argv);
 int test_command(int *argc, char ***argv);
-// int record_command(int *argc, char ***argv);
 int clean_command(int *argc, char ***argv);
 int lib_command(int *argc, char ***argv);
 int doc_command(int *argc, char ***argv);
@@ -1882,8 +1797,7 @@ int all_command(int *argc, char ***argv);
 const static Command commands[] = {
     { "help",       "",             "List all available commands.", help_command },
     { "test",       "",             "Run the tests and check their output.", test_command },
-    // { "record",     "[FILE...]",    "Record file as a test and generate it's expected output.", record_command },
-    { "clean",      "",             "Recursivly deletes "BUILD_DIR"/ and "BIN_DIR"/ directories.", clean_command },
+    { "clean",      "",             "Recursivly deletes "BUILD_DIR PATH_SLASH" and "BIN_DIR PATH_SLASH" directories.", clean_command },
     { "lib",        "",             "Will compile whole library into .o file and then produce static library.", lib_command },
     { "doc",        "",             "Will run documentation renderer on whole library API.", doc_command },
     { "all",        "",             "Cleans, compiles library, runs tests, and uses library with compiler to run all examples.", all_command },
@@ -1927,33 +1841,66 @@ int help_command(int *argc, char ***argv) {
 }
 
 int test_command(int *argc, char ***argv) {
-    if (!nob_mkdir_if_not_exists(TESTS_DIR))                            return 1;
-    if (!nob_mkdir_if_not_exists(TESTS_DIR"/"PARSE_DIR))                return 1;
-    if (!nob_mkdir_if_not_exists(TESTS_DIR"/"EXEC_DIR))                 return 1;
-    if (!nob_mkdir_if_not_exists(BUILD_DIR))                            return 1;
-    if (!nob_mkdir_if_not_exists(BUILD_DIR"/"TESTS_DIR))                return 1;
-    if (!nob_mkdir_if_not_exists(BUILD_DIR"/"TESTS_DIR"/"PARSE_DIR))    return 1;
-    if (!nob_mkdir_if_not_exists(BUILD_DIR"/"TESTS_DIR"/"EXEC_DIR))     return 1;
+    if (!nob_mkdir_if_not_exists(TESTS_DIR))                                                return 1;
+    if (!nob_mkdir_if_not_exists(TESTS_DIR PATH_SLASH PARSE_DIR))                           return 1;
+    if (!nob_mkdir_if_not_exists(TESTS_DIR PATH_SLASH EXEC_DIR))                            return 1;
+    if (!nob_mkdir_if_not_exists(BUILD_DIR))                                                return 1;
+    if (!nob_mkdir_if_not_exists(BUILD_DIR PATH_SLASH TESTS_DIR))                           return 1;
+    if (!nob_mkdir_if_not_exists(BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH PARSE_DIR))      return 1;
+    if (!nob_mkdir_if_not_exists(BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH EXEC_DIR))       return 1;
 
     arena_strings = arena_make(1024*1024); // Paths, titles and descriptions of the tests.
 
     Test_Records parse_records  = {0};
     Test_Records exec_records   = {0};
 
-    if (*argc == 0) {
-        // Find all available tests.
-        if (!nob_walk_dir(TESTS_DIR"/"PARSE_DIR, test_prepare_parse_entry, .data = &parse_records)) return 1;
-        if (!nob_walk_dir(TESTS_DIR"/"EXEC_DIR, test_prepare_exec_entry, .data = &exec_records)) return 1;
+    // Find all available tests.
+    if (!nob_walk_dir(TESTS_DIR PATH_SLASH PARSE_DIR, test_prepare_parse_entry, .data = &parse_records)) return 1;
+    if (!nob_walk_dir(TESTS_DIR PATH_SLASH EXEC_DIR, test_prepare_exec_entry, .data = &exec_records)) return 1;
 
-    } else {
-        // Use test files provided by the arguments.
-        while (*argc > 0) {
-            const char *file = nob_shift(*argv, *argc);
-            NOB_UNUSED(file);
-            NOB_TODO("Implement separate test execution for test command.");
+    // Using supplied test paths, reporting if test path not found.
+    if (*argc != 0) {
+        int    len   = *argc;
+        char **names = *argv;
+        const char *name;
+
+        nob_da_foreach(Test_Record, r, &parse_records) {
+            r->status = EXCLUDED;
+            name = get_file_name(r->path);
+            
+            for (int j = 0; j < len; j++) {
+                if (names[j] == NULL) continue;
+                
+                if (strcmp(names[j], name) == 0) {
+                    r->status = PENDING;
+                    names[j]  = NULL;
+                    continue;
+                }
+            }
+        }
+
+        nob_da_foreach(Test_Record, r, &exec_records) {
+            r->status = EXCLUDED;
+            name = get_file_name(r->path);
+
+            for (int j = 0; j < len; j++) {
+                if (names[j] == NULL) continue;
+
+                if (strcmp(names[j], name) == 0) {
+                    r->status = PENDING;
+                    names[j]  = NULL;
+                    continue;
+                }
+            }
+        }
+
+        for (int j = 0; j < len; j++) {
+            if (names[j] != NULL) {
+                nob_log(NOB_WARNING, "test: '%s' was not found.", names[j]);
+            }
+            nob_shift(*argv, *argc);
         }
     }
-
 
     Nob_Cmd cmd = {0};
 
@@ -1963,8 +1910,8 @@ int test_command(int *argc, char ***argv) {
     nob_cc(&cmd);
     nob_cc_flags(&cmd);
 
-    nob_cc_output(&cmd, BUILD_DIR"/"TESTS_DIR"/runner");
-    nob_cc_inputs(&cmd, TESTS_DIR"/runner.c");
+    nob_cc_output(&cmd, BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH"runner");
+    nob_cc_inputs(&cmd, TESTS_DIR PATH_SLASH"runner.c");
     // nob_cmd_append(&cmd, BIN_DIR"/libcnotes.a");
 
     if (!nob_cmd_run(&cmd)) {
@@ -1977,9 +1924,8 @@ int test_command(int *argc, char ***argv) {
     nob_cc(&cmd);
     nob_cc_flags(&cmd);
 
-    nob_cc_output(&cmd, BUILD_DIR"/"TESTS_DIR"/gnu_runner");
-    nob_cc_inputs(&cmd, TESTS_DIR"/gnu_runner.c");
-    // nob_cmd_append(&cmd, BIN_DIR"/libcnotes.a");
+    nob_cc_output(&cmd, BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH"gnu_runner");
+    nob_cc_inputs(&cmd, TESTS_DIR PATH_SLASH"gnu_runner.c");
 
     if (!nob_cmd_run(&cmd)) {
         return -1;
@@ -1987,12 +1933,21 @@ int test_command(int *argc, char ***argv) {
 
     // Executing tests, test with unreadable doc comment is not run and stays ignored.
     int failed = 0;
+    int excluded = 0;
 
     nob_da_foreach(Test_Record, r, &parse_records) {
+        if (r->status == EXCLUDED) {
+            excluded++;
+            continue;
+        }
+
         uint64_t start = nob_nanos_since_unspecified_epoch();
 
         if (test_scan_record(r)) {
-            test_execute_parse(r, &cmd, r->gnu ? BUILD_DIR"/"TESTS_DIR"/gnu_runner" : BUILD_DIR"/"TESTS_DIR"/runner");
+            test_execute_parse(r, &cmd, r->gnu 
+                    ? BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH"gnu_runner" 
+                    : BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH"runner"
+                    );
         }
 
         r->duration_ms = (nob_nanos_since_unspecified_epoch() - start) / (NOB_NANOS_PER_SEC / 1000);
@@ -2000,6 +1955,11 @@ int test_command(int *argc, char ***argv) {
     }
 
     nob_da_foreach(Test_Record, r, &exec_records) {
+        if (r->status == EXCLUDED) {
+            excluded++;
+            continue;
+        }
+
         uint64_t start = nob_nanos_since_unspecified_epoch();
 
         if (test_scan_record(r)) {
@@ -2016,7 +1976,7 @@ int test_command(int *argc, char ***argv) {
     fprintf(stderr, "EXEC:\n");
     test_print_results(&exec_records);
     
-    int64_t total = parse_records.count + exec_records.count;
+    int64_t total = parse_records.count + exec_records.count - excluded;
     if (failed > 0) {
         nob_log(NOB_ERROR, "test: total [%"PRIu64"/%"PRIu64"] passed.", total - failed, total);
     } else {
@@ -2025,7 +1985,7 @@ int test_command(int *argc, char ***argv) {
 
     // Results for the tests page of the documentation site.
     if (!nob_mkdir_if_not_exists(DOC_DIR)) return 1;
-    test_write_json(&parse_records, &exec_records, DOC_DIR"/tests.json");
+    test_write_json(&parse_records, &exec_records, DOC_DIR PATH_SLASH"tests.json");
 
 
     NOB_FREE(cmd.items);
@@ -2116,7 +2076,7 @@ int doc_command(int *argc, char ***argv) {
 
     if (!nob_mkdir_if_not_exists(DOC_DIR)) return 1;
 
-    const char *json_path = DOC_DIR"/doc.json";
+    const char *json_path = DOC_DIR PATH_SLASH"doc.json";
     FILE *json = fopen(json_path, "wb");
     if (json == NULL) {
         nob_log(NOB_ERROR, "Could not open '%s' for writing: %s", json_path, strerror(errno));
@@ -2133,7 +2093,7 @@ int doc_command(int *argc, char ***argv) {
     Nob_String_View content = nob_sb_to_sv(sb);
 
     // Comments about the library as a whole go into their own json.
-    if (!doc_write_library_json(content, DOC_DIR"/library.json")) return 1;
+    if (!doc_write_library_json(content, DOC_DIR PATH_SLASH"library.json")) return 1;
 
     // Cutting content down to the needed size.
     content = doc_get_sv_till(content, DOC_SV_LIT("#ifdef CN_IMPLEMENTATION"));
