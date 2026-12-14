@@ -394,8 +394,9 @@ bool confirm(const char *prompt) {
 #define SRC_DIR         "src"
 #define DOC_DIR         "doc"
 #define TESTS_DIR       "tests"
-#define PARSE_DIR       "parse"
+#define INTEGRATION_DIR "integration"
 #define EXEC_DIR        "exec"
+#define META_DIR        "meta"
 #define HOW_TO_DIR      "how_to"
 
 /**
@@ -501,14 +502,29 @@ typedef struct {
     size_t capacity;
 } Doc_Tags;
 
+/**
+ * Flags of doc comment, written on their own line as "--kind" or "--kind=value".
+ */
 #define DOC_FLAG_GEN_LIST(X)                \
-    X(GNU,          0x1,        "--gnu")    \
+    X(GNU,          "--gnu")                \
+    X(META,         "--meta")               \
 
 typedef enum {
-    DOC_NO_FLAGS = 0,
-#define X(K, v, lit) DOC_FLAG_##K = v,
+    DOC_FLAG_NONE = 0,
+#define X(K, lit) DOC_FLAG_##K,
     DOC_FLAG_GEN_LIST(X)
 #undef X
+} Doc_Flag_Kind;
+
+typedef struct {
+    Doc_Flag_Kind   kind;
+    Nob_String_View value;      // Text after '=' up to whitespace, empty if flag has no '='.
+} Doc_Flag;
+
+typedef struct {
+    Doc_Flag *items;
+    size_t count;
+    size_t capacity;
 } Doc_Flags;
 
 /**
@@ -557,7 +573,8 @@ void            doc_print_json_string(FILE *f, Nob_String_View sv);
 Doc_Tag_Kind    doc_sv_to_tag(Nob_String_View sv);
 const char     *doc_tag_to_lit(Doc_Tag_Kind tag);
 const char     *doc_kind_to_lit(Doc_Kind kind);
-Doc_Flags       doc_sv_to_flag(Nob_String_View sv);
+Doc_Flag_Kind   doc_sv_to_flag(Nob_String_View sv);
+const char     *doc_flag_to_lit(Doc_Flag_Kind kind);
 bool            doc_parse_flags(Nob_String_View symbol, Nob_String_View line, Doc_Flags *flags);
 bool            doc_tag_is_named(Doc_Tag_Kind kind);
 Doc_Modifiers   doc_sv_to_modifier(Nob_String_View sv);
@@ -645,18 +662,30 @@ const char *doc_kind_to_lit(Doc_Kind kind) {
 }
 
 /**
- * Maps flag literal, like "--gnu", to its flag value, DOC_NO_FLAGS if flag is unknown.
+ * Maps flag literal without value, like "--gnu" or "--meta", to its flag kind,
+ * DOC_FLAG_NONE if flag is unknown.
  */
-Doc_Flags doc_sv_to_flag(Nob_String_View sv) {
-#define X(K, v, lit) if (nob_sv_eq(sv, DOC_SV_LIT(lit))) return DOC_FLAG_##K;
+Doc_Flag_Kind doc_sv_to_flag(Nob_String_View sv) {
+#define X(K, lit) if (nob_sv_eq(sv, DOC_SV_LIT(lit))) return DOC_FLAG_##K;
     DOC_FLAG_GEN_LIST(X)
 #undef X
-    return DOC_NO_FLAGS;
+    return DOC_FLAG_NONE;
+}
+
+const char *doc_flag_to_lit(Doc_Flag_Kind kind) {
+    switch (kind) {
+#define X(K, lit) case DOC_FLAG_##K: return lit;
+    DOC_FLAG_GEN_LIST(X)
+#undef X
+    case DOC_FLAG_NONE: break;
+    }
+    return "<UNKNOWN>";
 }
 
 /**
- * Parses whitespace separated flags of a flags line into flags.
- * Every word on the line must be a known flag, otherwise error is logged and false is returned.
+ * Parses whitespace separated flags of a flags line, appending them to flags.
+ * Flag is "--kind" or "--kind=value", value is everything after first '=' up to whitespace.
+ * Every word on the line must be a flag of known kind, otherwise error is logged and false is returned.
  */
 bool doc_parse_flags(Nob_String_View symbol, Nob_String_View line, Doc_Flags *flags) {
     bool ok = true;
@@ -671,14 +700,24 @@ bool doc_parse_flags(Nob_String_View symbol, Nob_String_View line, Doc_Flags *fl
             continue;
         }
 
-        Doc_Flags flag = doc_sv_to_flag(word);
-        if (flag == DOC_NO_FLAGS) {
+        // Splitting "--kind=value", value stays empty if there is no '='.
+        Doc_Flag        flag  = {0};
+        Nob_String_View value = doc_trim_sv_till(word, DOC_SV_LIT("="));
+        Nob_String_View head  = word;
+        if (value.data != NULL) {
+            head = nob_sv_from_parts(word.data, word.count - value.count);
+            nob_sv_chop_left(&value, 1); // Removing '='.
+            flag.value = value;
+        }
+
+        flag.kind = doc_sv_to_flag(head);
+        if (flag.kind == DOC_FLAG_NONE) {
             nob_log(NOB_ERROR, "Unknown flag '%.*s' in documentation of '%.*s'.", DOC_SV_UNPACK(word), DOC_SV_UNPACK(symbol));
             ok = false;
             continue;
         }
 
-        *flags |= flag;
+        nob_da_append(flags, flag);
     }
 
     return ok;
@@ -965,14 +1004,16 @@ void doc_print_json_entry(FILE *f, Doc_Entry *entry) {
     fputs(entry->tags.count > 0 ? "\n    ],\n" : "],\n", f);
 
     fputs("    \"flags\": [", f);
-    bool first_flag = true;
-#define X(K, v, lit)                                    \
-    if (entry->flags & DOC_FLAG_##K) {                  \
-        fputs(first_flag ? "\"" lit "\"" : ", \"" lit "\"", f); \
-        first_flag = false;                             \
+    // Flags are written as they are in the comment, "--kind" or "--kind=value".
+    for (size_t i = 0; i < entry->flags.count; i++) {
+        Doc_Flag *flag = &entry->flags.items[i];
+        fprintf(f, i == 0 ? "\"%s" : ", \"%s", doc_flag_to_lit(flag->kind));
+        if (flag->value.count > 0) {
+            fputc('=', f);
+            fprintf(f, "%.*s", DOC_SV_UNPACK(flag->value));
+        }
+        fputc('"', f);
     }
-    DOC_FLAG_GEN_LIST(X)
-#undef X
     fputs("]\n", f);
 
     fputs("  }", f);
@@ -1396,9 +1437,15 @@ typedef enum : uint8_t {
 } Test_Status;
 
 typedef enum : uint8_t {
-    PARSE   = 0,
+    INTEGRATION   = 0,
     EXEC,
 } Test_Kind;
+
+typedef struct {
+    const char **items;
+    size_t count;
+    size_t capacity;
+} Test_Meta_Programs;
 
 typedef struct {
     Test_Kind       kind;
@@ -1409,7 +1456,8 @@ typedef struct {
     // From "/** TEST: title ... */" doc comment the test file starts with, empty if there is none.
     Nob_String_View title;
     Nob_String_View description;
-    bool            gnu;            // "--gnu" flag, parse test is run by gnu runner.
+    bool            gnu;            // "--gnu" flag, integration  test is run by gnu runner.
+    Test_Meta_Programs meta_programs; // "--meta=file.c" flags, names of meta programs from tests/meta/ runner enables.
 } Test_Record;
 
 typedef struct {
@@ -1418,7 +1466,7 @@ typedef struct {
     size_t capacity;
 } Test_Records;
 
-bool test_prepare_parse_entry(Nob_Walk_Entry entry);
+bool test_prepare_integration_entry(Nob_Walk_Entry entry);
 bool test_prepare_exec_entry(Nob_Walk_Entry entry);
 void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner);
 void test_execute_exec(Test_Record *r, Nob_Cmd *cmd);
@@ -1429,13 +1477,13 @@ const char *test_kind_to_lit(Test_Kind kind);
 void test_print_json_records(FILE *f, Test_Records *records, bool *first);
 bool test_write_json(Test_Records *parse_records, Test_Records *exec_records, const char *path);
 
-bool test_prepare_parse_entry(Nob_Walk_Entry entry) {
+bool test_prepare_integration_entry(Nob_Walk_Entry entry) {
     Test_Records *records = (Test_Records *)entry.data;
     if (entry.type == FILE_REGULAR && strcmp(entry.path + strlen(entry.path) - 2, ".c") == 0) {
         char *saved_path = arena_alloc(&arena_strings, strlen(entry.path) + 1);
         strcpy(saved_path, entry.path);
-        nob_da_append(records, ((Test_Record) { .kind = PARSE, .path = saved_path, .status = PENDING }));
-        nob_log(NOB_INFO, "test: added '%s' parse test.", entry.path);
+        nob_da_append(records, ((Test_Record) { .kind = INTEGRATION, .path = saved_path, .status = PENDING }));
+        nob_log(NOB_INFO, "test: added '%s' integration test.", entry.path);
     }
 
     return true;
@@ -1454,14 +1502,14 @@ bool test_prepare_exec_entry(Nob_Walk_Entry entry) {
 }
 
 void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
-    NOB_ASSERT(r->kind == PARSE);
+    NOB_ASSERT(r->kind == INTEGRATION);
 
     nob_log(NOB_INFO, "test: '%s':", r->path);
 
     
 
     // Running test.
-    nob_log(NOB_INFO, "    : parsing '%s'.", r->path);
+    nob_log(NOB_INFO, "    : processing '%s'.", r->path);
 
     CSTR_BUFFER(stdout_path, 64);
     CSTR_BUFFER_APPEND(stdout_path, BUILD_DIR PATH_SLASH);
@@ -1470,7 +1518,11 @@ void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
     CSTR_BUFFER_APPEND(stdout_path, STDOUT_TXT_FILE_EXTENSION);
 
     nob_cmd_append(cmd, runner);
-    nob_cmd_append(cmd, r->path);
+    nob_cmd_append(cmd, r->path);   // 1st arg: path to test file.
+    nob_da_foreach(const char *, meta, &r->meta_programs) {
+        nob_cmd_append(cmd, *meta);  // Rest: names of meta programs to enable.
+    }
+
     Build_Proc proc = {0};
     if (!build_proc_spawn(&proc, cmd, stdout_path)) {
         r->status = RUNTIME_FAIL;
@@ -1617,7 +1669,11 @@ void test_print_results(Test_Records *records, bool only_failed) {
  * TEST: Array declarators in parameters adjusted to pointers.
  *
  * Longer description of what is tested.
+ *
+ * --gnu --meta=reparse.c
  * ```
+ * Flags are read from the whole comment: "--gnu" runs test by gnu runner, every "--meta=file.c" adds
+ * meta program from tests/meta/ that runner enables.
  * Files without such comment are fine, their title and description stay empty.
  *
  * RETURNS: `false` if the file couldn't be read or the comment has invalid flags.
@@ -1649,11 +1705,32 @@ bool test_scan_record(Test_Record *r) {
         // Texts of the entry are reused by the next doc_parse_entry call, so they are copied.
         r->title       = arena_sv_dup(&arena_strings, title);
         r->description = arena_sv_dup(&arena_strings, description);
-        r->gnu         = (entry.flags & DOC_FLAG_GNU) != 0;
         break;
     }
 
+    nob_da_foreach(Doc_Flag, flag, &entry.flags) {
+        switch (flag->kind) {
+        case DOC_FLAG_GNU:
+            r->gnu = true;
+            break;
+        case DOC_FLAG_META: {
+            // Flag value points into the file buffer, which is reused by the next scan, so it is copied.
+            char *name = arena_alloc(&arena_strings, flag->value.count + 1);
+            if (name == NULL) {
+                ok = false;
+                break;
+            }
+            memcpy(name, flag->value.data, flag->value.count);
+            name[flag->value.count] = '\0';
+            nob_da_append(&r->meta_programs, name);
+        } break;
+        case DOC_FLAG_NONE:
+            NOB_UNREACHABLE("Unknown flags are rejected by doc_parse_flags.");
+        }
+    }
+
     nob_da_free(entry.tags);
+    nob_da_free(entry.flags);
     return ok;
 }
 
@@ -1672,8 +1749,8 @@ const char *test_status_to_lit(Test_Status status) {
 
 const char *test_kind_to_lit(Test_Kind kind) {
     switch (kind) {
-    case PARSE: return "parse";
-    case EXEC:  return "exec";
+    case INTEGRATION: return "integration";
+    case EXEC:        return "exec";
     }
     return "<UNKNOWN>";
 }
@@ -1703,12 +1780,12 @@ void test_print_json_records(FILE *f, Test_Records *records, bool *first) {
  *   "generated": "2026-11-25T10:00:00Z",
  *   "commit":    "sha from GITHUB_SHA environment variable, empty when run locally",
  *   "tests": [
- *     { "path", "kind": "parse|exec", "status", "duration_ms", "gnu", "title", "description" }
+ *     { "path", "kind": "integration|exec", "status", "duration_ms", "gnu", "title", "description" }
  *   ]
  * }
  * ```
  */
-bool test_write_json(Test_Records *parse_records, Test_Records *exec_records, const char *path) {
+bool test_write_json(Test_Records *integration_records, Test_Records *exec_records, const char *path) {
     FILE *f = fopen(path, "wb");
     if (f == NULL) {
         nob_log(NOB_ERROR, "Could not open '%s' for writing: %s", path, strerror(errno));
@@ -1726,7 +1803,7 @@ bool test_write_json(Test_Records *parse_records, Test_Records *exec_records, co
     fputs(",\n  \"tests\": [", f);
 
     bool first = true;
-    test_print_json_records(f, parse_records, &first);
+    test_print_json_records(f, integration_records, &first);
     test_print_json_records(f, exec_records, &first);
 
     fputs(first ? "]\n}\n" : "\n  ]\n}\n", f);
@@ -1843,11 +1920,11 @@ int help_command(int *argc, char ***argv) {
 
 int test_command(int *argc, char ***argv) {
     if (!nob_mkdir_if_not_exists(TESTS_DIR))                                                return 1;
-    if (!nob_mkdir_if_not_exists(TESTS_DIR PATH_SLASH PARSE_DIR))                           return 1;
+    if (!nob_mkdir_if_not_exists(TESTS_DIR PATH_SLASH INTEGRATION_DIR))                           return 1;
     if (!nob_mkdir_if_not_exists(TESTS_DIR PATH_SLASH EXEC_DIR))                            return 1;
     if (!nob_mkdir_if_not_exists(BUILD_DIR))                                                return 1;
     if (!nob_mkdir_if_not_exists(BUILD_DIR PATH_SLASH TESTS_DIR))                           return 1;
-    if (!nob_mkdir_if_not_exists(BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH PARSE_DIR))      return 1;
+    if (!nob_mkdir_if_not_exists(BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH INTEGRATION_DIR))      return 1;
     if (!nob_mkdir_if_not_exists(BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH EXEC_DIR))       return 1;
 
     arena_strings = arena_make(1024*1024); // Paths, titles and descriptions of the tests.
@@ -1856,7 +1933,7 @@ int test_command(int *argc, char ***argv) {
     Test_Records exec_records   = {0};
 
     // Find all available tests.
-    if (!nob_walk_dir(TESTS_DIR PATH_SLASH PARSE_DIR, test_prepare_parse_entry, .data = &parse_records)) return 1;
+    if (!nob_walk_dir(TESTS_DIR PATH_SLASH INTEGRATION_DIR, test_prepare_integration_entry, .data = &parse_records)) return 1;
     if (!nob_walk_dir(TESTS_DIR PATH_SLASH EXEC_DIR, test_prepare_exec_entry, .data = &exec_records)) return 1;
 
     // Using supplied test paths, reporting if test path not found.
@@ -1908,29 +1985,40 @@ int test_command(int *argc, char ***argv) {
     // Building runner, and gnu runner.
     nob_log(NOB_INFO, "test: building test runners.");
 
+    // Meta programs are compiled into runners, test enables them by "--meta=file.c" flag.
+    Nob_File_Paths meta_children = {0};
+    Nob_File_Paths meta_sources  = {0};
+    if (!nob_read_entire_dir(TESTS_DIR PATH_SLASH META_DIR, &meta_children)) return -1;
+    nob_da_foreach(const char *, child, &meta_children) {
+        size_t len = strlen(*child);
+        if (len < 2 || strcmp(*child + len - 2, ".c") != 0) continue;
+
+        const char *path = nob_temp_sprintf(TESTS_DIR PATH_SLASH META_DIR PATH_SLASH "%s", *child);
+        char *saved_path = arena_alloc(&arena_strings, strlen(path) + 1);
+        strcpy(saved_path, path);
+        nob_da_append(&meta_sources, saved_path);
+    }
+
     nob_cc(&cmd);
     nob_cc_flags(&cmd);
 
-    nob_cc_output(&cmd, BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH"runner");
-    nob_cc_inputs(&cmd, TESTS_DIR PATH_SLASH"runner.c");
-    // nob_cmd_append(&cmd, BIN_DIR"/libcnotes.a");
+    nob_cc_output(&cmd, BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH "runner");
+    nob_cc_inputs(&cmd, TESTS_DIR PATH_SLASH "runner.c");
+    nob_da_append_many(&cmd, meta_sources.items, meta_sources.count);
 
-    if (!nob_cmd_run(&cmd)) {
-        return -1;
-    }
-
-    // Building gnu runner.
-    nob_log(NOB_INFO, "test: building parse gnu runner.");
+    if (!nob_cmd_run(&cmd)) return -1;
 
     nob_cc(&cmd);
     nob_cc_flags(&cmd);
+    nob_cmd_append(&cmd, "-DCN_GNU");
+    nob_cc_output(&cmd, BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH "gnu_runner");
+    nob_cc_inputs(&cmd, TESTS_DIR PATH_SLASH "runner.c");
+    nob_da_append_many(&cmd, meta_sources.items, meta_sources.count);
 
-    nob_cc_output(&cmd, BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH"gnu_runner");
-    nob_cc_inputs(&cmd, TESTS_DIR PATH_SLASH"gnu_runner.c");
+    if (!nob_cmd_run(&cmd)) return -1;
 
-    if (!nob_cmd_run(&cmd)) {
-        return -1;
-    }
+    nob_da_free(meta_children);
+    nob_da_free(meta_sources);
 
     // Executing tests, test with unreadable doc comment is not run and stays ignored.
     int failed = 0;
@@ -2154,8 +2242,9 @@ int doc_command(int *argc, char ***argv) {
         doc_print_json_entry(json, &doc_entry);
         entry_count++;
 
-        // Tags are appended by doc_parse_entry into a fresh list every time.
+        // Tags and flags are appended by doc_parse_entry into fresh lists every time.
         nob_da_free(doc_entry.tags);
+        nob_da_free(doc_entry.flags);
     }
 
     fputs(entry_count > 0 ? "\n]\n" : "]\n", json);

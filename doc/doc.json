@@ -1993,7 +1993,7 @@
     "symbol": "cn_lexer_init",
     "kind": "function",
     "module": "Lexer",
-    "decl": "void cn_lexer_init(Cn_Lexer *lexer, Cn_String content, Cn_Lexer_Blacklist blacklist)",
+    "decl": "void cn_lexer_init(Cn_Lexer *lexer, Cn_String filepath, Cn_String content, Cn_Lexer_Blacklist blacklist)",
     "summary": "Initializes `lexer` with specific `content`, setting up queue and getting ready to output tokens.",
     "description": "",
     "tags": [
@@ -2324,129 +2324,6 @@
     "flags": []
   },
   {
-    "symbol": "CN_TYPE_INT",
-    "kind": "variable",
-    "module": "Type",
-    "decl": "extern const Cn_Type CN_TYPE_INT",
-    "summary": "Constant struct of 32 bit signed integer `int` type.",
-    "description": "",
-    "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "CN_TYPE_FLOAT",
-    "kind": "variable",
-    "module": "Type",
-    "decl": "extern const Cn_Type CN_TYPE_FLOAT",
-    "summary": "Constant struct of 32 bit float `float` type.",
-    "description": "",
-    "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "CN_TYPE_DOUBLE",
-    "kind": "variable",
-    "module": "Type",
-    "decl": "extern const Cn_Type CN_TYPE_DOUBLE",
-    "summary": "Constant struct of 64 bit float `double` type.",
-    "description": "",
-    "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "CN_TYPE_CHAR",
-    "kind": "variable",
-    "module": "Type",
-    "decl": "extern const Cn_Type CN_TYPE_CHAR",
-    "summary": "Constant struct of signed character `char` type.",
-    "description": "",
-    "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "CN_TYPE_VOID",
-    "kind": "variable",
-    "module": "Type",
-    "decl": "extern const Cn_Type CN_TYPE_VOID",
-    "summary": "Constant struct of `void` type.",
-    "description": "",
-    "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "CN_TYPE_PTRDIFF",
-    "kind": "variable",
-    "module": "Type",
-    "decl": "extern const Cn_Type CN_TYPE_PTRDIFF",
-    "summary": "Constant struct of `ptrdiff_t` type.",
-    "description": "",
-    "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "CN_TYPE_SIZE",
-    "kind": "variable",
-    "module": "Type",
-    "decl": "extern const Cn_Type CN_TYPE_SIZE",
-    "summary": "Constant struct of `size_t` type.",
-    "description": "",
-    "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "CN_TYPE_OPAQUE",
-    "kind": "variable",
-    "module": "Type",
-    "decl": "extern const Cn_Type CN_TYPE_OPAQUE",
-    "summary": "Constant struct of opaque type.",
-    "description": "",
-    "tags": [
-      { "kind": "IMPORTANT", "text": "Opaque types are kinda of hack for this library.\nAny opaque type encountered by the analyzer is \"trusted\". Meaning\nit would satisfy type checker no matter what happens." },
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "cn_type_make_pointer",
-    "kind": "function",
-    "module": "Type",
-    "decl": "Cn_Type cn_type_make_pointer(const Cn_Type *type)",
-    "summary": "Makes pointer type that points to `type`.",
-    "description": "",
-    "tags": [
-      { "kind": "RETURNS", "text": "Pointer type struct with `type` as its base type." },
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "cn_type_make_qualified",
-    "kind": "function",
-    "module": "Type",
-    "decl": "Cn_Type cn_type_make_qualified(Cn_Type_Flags flags, const Cn_Type *type)",
-    "summary": "Makes qualified version of `type` with qualifier `flags`.",
-    "description": "",
-    "tags": [
-      { "kind": "RETURNS", "text": "Qualified type struct with `type` as its base type." },
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
     "symbol": "cn_type_equals",
     "kind": "function",
     "module": "Type",
@@ -2552,6 +2429,19 @@
     "flags": []
   },
   {
+    "symbol": "cn_type_is_scalar",
+    "kind": "function",
+    "module": "Type",
+    "decl": "bool cn_type_is_scalar(const Cn_Type *type)",
+    "summary": "Checks whether `type` is scalar: arithmetic, pointer, bool or opaque.",
+    "description": "",
+    "tags": [
+      { "kind": "RETURNS", "text": "`true` if type is scalar, `false` otherwise." },
+      { "kind": "SINCE", "text": "0.3.0" }
+    ],
+    "flags": []
+  },
+  {
     "symbol": "cn_type_is_compatible",
     "kind": "function",
     "module": "Type",
@@ -2588,19 +2478,6 @@
       { "kind": "RETURNS", "text": "Type that has the greater arithmetic rank." },
       { "kind": "IMPORTANT", "text": "Expects `a` and `b` to be arithmetic types." },
       { "kind": "NOTE", "text": "If either type is `CN_OPAQUE`, opaque type is returned, since its rank is unknown." },
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "cn_type_is_scalar",
-    "kind": "function",
-    "module": "Type",
-    "decl": "bool cn_type_is_scalar(const Cn_Type *type)",
-    "summary": "Checks whether `type` is scalar: arithmetic, pointer, bool or opaque.",
-    "description": "",
-    "tags": [
-      { "kind": "RETURNS", "text": "`true` if type is scalar, `false` otherwise." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -3508,7 +3385,7 @@
     "symbol": "Cn_Ast_Direct_Declarator_Grouped",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    Cn_Ast_Declarator *declarator;\n} Cn_Ast_Direct_Declarator_Grouped",
+    "decl": "typedef struct { CN_AST_BASE;\n#ifdef CN_GNU\n    Cn_Ast_Nodes       attribute_specifiers;\n#endif // CN_GNU\n    Cn_Ast_Declarator *declarator;\n} Cn_Ast_Direct_Declarator_Grouped",
     "summary": "Parenthesized declarator, `(declarator)`.",
     "description": "",
     "tags": [
@@ -4358,7 +4235,7 @@
     "symbol": "Cn_Diagnostic_Code",
     "kind": "enum",
     "module": "Diagnostics",
-    "decl": "typedef enum {\n    CN_DC_ZERO = 0,\n    CN_DC_DUPLICATE_TYPE_SPECIFIER,\n    CN_DC_EXPECTED_TOKEN,\n    CN_DC_EXPECTED_EXPRESSION,\n    CN_DC_UNEXPECTED_TOKEN,\n    CN_DC_INVALID_DECLARATOR,\n    CN_DC_INVALID_TYPE_NAME,\n    CN_DC_MULTIPLE_STORAGE_SPECIFIERS,\n    CN_DC_MISSING_DECLARATION_SPECIFIER,\n    CN_DC_INVALID_TYPE_SPECIFIER,\n    CN_DC_REDEFINITION,\n    CN_DC_INCOMPLETE_TYPE,\n    CN_DC_INVALID_SYMBOL,\n    CN_DC_ILLEGAL_TYPE,\n    CN_DC_INVALID_CONSTANT_EXPRESSION,\n    CN_DC_ILLEGAL_BINDING,\n    CN_DC_FROM,\n    CN_DC_EXPECTED_AST_NODE,\n    CN_DC_UNEXPECTED_FUNCTION,\n    CN_DC_ILLEGAL_ATTRIBUTE,\n    CN__DC_COUNT,\n} Cn_Diagnostic_Code",
+    "decl": "typedef enum {\n    CN_DC_ZERO = 0,\n    CN_DC_DUPLICATE_TYPE_SPECIFIER,\n    CN_DC_EXPECTED_TOKEN,\n    CN_DC_EXPECTED_EXPRESSION,\n    CN_DC_UNEXPECTED_TOKEN,\n    CN_DC_INVALID_DECLARATOR,\n    CN_DC_INVALID_TYPE_NAME,\n    CN_DC_MULTIPLE_STORAGE_SPECIFIERS,\n    CN_DC_MISSING_DECLARATION_SPECIFIER,\n    CN_DC_INVALID_TYPE_SPECIFIER,\n    CN_DC_IMPLICIT_INT,\n    CN_DC_REDEFINITION,\n    CN_DC_INCOMPLETE_TYPE,\n    CN_DC_INVALID_SYMBOL,\n    CN_DC_ILLEGAL_TYPE,\n    CN_DC_INVALID_CONSTANT_EXPRESSION,\n    CN_DC_ILLEGAL_BINDING,\n    CN_DC_FROM,\n    CN_DC_EXPECTED_AST_NODE,\n    CN_DC_UNEXPECTED_FUNCTION,\n    CN_DC_ILLEGAL_ATTRIBUTE,\n    CN_DC_UNKNOWN_BUILTIN,\n    CN__DC_COUNT,\n} Cn_Diagnostic_Code",
     "summary": "Enum for each possible diagnostic code.",
     "description": "",
     "tags": [
@@ -4391,11 +4268,11 @@
     "flags": []
   },
   {
-    "symbol": "cn_min_diagnostic_level",
+    "symbol": "cn_diagnostic_min_level",
     "kind": "variable",
     "module": "Diagnostics",
-    "decl": "extern Cn_Diagnostic_Level cn_min_diagnostic_level",
-    "summary": "Diagnostics with a level below `cn_min_diagnostic_level` are suppressed by `cn_default_log_handler`.",
+    "decl": "extern Cn_Diagnostic_Level cn_diagnostic_min_level",
+    "summary": "Diagnostics with a level below `cn_diagnostic_min_level` are suppressed\nby `cn_default_diagnostic_handler`.",
     "description": "Works the same as: `cn_log_min_level`.",
     "tags": [
       { "kind": "SINCE", "text": "0.3.0" }
@@ -4490,7 +4367,7 @@
     "symbol": "Cn_Binding_Idx",
     "kind": "typedef",
     "module": "Binding",
-    "decl": "typedef uint32_t Cn_Binding_Idx",
+    "decl": "typedef int64_t Cn_Binding_Idx",
     "summary": "Type definition for index type used for binding's intrusive list.",
     "description": "",
     "tags": [
@@ -4671,10 +4548,11 @@
     "symbol": "cn_binding_declare_tag",
     "kind": "function",
     "module": "Binding",
-    "decl": "Cn_Binding_Idx cn_binding_declare_tag(Cn_String tag, Cn_Type_Kind kind)",
+    "decl": "Cn_Binding_Idx cn_binding_declare_tag(Cn_String tag, Cn_Ast_Node *source, Cn_Type_Kind kind, bool shadow_outer_binding)",
     "summary": "Declares new tag binding in the current scope.",
-    "description": "If same binding already exists, handles redeclaration:\n\n- If binding exists and is complete in any scope, including current scope,\nthat binding is returned.\n\n- If binding exists but is not complete in a different scope,\nnew binding is declared in current scope.\n\n- If binding exists but is not complete in current scope,\nthat declaration is referenced.\n\n- If binding doesn't exist, new binding is declared in current scope.",
+    "description": "If same binding already exists, handles redeclaration:\n\nC11 6.7.2.3p2 Declarations with the same tag that declare the same type must\nuse the same keyword (struct, union or enum). Otherwise mismatch error.\n\nC11 6.7.2.3p4 Every struct, union or enum declaration with the same tag\nin the same scope declares one and the same type.\n\nC11 6.7.2.3p7 The bare form `struct-or-union identifier ;` declares\nthe identifier as the tag of that type.",
     "tags": [
+      { "kind": "PARAM", "name": "shadow_outer_binding", "modifiers": ["in"], "text": "If set to `true` this declaration will introduce new binding\nand shadow any outer bindings. If set to `false` it will only create new binding if\nthe no outer declaration with the same tag exists." },
       { "kind": "RETURNS", "text": "Binding index on success, `NIL` if an error occurred." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
@@ -4853,26 +4731,10 @@
     "flags": []
   },
   {
-    "symbol": "cn_analyze_intern_type",
-    "kind": "function",
-    "module": "Analyze",
-    "decl": "Cn_Type *cn_analyze_intern_type(const Cn_Type *type)",
-    "summary": "Interns `type` into the type universe of the current translation unit.",
-    "description": "Structurally equal types are stored only once, so interned types can be compared by pointer.",
-    "tags": [
-      { "kind": "RETURNS", "text": "Interned type that is structurally equal to `type`, newly stored if it wasn't there yet." },
-      { "kind": "IMPORTANT", "text": "Every type created outside the library, for example by analyze hooks,\nmust be interned before it is used, so it is deduplicated and properly rolled back." },
-      { "kind": "NOTE", "text": "`type` itself can be a temporary, it is copied when stored." },
-      { "kind": "TODO", "text": "Make sure if exposed to public API, that it properly handles interning of tagged types." },
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
     "symbol": "Cn_Analyze_Flags",
     "kind": "enum",
     "module": "Analyze",
-    "decl": "typedef enum {\n    CN_ANALYZE_NO_FLAGS                     = 0x0,\n    CN_ANALYZE_APPLY_PARAMETER_ADJUSTMENT   = 0x1,\n} Cn_Analyze_Flags",
+    "decl": "typedef enum {\n    CN_ANALYZE_NO_FLAGS                     = 0x0,\n    CN_ANALYZE_APPLY_PARAMETER_ADJUSTMENT   = 0x1,\n    CN_ANALYZE_IS_DECLARATION               = 0x2,\n} Cn_Analyze_Flags",
     "summary": "Flags to specify details on how certain analyze functions should work.",
     "description": "",
     "tags": [
@@ -5649,7 +5511,7 @@
     "module": "Parse",
     "decl": "Cn_Ast_Node *cn_parse_direct_declarator(Cn_Lexer *lexer, bool *is_abstract)",
     "summary": "Parses direct declarator from the current token of `lexer`.",
-    "description": "```\n direct_declarator\n         : identifier\n         | '(' declarator ')'\n         | direct_declarator '[' expression? ']'\n         | direct_declarator '(' ('void' | parameter_type_list)? ')'\n         ;\n```",
+    "description": "```\n direct_declarator\n         : identifier\n         | '(' gnu_attribute_specifier* declarator ')'\n         | direct_declarator '[' expression? ']'\n         | direct_declarator '(' ('void' | parameter_type_list)? ')'\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed direct declarator, `NULL` on error." },
       { "kind": "PARAM", "name": "is_abstract", "modifiers": ["out"], "text": "`true` if no identifier was found at the end of the direct declarator,\n`false` otherwise." },
@@ -5780,30 +5642,17 @@
     "flags": []
   },
   {
-    "symbol": "Cn_Primitive_Type_Info",
-    "kind": "struct",
-    "module": "Parse",
-    "decl": "typedef struct {\n    Cn_Ast_Type_Kind  kind;\n    Cn_Ast_Type_Width width;\n    Cn_Ast_Type_Sign  sign;\n} Cn_Primitive_Type_Info",
-    "summary": "Helper struct for accumulating primitive type specifier info during parsing.",
-    "description": "",
-    "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
     "symbol": "cn_parse_try_type_specifier",
     "kind": "function",
     "module": "Parse",
-    "decl": "int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Primitive_Type_Info *primitive_info, Cn_Ast_Node **type_specifier)",
+    "decl": "int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specifier)",
     "summary": "Tries to parse type specifier from the current token of `lexer`.",
     "description": "```\n type_specifier\n         : 'void'\n         | 'char'\n         | 'short'\n         | 'int'\n         | 'long'\n         | 'float'\n         | 'double'\n         | 'signed'\n         | 'unsigned'\n         | '_Bool'\n         | '_Complex'\n         | atomic_type_specifier\n         | struct_specifier\n         | union_specifier\n         | enum_specifier\n         | typedef\n         | gnu_typeof_specifier\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "`0` on success, `1` if token wasn't accepted, `2` on error." },
-      { "kind": "PARAM", "name": "primitive_info", "modifiers": ["in", "out"], "text": "Updated for primitive types like `int`, `char`, `signed`, `unsigned`,\n`long`, `short`, etc." },
-      { "kind": "PARAM", "name": "type_specifier", "modifiers": ["out"], "text": "Set to the node for typedef, `struct`, `union`, `enum` and `typeof`." },
+      { "kind": "PARAM", "name": "type_specifier", "modifiers": ["in", "out"], "text": "Type specifier outputted, can be primitive, typedef, `struct`,\n`union`, `enum` and `typeof`. If is not `NULL` when passed, the function will account for it,\nfor example if is set to `int` primitve and this function parsed `long` the type specifier\nwidth will be extended to `long`." },
       { "kind": "NOTE", "text": "Returning `1` is NOT an error. It occurs when current token is not a valid token\ntype specifier can accept, and no errors occurred. This way type specifier can check everything\nit needs, and if there is no work to be done, signal to the outer function\nthat current token is definitely not a type specifier." },
-      { "kind": "TODO", "text": "Refactor implementation of this function and its interface.\nIt can be simpler, without need of the helper primitive type info struct." },
+      { "kind": "IMPORTANT", "text": "It doesn't validate combinations of primitive specicifiers. Meaning `unsgined long` is\naccepted. As of right now this validation is delegated to the analyze functions, those functions\nwill report invalid combination, and if needed add implicit int to the AST with appropriate warning\ndiagnostic." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
