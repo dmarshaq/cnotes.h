@@ -3290,12 +3290,25 @@ typedef struct { CN_AST_BASE;
 } Cn_Ast_Identifier;
 
 /**
+ * Integer literal suffix, representing 'u'/'U'/'l'/'L' combinations as flags.
+ *
+ * SINCE: 0.4.0
+ */
+typedef enum {
+    CN_AST_INTEGER_NO_SUFFIX = 0,
+    CN_AST_INTEGER_UNSIGNED  = 0x1,
+    CN_AST_INTEGER_LONG      = 0x2,
+    CN_AST_INTEGER_LONG_LONG = 0x4,
+} Cn_Ast_Integer_Suffix;
+
+/**
  * Integer literal.
  *
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
     uint64_t value;
+    Cn_Ast_Integer_Suffix suffix;
 } Cn_Ast_Integer;
 
 /**
@@ -6630,14 +6643,17 @@ CNDEF Cn_Ast_Gnu_Asm_Label *cn_parse_gnu_asm_label(Cn_Lexer *lexer);
  *
  * Accepts decimal, octal and `0x` hex literals, with optional `u`, `U`, `l` or `L` suffix.
  * No leading sign is accepted, since unary minus is its own ast node.
+ * It is storing `64` bit integer magnitude, so the range for valid literals is `[0, 2^64-1]` inclusive.
+ * Anything beyond this range is counted as error.
  *
  * RETURNS: `true` on success, `false` on error.
  *
- * PARAM out [out]: Magnitude of the literal.
+ * PARAM out    [out]: Magnitude of the literal.
+ * PARAM suffix [out]: 'u', 'U', 'l' or 'L' suffix collected into flags.
  *
  * SINCE: 0.3.0
  */
-CNDEF bool cn_parse_int_literal(Cn_String literal, uint64_t *out);
+CNDEF bool cn_parse_int_literal(Cn_String literal, uint64_t *out, Cn_Ast_Integer_Suffix *flags);
 
 /**
  * Parses float literal.
@@ -12319,7 +12335,7 @@ CNDEF Cn_Type *cn__gnu_analyze_typeof(Cn_Ast_Node *type_specifier) {
     }
 
     if (result == NULL) {
-        CN__TRACE_ERROR
+        CN__TRACE_ERROR;
     }
     return result;
 }
@@ -12442,7 +12458,7 @@ CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_declarat
     return type;
  
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
  
@@ -12523,7 +12539,7 @@ CNDEF Cn_Type *cn__analyze_type_from_union(Cn_Ast_Node *ts, bool is_in_declarati
     return type;
  
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
 
@@ -12631,7 +12647,7 @@ CNDEF Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_declaratio
     return type;
  
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
  
@@ -12674,7 +12690,7 @@ CNDEF Cn_Type *cn__analyze_base_type_from_specifier(Cn_Ast_Node *type_specifier,
     return result;
  
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
  
@@ -12768,7 +12784,7 @@ CNDEF Cn_Type *cn__analyze_type_apply_array(Cn_Type *result, Cn_Ast_Node *dd, bo
     return cn__analyze_intern_type((Cn_Type *)&type);
  
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
  
@@ -12848,7 +12864,7 @@ CNDEF Cn_Type *cn__analyze_type_apply_function(Cn_Type *result, Cn_Ast_Node *dd,
     return result;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
  
@@ -12908,7 +12924,7 @@ CNDEF Cn_Type *cn__analyze_type_apply_declarator(Cn_Type *result, Cn_Ast_Node *d
     return result;
  
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
  
@@ -12946,7 +12962,7 @@ CNDEF Cn_Type *cn__analyze_to_type_opt(Cn_Ast_Qualifier_Flags qualifier, void *t
     return result;
  
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
 
@@ -13273,7 +13289,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
     }
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
 
@@ -13342,7 +13358,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_access(Cn_Ast_Node *node) {
     goto error;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
 
@@ -13414,7 +13430,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_call(Cn_Ast_Node *node) {
     return call->type = func_type->return_type;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 
 }
@@ -13525,7 +13541,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
     }
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
 
@@ -13588,7 +13604,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_cast(Cn_Ast_Node *node) {
 
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
 
@@ -13612,7 +13628,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_compound(Cn_Ast_Node *node) {
     return target;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 
 }
@@ -13656,7 +13672,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_sizeof(Cn_Ast_Node *node) {
     return cn__analyze_intern_type((Cn_Type *)&CN_TYPE_SIZE);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 
 }
@@ -13728,7 +13744,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_ternary(Cn_Ast_Node *node) {
     goto error;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
 
@@ -13809,7 +13825,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_assignment(Cn_Ast_Node *node) {
     }
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
 
@@ -13844,7 +13860,112 @@ CNDEF Cn_Type *cn__analyze_typecheck_postfix(Cn_Ast_Node *node) {
     }
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
+    return NULL;
+}
+
+CNDEF Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
+    CN_ASSERT(node->kind == CN_AST_PRIMARY);
+
+    Cn_Ast_Primary *primary = cn_ast_as(Primary, node); 
+    Cn_Ast_Node *literal    = primary->literal;
+    switch(literal->kind) {
+        case CN_AST_IDENTIFIER:
+            {
+                Cn_Binding_Idx idx = cn_binding_table_get(cn_ast_as(Identifier, literal)->name, &cn__tu_data->symbol_binding_table);
+
+                if (idx == CN_BINDING_NIL_IDX) {
+                    // Detecting and handling builtins as they appear.
+                    Cn_String name = cn_ast_as(Identifier, literal)->name;
+                    if (cn_str_starts_with(name, CN_STR_LIT("__builtin_")) || cn_str_starts_with(name, CN_STR_LIT("__sync_"))) {
+                        idx = cn_binding_declare_builtin(name, literal);
+                        if (idx == CN_BINDING_NIL_IDX) goto error;
+
+                        cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, literal, CN_DC_UNKNOWN_BUILTIN, "Detected '%.*s' as unknown builtin, it is binded, but no type information can be extracted from it.", CN_STR_UNPACK(name));
+                    } else {
+                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, literal, CN_DC_INVALID_SYMBOL, "Primary expression identifier is not a known symbol.");
+                        goto error;
+                    }
+                }
+
+                Cn_Binding *binding = cn__tu_data->binding_list + idx;
+                if (binding->kind == CN_BINDING_TAG || binding->kind == CN_BINDING_TYPEDEF) {
+                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, literal, CN_DC_INVALID_SYMBOL, "Primary expression identifier is expected to be a variable name, function name, or enum name.");
+                    goto error;
+                }
+
+                return primary->type = binding->type;
+            }
+        case CN_AST_INTEGER:
+            {   
+                Cn_Ast_Integer_Suffix suffix = cn_ast_as(Integer, literal)->suffix;
+                uint64_t value = cn_ast_as(Integer, literal)->value;
+
+                Cn_Type integer_t = {0};
+
+                if (suffix & CN_AST_INTEGER_LONG_LONG) {
+                    integer_t.size = sizeof(long long int);
+                } else if (suffix & CN_AST_INTEGER_LONG) {
+                    integer_t.size = sizeof(long int);
+                } else {
+                    integer_t.size = sizeof(int);
+                }
+            
+                uint64_t u_max = integer_t.size >= 8 ? UINT64_MAX : (1ULL << (integer_t.size * 8)) - 1ULL;
+                uint64_t s_max = integer_t.size >= 8 ? INT64_MAX  : (1ULL << (integer_t.size * 8 - 1)) - 1ULL;
+
+                if (suffix & CN_AST_INTEGER_UNSIGNED) {
+                    integer_t.integer.is_signed = false;
+                    
+                    while (value > u_max) {
+                        integer_t.size *= 2;
+                        CN_ASSERT(integer_t.size <= 8);
+                        u_max = integer_t.size >= 8 ? UINT64_MAX : (1ULL << (integer_t.size * 8)) - 1ULL;
+                    }
+                } else {
+                    integer_t.integer.is_signed = true;
+
+                    while (value > s_max) {
+                        integer_t.size *= 2;
+                        if (integer_t.size > 8) {
+                            cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, literal, CN_DC_INVALID_CONSTANT_EXPRESSION, "Integer literal is too big to represent signed value, converting it to unsigned.");
+                            integer_t.integer.is_signed = false;
+                            integer_t.size = 8;
+                            break;
+                        }
+                        s_max = integer_t.size >= 8 ? INT64_MAX  : (1ULL << (integer_t.size * 8 - 1)) - 1ULL;
+                    }
+                }
+
+                integer_t.align = integer_t.size;
+                integer_t.flags |= CN_TYPE_COMPLETE;
+
+                return primary->type = cn__analyze_intern_type(&integer_t);
+            }
+        case CN_AST_FLOAT:
+            {   
+                // @TODO: Evaluate float here, to get the type it hold correctly.
+                return primary->type = cn__analyze_intern_type(&CN_TYPE_FLOAT);
+            }
+        case CN_AST_STRING:
+            {   
+                Cn_Type *result;
+                result = cn__analyze_intern_type(&CN_TYPE_CHAR);
+                result = cn__analyze_make_qualified(CN_TYPE_QUALIFIED_CONSTANT, result);
+                result = cn__analyze_make_pointer(result);
+                return primary->type = result;
+            }
+        case CN_AST_CHAR:
+            {   
+                return primary->type = cn__analyze_intern_type(&CN_TYPE_CHAR);
+            }
+        default:
+            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_EXPRESSION, "Expected primary expression to typecheck.");
+            goto error;
+    }
+
+error:
+    CN__TRACE_ERROR;
     return NULL;
 }
 
@@ -13895,67 +14016,7 @@ CNDEF Cn_Type *cn_analyze_typecheck_expression(void *expression) {
                 cn_ast_as(Postfix, node)->type = result;
                 break;
             }
-        case CN_AST_PRIMARY:
-            {
-                Cn_Ast_Node *literal = (cn_ast_as(Primary, node)->literal);
-                switch(literal->kind) {
-                    case CN_AST_IDENTIFIER:
-                        {
-                            Cn_Binding_Idx idx = cn_binding_table_get(cn_ast_as(Identifier, literal)->name, &cn__tu_data->symbol_binding_table);
-
-                            if (idx == CN_BINDING_NIL_IDX) {
-                                // Detecting and handling builtins as they appear.
-                                Cn_String name = cn_ast_as(Identifier, literal)->name;
-                                if (cn_str_starts_with(name, CN_STR_LIT("__builtin_")) || cn_str_starts_with(name, CN_STR_LIT("__sync_"))) {
-                                    idx = cn_binding_declare_builtin(name, literal);
-                                    if (idx == CN_BINDING_NIL_IDX) goto error;
-
-                                    cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, literal, CN_DC_UNKNOWN_BUILTIN, "Detected '%.*s' as unknown builtin, it is binded, but no type information can be extracted from it.", CN_STR_UNPACK(name));
-                                } else {
-                                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, literal, CN_DC_INVALID_SYMBOL, "Primary expression identifier is not a known symbol.");
-                                    goto error;
-                                }
-                            }
-
-                            Cn_Binding *binding = cn__tu_data->binding_list + idx;
-                            if (binding->kind == CN_BINDING_TAG || binding->kind == CN_BINDING_TYPEDEF) {
-                                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, literal, CN_DC_INVALID_SYMBOL, "Primary expression identifier is expected to be a variable name, function name, or enum name.");
-                                goto error;
-                            }
-
-                            result = binding->type;
-                            break;
-                        }
-                    case CN_AST_INTEGER:
-                        {   
-                            result = cn__analyze_intern_type((Cn_Type *)&CN_TYPE_INT);
-                            break;
-                        }
-                    case CN_AST_FLOAT:
-                        {   
-                            result = cn__analyze_intern_type((Cn_Type *)&CN_TYPE_FLOAT);
-                            break;
-                        }
-                    case CN_AST_STRING:
-                        {   
-                            result = cn__analyze_intern_type(&CN_TYPE_CHAR);
-                            result = cn__analyze_make_qualified(CN_TYPE_QUALIFIED_CONSTANT, result);
-                            result = cn__analyze_make_pointer(result);
-                            break;
-                        }
-                    case CN_AST_CHAR:
-                        {   
-                            result = cn__analyze_intern_type((Cn_Type *)&CN_TYPE_CHAR);
-                            break;
-                        }
-                    default:
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_EXPRESSION, "Expected primary expression to typecheck.");
-                        goto error;
-                }
-
-                cn_ast_as(Primary, node)->type = result;
-                break;
-            }
+        case CN_AST_PRIMARY: result = cn__analyze_typecheck_primary(node);     break;
         default:
             cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_EXPRESSION, "Expected expression to typecheck.");
             goto error;
@@ -13964,7 +14025,7 @@ CNDEF Cn_Type *cn_analyze_typecheck_expression(void *expression) {
     return result;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
 
@@ -14641,7 +14702,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designator, C
     }
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
 
@@ -14695,7 +14756,7 @@ CNDEF bool cn__analyze_typecheck_designation(Cn_Ast_Designation *designation, Cn
     return cn_analyze_typecheck_initializer(designation->initializer, type);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return false;
 }
 
@@ -14709,7 +14770,7 @@ CNDEF bool cn_analyze_typecheck_designations(Cn_Ast_Nodes designations, Cn_Type 
     return true;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return false;
 }
 
@@ -14740,7 +14801,7 @@ CNDEF bool cn_analyze_typecheck_initializer(void *initializer_node, Cn_Type *typ
     return cn_analyze_typecheck_designations(initializer->designations, type);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return false;
 }
 
@@ -15640,7 +15701,12 @@ CNDEF void cn__emit_identifier(Cn_Emitter *e, Cn_Ast_Identifier *node) {
 }
 
 CNDEF void cn__emit_integer(Cn_Emitter *e, Cn_Ast_Integer *node) {
-    cn__emit_format(e, "%ld", node->value);
+    // @TODO: Emit interger suffix as it stored,
+    // Typechecker then is required to add those suffixes
+    // so they reflect the type of the integer literal.
+    cn__emit_format(e, "%"PRIu64, node->value);
+    if (node->value > INT64_MAX)
+        cn__emit_str_lit(e, "U");
 }
 
 CNDEF void cn__emit_flt(Cn_Emitter *e, Cn_Ast_Float *node) {
@@ -16028,7 +16094,7 @@ CNDEF Cn_Ast_Translation_Unit *cn_parse_translation_unit(Cn_Lexer *lexer) {
     return idx;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16083,7 +16149,7 @@ CNDEF Cn_Ast_External_Declaration *cn_parse_external_declaration(Cn_Lexer *lexer
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16201,7 +16267,7 @@ CNDEF Cn_Ast_Node *cn_parse_function_or_declaration(Cn_Lexer *lexer) {
     }
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16257,7 +16323,7 @@ CNDEF Cn_Ast_Node *cn_parse_finish_declaration(Cn_Lexer *lexer, Cn_Ast_Nodes att
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16322,7 +16388,7 @@ CNDEF Cn_Ast_Node *cn_parse_statement(Cn_Lexer *lexer) {
     return cn_parse_finish_statement(lexer, attribute_specifiers);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16440,7 +16506,7 @@ CNDEF Cn_Ast_Node *cn_parse_finish_statement(Cn_Lexer *lexer, Cn_Ast_Nodes attri
     return statement;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     return NULL;
 }
 
@@ -16470,7 +16536,7 @@ CNDEF Cn_Ast_Block *cn_parse_block(Cn_Lexer *lexer, bool use_current_scope) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16533,7 +16599,7 @@ CNDEF Cn_Ast_Block_Item *cn_parse_block_item(Cn_Lexer *lexer) {
     return parent;
     
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16575,7 +16641,7 @@ CNDEF Cn_Ast_Node *cn_parse_if_statement(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16611,7 +16677,7 @@ CNDEF Cn_Ast_Node *cn_parse_switch_statement(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16639,7 +16705,7 @@ CNDEF Cn_Ast_Node *cn_parse_while_statement(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16671,7 +16737,7 @@ CNDEF Cn_Ast_Node *cn_parse_do_while(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16761,7 +16827,7 @@ CNDEF Cn_Ast_Node *cn_parse_for_statement(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16786,7 +16852,7 @@ CNDEF Cn_Ast_Node *cn_parse_goto_statement(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16816,7 +16882,7 @@ CNDEF Cn_Ast_Node *cn_parse_return_statement(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16837,7 +16903,7 @@ CNDEF Cn_Ast_Node *cn_parse_break_statement(Cn_Lexer *lexer) {
     return cn_ast_new(node);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16858,7 +16924,7 @@ CNDEF Cn_Ast_Node *cn_parse_continue_statement(Cn_Lexer *lexer) {
     return cn_ast_new(node);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16895,7 +16961,7 @@ CNDEF Cn_Ast_Node *cn_parse_label(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16924,7 +16990,7 @@ CNDEF Cn_Ast_Node *cn_parse_expression_statement(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -16947,7 +17013,7 @@ CNDEF Cn_Ast_Nodes cn_parse_arguments(Cn_Lexer *lexer, bool *ok) {
     return cn_ast_stack_finalize(mark);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
@@ -17113,7 +17179,7 @@ CNDEF Cn_Ast_Node *cn_parse_expression_increasing_precedence(Cn_Lexer *lexer, vo
     return left;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -17140,7 +17206,7 @@ CNDEF Cn_Ast_Node *cn_parse_expression(Cn_Lexer *lexer, int min_precedence, Cn_P
     return left;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -17290,7 +17356,7 @@ CNDEF Cn_Ast_Node *cn_parse_expression_leaf(Cn_Lexer *lexer, Cn_Parse_Expression
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -17316,7 +17382,7 @@ CNDEF Cn_Ast_Nodes cn_parse_finish_init_declarators(Cn_Lexer *lexer, void * decl
     return cn_ast_stack_finalize(mark);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
@@ -17337,7 +17403,7 @@ CNDEF Cn_Ast_Nodes cn_parse_init_declarators(Cn_Lexer *lexer, bool *ok, void *de
     return cn_parse_finish_init_declarators(lexer, declarator, ok, declaration_specifiers);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
@@ -17396,7 +17462,7 @@ CNDEF Cn_Ast_Init_Declarator *cn_parse_finish_init_declarator(Cn_Lexer *lexer, C
     return parent;
     
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -17416,7 +17482,7 @@ CNDEF Cn_Ast_Init_Declarator *cn_parse_init_declarator(Cn_Lexer *lexer, void *de
     return cn_parse_finish_init_declarator(lexer, declarator, declaration_specifiers);
     
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -17439,7 +17505,7 @@ CNDEF Cn_Ast_Initializer *cn_parse_initializer(Cn_Lexer *lexer) {
     return parent;
     
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -17465,7 +17531,7 @@ CNDEF Cn_Ast_Nodes cn_parse_designations(Cn_Lexer *lexer, bool *ok) {
     return cn_ast_stack_finalize(mark);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *ok = false;
     *lexer = original_state;
     return (Cn_Ast_Nodes) {0};
@@ -17493,7 +17559,7 @@ CNDEF Cn_Ast_Designation *cn_parse_designation(Cn_Lexer *lexer) {
     return parent;
     
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -17515,7 +17581,7 @@ CNDEF Cn_Ast_Nodes cn_parse_designators(Cn_Lexer *lexer, bool *ok) {
     return cn_ast_stack_finalize(mark);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *ok = false;
     *lexer = original_state;
     return (Cn_Ast_Nodes) {0};
@@ -17553,7 +17619,7 @@ CNDEF Cn_Ast_Designator *cn_parse_designator(Cn_Lexer *lexer) {
     return parent;
     
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -17602,7 +17668,7 @@ CNDEF Cn_Ast_Declarator *cn_parse_declarator(Cn_Lexer *lexer, bool *ok) {
     return parent;
     
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *ok = false;
     *lexer = original_state;
     return NULL;
@@ -17653,7 +17719,7 @@ CNDEF Cn_Ast_Pointer *cn_parse_pointer(Cn_Lexer *lexer) {
     return parent;
     
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -17764,7 +17830,7 @@ CNDEF Cn_Ast_Node *cn_parse_direct_declarator(Cn_Lexer *lexer, bool *is_abstract
     }
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -17786,7 +17852,7 @@ CNDEF Cn_Ast_Identifier *cn_parse_identifier(Cn_Lexer *lexer) {
     return cn_ast_new(node);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -17801,9 +17867,9 @@ CNDEF Cn_Ast_Integer *cn_parse_integer(Cn_Lexer *lexer) {
         goto error;
     }
 
-    bool ok = cn_parse_int_literal(cn_source_to_str(&cn_lexer_token(lexer).src), &node.value);
+    bool ok = cn_parse_int_literal(cn_source_to_str(&cn_lexer_token(lexer).src), &node.value, &node.suffix);
     if (!ok) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Invalid integer literal.");
+        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Invalid integer literal or integer literal magnitude exceeds 2^64 - 1.");
         goto error;
     }
 
@@ -17812,7 +17878,7 @@ CNDEF Cn_Ast_Integer *cn_parse_integer(Cn_Lexer *lexer) {
     return cn_ast_new(node);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -17838,7 +17904,7 @@ CNDEF Cn_Ast_Float *cn_parse_float(Cn_Lexer *lexer) {
     return cn_ast_new(node);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -17864,7 +17930,7 @@ CNDEF Cn_Ast_Char *cn_parse_character(Cn_Lexer *lexer) {
     return cn_ast_new(node);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -17913,7 +17979,7 @@ CNDEF Cn_Ast_String *cn_parse_string(Cn_Lexer *lexer) {
     return cn_ast_new(node);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     cn_sb_free(&sb);
     *lexer = original_state;
     return NULL;
@@ -17990,7 +18056,7 @@ CNDEF Cn_Ast_Declaration_Specifiers *cn_parse_declaration_specifiers(Cn_Lexer *l
     return idx;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -18048,7 +18114,7 @@ error_multiple_storage_specifier:
     goto error;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return 2;
 }
@@ -18301,7 +18367,7 @@ CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specif
     return 1;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return 2;
 }
@@ -18332,7 +18398,7 @@ CNDEF Cn_Ast_Type_Name *cn_parse_type_name(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -18392,7 +18458,7 @@ CNDEF Cn_Ast_Specifier_Qualifier *cn_parse_specifier_qualifier(Cn_Lexer *lexer) 
     return idx;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -18432,7 +18498,7 @@ CNDEF Cn_Ast_Nodes cn_parse_parameter_declarations(Cn_Lexer *lexer, bool *variad
     return cn_ast_stack_finalize(mark);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
@@ -18458,7 +18524,7 @@ CNDEF Cn_Ast_Parameter_Declaration *cn_parse_parameter_declaration(Cn_Lexer *lex
     return idx;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -18556,7 +18622,7 @@ CNDEF Cn_Ast_Node *cn_parse_struct_or_union_specifier(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -18588,7 +18654,7 @@ CNDEF Cn_Ast_Member_Declaration *cn_parse_member_declaration(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -18611,7 +18677,7 @@ CNDEF Cn_Ast_Nodes cn_parse_member_declarators(Cn_Lexer *lexer, bool *ok) {
     return cn_ast_stack_finalize(mark);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *ok = false;
     *lexer = original_state;
     return (Cn_Ast_Nodes) {0};
@@ -18653,7 +18719,7 @@ CNDEF Cn_Ast_Member_Declarator *cn_parse_member_declarator(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -18739,7 +18805,7 @@ CNDEF Cn_Ast_Node *cn_parse_enum_specifier(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -18774,7 +18840,7 @@ CNDEF Cn_Ast_Enumerator *cn_parse_enumerator(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -18796,7 +18862,7 @@ CNDEF Cn_Ast_Nodes cn_parse_attribute_specifiers(Cn_Lexer *lexer, bool *ok) {
     }
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
@@ -18823,7 +18889,7 @@ CNDEF Cn_Ast_Attribute_Specifier *cn_parse_attribute_specifier(Cn_Lexer *lexer) 
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -18849,7 +18915,7 @@ CNDEF Cn_Ast_Nodes cn_parse_attributes(Cn_Lexer *lexer, bool *ok) {
     return cn_ast_stack_finalize(mark);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
@@ -18886,7 +18952,7 @@ CNDEF Cn_Ast_Attribute *cn_parse_attribute(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -18925,7 +18991,7 @@ CNDEF Cn_Ast_Gnu_Typeof *cn_parse_gnu_typeof(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -18945,7 +19011,7 @@ CNDEF Cn_Ast_Nodes cn_parse_gnu_attribute_specifiers(Cn_Lexer *lexer, bool *ok) 
     return cn_ast_stack_finalize(mark);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
@@ -18975,7 +19041,7 @@ CNDEF Cn_Ast_Nodes cn_parse_mixed_attribute_specifiers(Cn_Lexer *lexer, bool *ok
     return cn_ast_stack_finalize(mark);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
@@ -19003,7 +19069,7 @@ CNDEF Cn_Ast_Attribute_Specifier *cn_parse_gnu_attribute_specifier(Cn_Lexer *lex
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -19079,7 +19145,7 @@ CNDEF Cn_Ast_Gnu_Asm_Statement *cn_parse_gnu_asm_statement(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -19107,7 +19173,7 @@ CNDEF int cn_parse_try_gnu_asm_qualifier(Cn_Lexer *lexer, Cn_Ast_Gnu_Asm_Qualifi
     return 0;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return 2;
 }
@@ -19139,7 +19205,7 @@ CNDEF Cn_Ast_Nodes cn_parse_gnu_asm_operands(Cn_Lexer *lexer, bool *ok) {
     return cn_ast_stack_finalize(mark);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
@@ -19179,7 +19245,7 @@ CNDEF Cn_Ast_Gnu_Asm_Operand *cn_parse_gnu_asm_operand(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
@@ -19211,7 +19277,7 @@ CNDEF Cn_Ast_Nodes cn_parse_gnu_asm_clobbers(Cn_Lexer *lexer, bool *ok) {
     return cn_ast_stack_finalize(mark);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
@@ -19238,7 +19304,7 @@ CNDEF Cn_Ast_Nodes cn_parse_gnu_asm_goto_labels(Cn_Lexer *lexer, bool *ok) {
     return cn_ast_stack_finalize(mark);
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
@@ -19264,13 +19330,13 @@ CNDEF Cn_Ast_Gnu_Asm_Label *cn_parse_gnu_asm_label(Cn_Lexer *lexer) {
     return parent;
 
 error:
-    CN__TRACE_ERROR
+    CN__TRACE_ERROR;
     *lexer = original_state;
     return NULL;
 }
 #endif // CN_GNU
 
-CNDEF bool cn_parse_int_literal(Cn_String str, uint64_t *out) {
+CNDEF bool cn_parse_int_literal(Cn_String str, uint64_t *out, Cn_Ast_Integer_Suffix *suffix) {
     if (str.length <= 0) return false;
 
     int64_t i = 0;
@@ -19300,7 +19366,12 @@ CNDEF bool cn_parse_int_literal(Cn_String str, uint64_t *out) {
         else 
             break;
 
-        if (d >= base) return false;    // For example if digits 8, 9 inside an octal literal.
+        // For example if digits 8, 9 inside an octal literal.
+        if (d >= base) return false;
+
+        // Overflow, excceds valid integer literal range.
+        if (value > (UINT64_MAX - (uint64_t)d) / (uint64_t)base)
+            return false;       
 
         value = value * (uint64_t)base + (uint64_t)d;
         any_digit = true;
@@ -19309,7 +19380,28 @@ CNDEF bool cn_parse_int_literal(Cn_String str, uint64_t *out) {
     // Gather remaining integer suffix.
     for (; i < str.length; i++) {
         char c = str.data[i];
-        if (c != 'u' && c != 'U' && c != 'l' && c != 'L') return false;
+        switch (c) {
+            case 'u':
+            case 'U':
+                {
+                    *suffix |= CN_AST_INTEGER_UNSIGNED;
+                    break;
+                }
+            case 'l':
+            case 'L':
+                {
+                    if (*suffix & CN_AST_INTEGER_LONG_LONG) {
+                        return false;
+                    } else if (*suffix & CN_AST_INTEGER_LONG) {
+                        *suffix &= ~CN_AST_INTEGER_LONG;
+                        *suffix |= CN_AST_INTEGER_LONG_LONG;
+                    } else {
+                        *suffix |= CN_AST_INTEGER_LONG;
+                    }
+                    break;
+                }
+            default: return false;
+        }
     }
 
     // If there were no digits encountered return false.
@@ -20991,6 +21083,10 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
                             Removed `Cn_Emitter_Flags`, formatting now is derived from emittion logic.
                             Fixed emitter newline/spacing issues.
                             Fixed emitter precedence bugs on expressions, as well as made it so paranthesis are added only if needed.
+                            Fixed integer literal typechecking, and revised its parsing:
+                                - Overflow over 2^32 - 1 on integer literal now results in error.
+                                - Integer suffixes 'l', 'L', 'u', 'U' now used in typechecking.
+                                - Large signed integer literals are casted to unsigned with a warning diagnostic.
         0.3.0 (2026-11-27)  Revised whole documentation throughout public API:
                                 - All items now contain entries.
                                 - All items now contain `SINCE` tag, marking when entry was added.

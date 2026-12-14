@@ -21,9 +21,9 @@ int main(void) {
     unsigned char       u8max   = 255;
 
     // Long 64 bit signed and unsgined cases.
-    signed long long int s64max = 9223372036854775807LL;
-    signed long long int s64min = -9223372036854775807LL - 1;
-    unsigned long long int u64max = 18446744073709551615ULL;
+    signed long long int    s64max = 9223372036854775807;
+    signed long long int    s64min = -9223372036854775807 - 1;
+    unsigned long long int  u64max = 18446744073709551615U;
 
     return 0;
 }
