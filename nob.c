@@ -329,6 +329,28 @@ const char *cut_file_extension(const char *path) {
     return path;
 }
 
+// Prints differences between expected and actual files to stderr.
+// Uses `diff` where available, falls back to dumping both contents on Windows.
+static void print_diff(const char *expected, const char *actual, Nob_String_View expected_sv, Nob_String_View actual_sv) {
+#ifndef _WIN32
+    (void)expected_sv; (void)actual_sv;
+
+    Nob_Cmd cmd = {0};
+    // -N treats a missing expected file as empty.
+    nob_cmd_append(&cmd, "diff", "-u", "-N", "--color=auto", expected, actual);
+    // diff exits with 1 when files differ, so result is ignored; pass/fail is decided by the caller.
+    nob_cmd_run(&cmd);
+    nob_cmd_free(cmd);
+#else
+    (void)expected; (void)actual;
+
+    nob_log(NOB_ERROR, "compare: expected:");
+    fprintf(stderr, SV_Fmt, SV_Arg(expected_sv));
+    nob_log(NOB_ERROR, "compare: actual:");
+    fprintf(stderr, SV_Fmt, SV_Arg(actual_sv));
+#endif
+}
+
 bool compare_files(const char *expected, const char *actual) {
     Nob_String_Builder src = {0}, dst = {0};
 
@@ -345,7 +367,7 @@ bool compare_files(const char *expected, const char *actual) {
         
         if (src_sv.count > 0) {
             nob_log(NOB_ERROR, "compare: expected empty file, but got:");
-            fprintf(stderr, SV_Fmt, SV_Arg(src_sv));
+            print_diff(expected, actual, sv_from_cstr(""), src_sv);
 
             NOB_FREE(src.items);
             return false;
@@ -367,10 +389,8 @@ bool compare_files(const char *expected, const char *actual) {
     Nob_String_View dst_sv = sb_to_sv(dst);
 
     if (!sv_eq(src_sv, dst_sv)) {
-        nob_log(NOB_ERROR, "compare: expected:");
-        fprintf(stderr, SV_Fmt, SV_Arg(dst_sv));
-        nob_log(NOB_ERROR, "compare: actual:");
-        fprintf(stderr, SV_Fmt, SV_Arg(src_sv));
+        nob_log(NOB_ERROR, "compare: mismatch between %s and %s:", expected, actual);
+        print_diff(expected, actual, dst_sv, src_sv);
 
         NOB_FREE(dst.items);
         NOB_FREE(src.items);
