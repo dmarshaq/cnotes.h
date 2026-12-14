@@ -1905,8 +1905,8 @@ int test_command(int *argc, char ***argv) {
 
     Nob_Cmd cmd = {0};
 
-    // Building runner.
-    nob_log(NOB_INFO, "test: building parse runner.");
+    // Building runner, and gnu runner.
+    nob_log(NOB_INFO, "test: building test runners.");
 
     nob_cc(&cmd);
     nob_cc_flags(&cmd);

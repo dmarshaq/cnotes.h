@@ -52,6 +52,9 @@ int main(int argc, char **argv) {
         Cn_Translation_Unit tu = {0};
         if (!cn_tu_init(&tu, *argv)) return 1;
 
+        // Only report errors in diagnostics.
+        cn_diagnostic_min_level = CN_DIAGNOSTIC_ERROR;
+
         // Processing translation unit.
         // In this tiny call cn_tu_process all of the complex parsing, analysis, hook calls occur.
         // It will return non-zero value if error occured. 

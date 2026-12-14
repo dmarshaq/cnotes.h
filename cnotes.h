@@ -4328,13 +4328,14 @@ typedef enum {
 } Cn_Diagnostic_Level;
 
 /**
- * Diagnostics with a level below `cn_min_diagnostic_level` are suppressed by `cn_default_log_handler`.
+ * Diagnostics with a level below `cn_diagnostic_min_level` are suppressed 
+ * by `cn_default_diagnostic_handler`.
  *
  * Works the same as: `cn_log_min_level`.
  *
  * SINCE: 0.3.0
  */
-extern Cn_Diagnostic_Level cn_min_diagnostic_level;
+extern Cn_Diagnostic_Level cn_diagnostic_min_level;
 
 /**
  * Represents region in the diagnostic snippet that is highlighted.
@@ -11164,12 +11165,12 @@ const Cn_String CN_DIAGNOSTIC_CODES[CN__DC_COUNT] = {
     [CN_DC_UNKNOWN_BUILTIN]                 = CN_STR_BUFFER("Unknown builtin"),
 };
 
-Cn_Diagnostic_Level cn_min_diagnostic_level = CN_DIAGNOSTIC_INFO;
+Cn_Diagnostic_Level cn_diagnostic_min_level = CN_DIAGNOSTIC_INFO;
 
 Cn_Diagnostic_Handler *cn_diagnostic_handler = &cn_default_diagnostic_handler;
 
 CNDEF void cn_default_diagnostic_handler(Cn_Diagnostic_Level level, Cn_Location *loc, Cn_Diagnostic_Code code, Cn_String span, Cn_Diagnostic_Annotation annotations[], size_t annotations_length, const char *format, va_list args) {
-    if (level < cn_min_diagnostic_level) return;
+    if (level < cn_diagnostic_min_level) return;
     const char *ansi_color = "";
 
     switch (level) {

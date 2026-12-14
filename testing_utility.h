@@ -55,7 +55,7 @@ CNDEF void cn_test_diagnostic_handler(Cn_Diagnostic_Level level, Cn_Location *lo
     cn_default_diagnostic_handler(level, loc, code, span, annotations, annotations_length, format, args_copy);
     va_end(args_copy);
 
-    if (level < cn_min_diagnostic_level)
+    if (level < cn_diagnostic_min_level)
         return;
 
     const char *level_str = NULL;
