@@ -1938,6 +1938,7 @@ int test_command(int *argc, char ***argv);
 int clean_command(int *argc, char ***argv);
 int lib_command(int *argc, char ***argv);
 int doc_command(int *argc, char ***argv);
+int stat_command(int *argc, char ***argv);
 int all_command(int *argc, char ***argv);
 
 const static Command commands[] = {
@@ -1946,6 +1947,7 @@ const static Command commands[] = {
     { "clean",      "",             "Recursivly deletes "BUILD_DIR PATH_SLASH" and "BIN_DIR PATH_SLASH" directories.", clean_command },
     { "lib",        "",             "Will compile whole library into .o file and then produce static library.", lib_command },
     { "doc",        "",             "Will run documentation renderer on whole library API.", doc_command },
+    { "stat",       "",             "Counts lines and semicolons of library implementation, in total and by section.", stat_command },
     { "all",        "",             "Cleans, compiles library, runs tests, and uses library with compiler to run all examples.", all_command },
 };
 
@@ -2321,6 +2323,107 @@ int doc_command(int *argc, char ***argv) {
 
     nob_sb_free(signature_sb);
 
+    nob_sb_free(sb);
+
+    return 0;
+}
+
+typedef struct {
+    Nob_String_View name;
+    size_t lines;
+    size_t semicolons;
+} Stat_Section;
+
+typedef struct {
+    Stat_Section *items;
+    size_t count;
+    size_t capacity;
+} Stat_Sections;
+
+/**
+ * Returns name of the section if block comment is an implementation section banner, empty view otherwise.
+ */
+Nob_String_View stat_get_section(Nob_String_View comment) {
+    while (comment.count > 0) {
+        Nob_String_View line = nob_sv_trim(nob_sv_chop_by_delim(&comment, '\n'));
+        if (nob_sv_starts_with(line, DOC_SV_LIT("*"))) line = nob_sv_trim_left(nob_sv_from_parts(line.data + 1, line.count - 1));
+
+        if (nob_sv_starts_with(line, DOC_SV_LIT("IMPLEMENTATION SECTION:"))) {
+            return nob_sv_trim(nob_sv_from_parts(line.data + 23, line.count - 23));
+        }
+    }
+
+    return (Nob_String_View) {0};
+}
+
+int stat_command(int *argc, char ***argv) {
+    NOB_UNUSED(argc);
+    NOB_UNUSED(argv);
+
+    Nob_String_Builder sb = {0};
+    if (!nob_read_entire_file("cnotes.h", &sb)) return 1;
+
+    Nob_String_View content = doc_trim_sv_till(nob_sb_to_sv(sb), DOC_SV_LIT("#ifdef CN_IMPLEMENTATION"));
+    if (content.data == NULL) {
+        nob_log(NOB_ERROR, "Could not find '#ifdef CN_IMPLEMENTATION' in 'cnotes.h'.");
+        return 1;
+    }
+
+    // Everything before the first banner is counted only in total.
+    Stat_Sections sections = {0};
+    Stat_Section  total    = { .name = DOC_SV_LIT("Total") };
+    Stat_Section *current  = NULL;
+
+    size_t i = 0;
+    while (i < content.count) {
+        // Literals and comments are skipped as a whole, only their lines are counted.
+        size_t end = doc_skip_literal_or_comment(content, i);
+        if (end != i) {
+            Nob_String_View skipped = nob_sv_from_parts(content.data + i, end - i);
+
+            if (nob_sv_starts_with(skipped, DOC_SV_LIT("/*"))) {
+                Nob_String_View name = stat_get_section(skipped);
+                if (name.count > 0) {
+                    nob_da_append(&sections, ((Stat_Section) { .name = name }));
+                    current = &sections.items[sections.count - 1];
+                }
+            }
+
+            for (size_t j = 0; j < skipped.count; j++) {
+                if (skipped.data[j] != '\n') continue;
+                total.lines++;
+                if (current) current->lines++;
+            }
+
+            i = end;
+            continue;
+        }
+
+        char c = content.data[i];
+        if (c == '\n') {
+            total.lines++;
+            if (current) current->lines++;
+        } else if (c == ';') {
+            total.semicolons++;
+            if (current) current->semicolons++;
+        }
+
+        i++;
+    }
+
+    size_t max_name = total.name.count;
+    nob_da_foreach(Stat_Section, s, &sections) {
+        if (s->name.count > max_name) max_name = s->name.count;
+    }
+
+    printf("\n  \033[1;36m%-*s\033[0m  %10s  %10s  %7s\n", (int)max_name, "Section", "Lines", "Semicolons", "Share");
+    nob_da_foreach(Stat_Section, s, &sections) {
+        double share = total.semicolons > 0 ? 100.0 * (double)s->semicolons / (double)total.semicolons : 0.0;
+        printf("  %-*.*s  %10zu  %10zu  %6.1f%%\n", (int)max_name, DOC_SV_UNPACK(s->name), s->lines, s->semicolons, share);
+    }
+    printf("  \033[1m%-*.*s  %10zu  %10zu\033[0m\n\n", (int)max_name, DOC_SV_UNPACK(total.name), total.lines, total.semicolons);
+
+    nob_da_free(sections);
     nob_sb_free(sb);
 
     return 0;
