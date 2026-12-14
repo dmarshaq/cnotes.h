@@ -4570,22 +4570,24 @@ CNDEF Cn_Binding_Idx cn_binding_declare_enum_constant(Cn_String name, void *sour
  *
  * If same binding already exists, handles redeclaration:
  *
- * - If binding exists and is complete in any scope, including current scope,
- * that binding is returned.
+ * C11 6.7.2.3p2 Declarations with the same tag that declare the same type must 
+ * use the same keyword (struct, union or enum). Otherwise mismatch error.
  *
- * - If binding exists but is not complete in a different scope,
- * new binding is declared in current scope.
+ * C11 6.7.2.3p4 Every struct, union or enum declaration with the same tag 
+ * in the same scope declares one and the same type.
  *
- * - If binding exists but is not complete in current scope,
- * that declaration is referenced.
+ * C11 6.7.2.3p7 The bare form `struct-or-union identifier ;` declares 
+ * the identifier as the tag of that type.
  *
- * - If binding doesn't exist, new binding is declared in current scope.
+ * PARAM shadow_outer_binding: If set to `true` this declaration will introduce new binding
+ * and shadow any outer bindings. If set to `false` it will only create new binding if
+ * the no outer declaration with the same tag exists.
  *
  * RETURNS: Binding index on success, `NIL` if an error occurred.
  *
  * SINCE: 0.3.0
  */
-CNDEF Cn_Binding_Idx cn_binding_declare_tag(Cn_String tag, Cn_Type_Kind kind);
+CNDEF Cn_Binding_Idx cn_binding_declare_tag(Cn_String tag, Cn_Ast_Node *source, Cn_Type_Kind kind, bool shadow_outer_binding);
 
 /**
  * Declares new label binding in the current function scope.
@@ -4783,6 +4785,7 @@ CNDEF Cn_Type *cn__analyze_intern_type(const Cn_Type *type);
 typedef enum {
     CN_ANALYZE_NO_FLAGS                     = 0x0,
     CN_ANALYZE_APPLY_PARAMETER_ADJUSTMENT   = 0x1,
+    CN_ANALYZE_IS_DECLARATION               = 0x2,
 } Cn_Analyze_Flags;
 
 /**
@@ -11401,6 +11404,7 @@ CNDEF bool cn__binding_conflict(Cn_Binding *a, Cn_Binding *b) {
         cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, b->src, CN_DC_ILLEGAL_BINDING, "'%.*s' redeclared as different kind of symbol.", CN_STR_UNPACK(a->name));
         return true;
     }
+
     // Confliciting types.
     if (!cn_type_is_compatible(a->type, b->type)) {
         Cn_String current_t = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), a->type, (Cn_String) {0});
@@ -11593,89 +11597,59 @@ CNDEF Cn_Binding_Idx cn_binding_declare_enum_constant(Cn_String name, void * sou
     return cn_binding_table_put(binding, &cn__tu_data->symbol_binding_table);
 }
 
-CNDEF Cn_Binding_Idx cn_binding_declare_tag(Cn_String tag, Cn_Type_Kind kind) {
+CNDEF Cn_Binding_Idx cn_binding_declare_tag(Cn_String tag, Cn_Ast_Node *source, Cn_Type_Kind kind, bool shadow_outer_binding) {
     CN_ASSERT(cn_array_list_length(&cn__tu_data->scope_stack) > 0);
     CN_ASSERT(kind == CN_STRUCT || kind == CN_UNION || kind == CN_ENUM);
 
-    Cn_Binding_Idx *ref = cn_hash_table_get(&cn__tu_data->tag_binding_table, &tag);
+    // Getting currently visible binding with the same name if such exists.
+    Cn_Binding_Idx current_idx = cn_binding_table_get(tag, &cn__tu_data->tag_binding_table);
+    if (current_idx != CN_BINDING_NIL_IDX) {
+        Cn_Binding *current = cn_binding_get(current_idx);
+        if (current->scope_idx == CN_SCOPE_STACK_CURRENT_IDX) {
+            // Same name, same scope need to be both struct bindings.
+            if (current->type->kind != kind) {
+                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, source, CN_DC_ILLEGAL_BINDING, "'%.*s' redeclared with a the same tag but with different keyword.", CN_STR_UNPACK(tag));
+                cn_diagnostic_node(CN_DIAGNOSTIC_INFO, current->src, CN_DC_FROM, "Previous tag declaration is here.", CN_STR_UNPACK(tag));
+                return CN_BINDING_NIL_IDX;
+            }
 
-    // No previous declaration case.
-    if (ref == NULL) {
-        // Saving string.
-        tag = cn__ast_permanent_save_string(tag);
-
-        // Making type.
-        Cn_Type *type = cn_chained_arena_alloc(&cn__tu_data->type_arena, sizeof(Cn_Type));
-        type->kind = kind;
-        type->flags = 0;
-        switch (kind) {
-            case CN_STRUCT:
-                ((Cn_Type_Struct *)type)->tag = tag;
-                break;
-            case CN_UNION:
-                ((Cn_Type_Union *)type)->tag = tag;
-                break;
-            case CN_ENUM:
-                ((Cn_Type_Enum *)type)->tag = tag;
-                break;
-            default:
-                break;
+            // Returning existing same scope binding.
+            return current_idx;
         }
 
-        // Appending to the binding list.
-        cn_array_list_append(&cn__tu_data->binding_list, ((Cn_Binding) { 
-                    .name = tag, 
-                    .kind = CN_BINDING_TAG, 
-                    .type = type, 
-                    .next_idx = CN_BINDING_NIL_IDX, 
-                    .scope_idx = cn_array_list_length(&cn__tu_data->scope_stack) - 1 
-                    }));
-
-        // Finally, putting it into the table, and returning.
-        cn_hash_table_put(&cn__tu_data->tag_binding_table, cn_array_list_length(&cn__tu_data->binding_list) - 1, &tag);
-        
-        return cn_array_list_length(&cn__tu_data->binding_list) - 1;
+        if (!shadow_outer_binding) return current_idx;
     }
 
-
-    Cn_Binding *binding = cn__tu_data->binding_list + *ref;
-    if (binding->type->kind != kind) {
-        cn_log(CN_ERROR, "Tag '%.*s' is already declared under different type. This tool deosn't support that in any form.", CN_STR_UNPACK(tag));
-        return CN_BINDING_NIL_IDX;
-    }
-
-    if ((binding->type->flags & CN_TYPE_COMPLETE) || binding->scope_idx == CN_SCOPE_STACK_CURRENT_IDX) return *ref;
-    
-    // Making type.
+    // If there is not previous binding, or it is in outer scope,
+    // new binding is declared with new type.
     Cn_Type *type = cn_chained_arena_alloc(&cn__tu_data->type_arena, sizeof(Cn_Type));
-    type->kind = kind;
-    type->flags = 0;
+
+    // Saving tag permanently, because it will remembered in type universe, 
+    // even after scope exits.
+    tag = cn__ast_permanent_save_string(tag);
+    type->kind  = kind;
+    type->flags = 0;        // Every newly declared tag is incomplete by default.
     switch (kind) {
-        case CN_STRUCT:
-            ((Cn_Type_Struct *)type)->tag = tag;
-            break;
-        case CN_UNION:
-            ((Cn_Type_Union *)type)->tag = tag;
-            break;
-        case CN_ENUM:
-            ((Cn_Type_Enum *)type)->tag = tag;
-            break;
+        case CN_STRUCT: type->struct_t.tag = tag;  break;
+        case CN_UNION:  type->union_t.tag  = tag;  break;
+        case CN_ENUM:   type->enum_t.tag   = tag;  break;
         default:
-            break;
+            CN_UNREACHABLE("Unreachable state during tag declaration.");
     }
 
-    cn_array_list_append(&cn__tu_data->binding_list, ((Cn_Binding) {
-                .name = binding->name, 
-                .kind = CN_BINDING_TAG, 
-                .type = type, 
-                .next_idx = *ref, 
-                .scope_idx = cn_array_list_length(&cn__tu_data->scope_stack) - 1 
-                }));
+    // Making new binding.
+    Cn_Binding binding = (Cn_Binding) { 
+                .kind       = CN_BINDING_TAG, 
+                .name       = tag, 
+                .src        = source, 
+                .type       = type, 
+                .next_idx   = current_idx,  // In case `current_idx` is not NIL, 
+                                            // this will shadow it, so it is properly 
+                                            // unshadowed after stack pop.
+                .scope_idx  = cn_array_list_length(&cn__tu_data->scope_stack) - 1 
+                };
 
-    cn_hash_table_put(&cn__tu_data->tag_binding_table, cn_array_list_length(&cn__tu_data->binding_list) - 1, &tag);
-
-
-    return cn_array_list_length(&cn__tu_data->binding_list) - 1;
+    return cn_binding_table_put(binding, &cn__tu_data->tag_binding_table);
 }
 
 CNDEF Cn_Binding_Idx cn_binding_declare_label(Cn_String name, void * source) {
@@ -11879,7 +11853,7 @@ CNDEF bool cn__analyze_declaration_opt(void *declaration_specifiers, Cn_Analyze_
         // But for now they are not analyzed for any type information.
         if (decl_spec->type_specifier == NULL) return true;
             
-        return cn_analyze_to_type(decl_spec->qualifiers, decl_spec->type_specifier) != NULL;
+        return cn_analyze_to_type(decl_spec->qualifiers, decl_spec->type_specifier, .flags = CN_ANALYZE_IS_DECLARATION) != NULL;
     }
 
     if (decl_spec->type_specifier == NULL) {
@@ -11892,6 +11866,7 @@ CNDEF bool cn__analyze_declaration_opt(void *declaration_specifiers, Cn_Analyze_
             decl_spec->type_specifier, 
             .declarator = decl,
             .attribute_specifiers = opt.attribute_specifiers,
+            .flags = CN_ANALYZE_IS_DECLARATION,
             );
 
     if (type == NULL) return false;
@@ -12365,26 +12340,42 @@ CNDEF bool cn__analyze_complete_tag(Cn_Ast_Node *tag_specifier, Cn_Binding_Idx b
  * Declares/completes the struct tag and builds its type: counts members, lays
  * out offsets and alignment, and marks the type complete when a body is present.
  *
+ * PARAM no_declarators: Must be set to true if there are 
+ * no declarators following type specifier.
+ *
  * RETURNS: The (possibly newly completed) struct type, or NULL on error.
  */
-CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts) {
+CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_declaration, bool no_declarators) {
     Cn_Ast_Struct_Specifier *struct_spec = cn_ast_as(Struct_Specifier, ts);
     Cn_String tag = struct_spec->identifier->name;
+    
+    // Edge case: Same specifier analyze again, 
+    // for example in `typedef struct S {...} A, *B`, 
+    // case each declarator A and B get same specifier analyzed twice, 
+    // not a redefinition.
+    //
+    // Should be chcecked here because later, we declare/redeclare tag,
+    // which sets binding->src to ts, making it impossible to detect
+    // such edge case anymore.
+    Cn_Binding_Idx existing_idx = cn_binding_table_get(tag, &cn__tu_data->tag_binding_table);
+    if (existing_idx != CN_BINDING_NIL_IDX && cn_binding_get(existing_idx)->src == ts) {
+        return cn_binding_get(existing_idx)->type;
+    }
 
-    Cn_Binding_Idx binding_idx = cn_binding_declare_tag(tag, CN_STRUCT);
+    bool contains_definition = struct_spec->flags & CN_AST_STRUCT_HAS_DEFINITION;
+    
+    Cn_Binding_Idx binding_idx = cn_binding_declare_tag(tag, ts, CN_STRUCT, 
+            (is_in_declaration && no_declarators) || contains_definition);
     if (binding_idx == CN_BINDING_NIL_IDX) goto error;
  
-    // IMPORTANT: Binding itself is not kept, member analysis can add bindings and move binding list.
+    // IMPORTANT: Binding itself is not kept, member analysis can add 
+    // bindings and move binding list.
     // Type is stored in type arena, so its pointer stays valid.
     Cn_Binding *binding = cn_binding_get(binding_idx);
-    Cn_Type *type = binding->type;
+    Cn_Type *type       = binding->type;
 
-    // Same specifier analyze again, for example in `typedef struct S {...} A, *B`, 
-    // case each declarator A and B get same specifier analyzed twice, not a redefinition.
-    if (binding->src == ts) return type;
- 
-    if (struct_spec->member_declarations.length > 0) {
-        if ((type->flags & CN_TYPE_COMPLETE) && binding->scope_idx == CN_SCOPE_STACK_CURRENT_IDX) {
+    if (contains_definition) {
+        if (type->flags & CN_TYPE_COMPLETE) {
             cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, ts, CN_DC_REDEFINITION, "Redefinition of 'struct %.*s' is not allowed within the same scope.", CN_STR_UNPACK(tag));
             if (binding->src != NULL) cn_diagnostic_node(CN_DIAGNOSTIC_INFO, binding->src, CN_DC_REDEFINITION, "Previous struct definition is here.");
             goto error;
@@ -12430,7 +12421,7 @@ CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts) {
  
         if (!cn__analyze_complete_tag(ts, binding_idx, type)) goto error;
     }
- 
+
     return type;
  
 error:
@@ -12444,20 +12435,29 @@ error:
  *
  * RETURNS: The (possibly newly completed) union type, or NULL on error.
  */
-CNDEF Cn_Type *cn__analyze_type_from_union(Cn_Ast_Node *ts) {
+CNDEF Cn_Type *cn__analyze_type_from_union(Cn_Ast_Node *ts, bool is_in_declaration, bool no_declarators) {
     Cn_Ast_Union_Specifier *union_spec = cn_ast_as(Union_Specifier, ts);
     Cn_String tag = union_spec->identifier->name;
-    Cn_Binding_Idx binding_idx = cn_binding_declare_tag(tag, CN_UNION);
-    if (binding_idx == CN_BINDING_NIL_IDX) goto error;
- 
-    // IMPORTANT: Binding itself is not kept, member analysis can add bindings and move binding list.
-    Cn_Binding *binding = cn_binding_get(binding_idx);
-    Cn_Type *type = binding->type;
 
-    if (binding->src == ts) return type;
- 
-    if (union_spec->member_declarations.length > 0) {
-        if ((type->flags & CN_TYPE_COMPLETE) && binding->scope_idx == CN_SCOPE_STACK_CURRENT_IDX) {
+    // Edge case: Same specifier analyze again. See `cn__analyze_type_from_struct`.
+    Cn_Binding_Idx existing_idx = cn_binding_table_get(tag, &cn__tu_data->tag_binding_table);
+    if (existing_idx != CN_BINDING_NIL_IDX && cn_binding_get(existing_idx)->src == ts) {
+        return cn_binding_get(existing_idx)->type;
+    }
+
+    bool contains_definition = union_spec->flags & CN_AST_UNION_HAS_DEFINITION;
+
+    Cn_Binding_Idx binding_idx = cn_binding_declare_tag(tag, ts, CN_UNION, 
+            (is_in_declaration && no_declarators) || contains_definition);
+    if (binding_idx == CN_BINDING_NIL_IDX) goto error;
+
+    // IMPORTANT: Binding itself is not kept, member analysis 
+    // can add bindings and move binding list.
+    Cn_Binding *binding = cn_binding_get(binding_idx);
+    Cn_Type *type       = binding->type;
+
+    if (contains_definition) {
+        if (type->flags & CN_TYPE_COMPLETE) {
             cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, ts, CN_DC_REDEFINITION, "Redefinition of 'union %.*s' is not allowed within the same scope.", CN_STR_UNPACK(tag));
             if (binding->src != NULL) cn_diagnostic_node(CN_DIAGNOSTIC_INFO, binding->src, CN_DC_REDEFINITION, "Previous union definition is here.");
             goto error;
@@ -12516,19 +12516,25 @@ error:
  *
  * RETURNS: The (possibly newly completed) enum type, or NULL on error.
  */
-CNDEF Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts) {
+CNDEF Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_declaration, bool no_declarators) {
     Cn_Ast_Enum_Specifier *enum_spec = cn_ast_as(Enum_Specifier, ts);
     Cn_String tag = enum_spec->identifier->name;
 
-    Cn_Binding_Idx binding_idx = cn_binding_declare_tag(tag, CN_ENUM);
+    // Edge case: Same specifier analyze again. See `cn__analyze_type_from_struct`.
+    Cn_Binding_Idx existing_idx = cn_binding_table_get(tag, &cn__tu_data->tag_binding_table);
+    if (existing_idx != CN_BINDING_NIL_IDX && cn_binding_get(existing_idx)->src == ts) {
+        return cn_binding_get(existing_idx)->type;
+    }
+
+    bool contains_definition = enum_spec->flags & CN_AST_ENUM_HAS_DEFINITION;
+
+    Cn_Binding_Idx binding_idx = cn_binding_declare_tag(tag, ts, CN_ENUM, (is_in_declaration && no_declarators) || contains_definition);
     if (binding_idx == CN_BINDING_NIL_IDX) goto error;
  
     // IMPORTANT: Binding itself is not kept, enumerators add bindings and can move binding list.
     Cn_Binding *binding = cn_binding_get(binding_idx);
     Cn_Type    *type    = binding->type;
 
-    if (binding->src == ts) return type;
- 
     if (enum_spec->flags & CN_AST_ENUM_HAS_DEFINITION) {
         if ((type->flags & CN_TYPE_COMPLETE) && binding->scope_idx == CN_SCOPE_STACK_CURRENT_IDX) {
             cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, ts, CN_DC_REDEFINITION, "Redefinition of 'enum %.*s' is not allowed within the same scope.", CN_STR_UNPACK(tag));
@@ -12617,7 +12623,7 @@ error:
  *
  * RETURNS: The unqualified base type, or NULL on error.
  */
-CNDEF Cn_Type *cn__analyze_base_type_from_specifier(Cn_Ast_Node *type_specifier) {
+CNDEF Cn_Type *cn__analyze_base_type_from_specifier(Cn_Ast_Node *type_specifier, bool is_in_declaration, bool no_declarators) {
     Cn_Ast_Node *ts = type_specifier;
     Cn_Type *result;
 
@@ -12629,13 +12635,13 @@ CNDEF Cn_Type *cn__analyze_base_type_from_specifier(Cn_Ast_Node *type_specifier)
             result = cn__analyze_type_from_typedef(type_specifier);
             break;
         case CN_AST_STRUCT_SPECIFIER:
-            result = cn__analyze_type_from_struct(type_specifier);
+            result = cn__analyze_type_from_struct(type_specifier, is_in_declaration, no_declarators);
             break;
         case CN_AST_UNION_SPECIFIER:
-            result = cn__analyze_type_from_union(type_specifier);
+            result = cn__analyze_type_from_union(type_specifier, is_in_declaration, no_declarators);
             break;
         case CN_AST_ENUM_SPECIFIER:
-            result = cn__analyze_type_from_enum(type_specifier);
+            result = cn__analyze_type_from_enum(type_specifier, is_in_declaration, no_declarators);
             break;
 #ifdef CN_GNU
         case CN_AST_GNU_TYPEOF:
@@ -12893,7 +12899,7 @@ CNDEF Cn_Type *cn__analyze_to_type_opt(Cn_Ast_Qualifier_Flags qualifier, void *t
     CN_ASSERT(type_specifier != NULL);
 
     // Base type named by the specifier.
-    Cn_Type *result = cn__analyze_base_type_from_specifier(type_specifier);
+    Cn_Type *result = cn__analyze_base_type_from_specifier(type_specifier, opt.flags & CN_ANALYZE_IS_DECLARATION, opt.declarator == NULL);
     if (result == NULL) goto error;
 
 #ifdef CN_GNU
@@ -13887,7 +13893,7 @@ CNDEF Cn_Type *cn_analyze_typecheck_expression(void *expression) {
                                     idx = cn_binding_declare_builtin(name, literal);
                                     if (idx == CN_BINDING_NIL_IDX) goto error;
 
-                                    cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, literal, CN_DC_UNKNOWN_BUILTIN, "Detected '%.*s' as unknown builtin, it is binded, but no type information can be extracted from it.", name);
+                                    cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, literal, CN_DC_UNKNOWN_BUILTIN, "Detected '%.*s' as unknown builtin, it is binded, but no type information can be extracted from it.", CN_STR_UNPACK(name));
                                 } else {
                                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, literal, CN_DC_INVALID_SYMBOL, "Primary expression identifier is not a known symbol.");
                                     goto error;
@@ -20855,6 +20861,7 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
                                 - `cn_type_make_qualified` is now `cn__analyze_make_qualified`.
                             Fixed `cn_parse_try_type_specifier` typedef edge case.
                             Added support for C11/GNU typedef redefinition to `cn_binding_declare_typedef`.
+                            Added better handling of tag types shadowing, refactored `cn_binding_declare_tag`.
         0.3.0 (2026-11-27)  Revised whole documentation throughout public API:
                                 - All items now contain entries.
                                 - All items now contain `SINCE` tag, marking when entry was added.
