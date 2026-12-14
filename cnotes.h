@@ -20092,9 +20092,9 @@ CNDEF int cn_tu_process(Cn_Translation_Unit *tu) {
 
     // Emit full AST back to the same .i file.
     if (!(tu->flags & CN_TU_NO_CODE_OUTPUT)) {
-        FILE *out = fopen(tu->path, "w");
+        FILE *out = fopen(tu->output_path, "wb");
         if (out == NULL) {
-            cn_log(CN_ERROR, "Failed to open '%s' for writing.", tu->path);
+            cn_log(CN_ERROR, "Failed to open '%s' for writing.", tu->output_path);
             return -1;
         }
 

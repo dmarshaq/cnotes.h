@@ -116,7 +116,7 @@ bool build_proc_spawn(Build_Proc *p, Nob_Cmd *cmd, const char *stdout_path) {
 
     Nob_Fd fdout = NOB_INVALID_FD;
     if (stdout_path != NULL) {
-        fdout = nob_fd_open_for_write(stdout_path);
+        fdout = nob_fd_open_for_write(stdout_path)
         if (fdout == NOB_INVALID_FD) return false;
     }
 
@@ -337,12 +337,32 @@ bool compare_files(const char *expected, const char *actual) {
         return false;
     }
 
+    if (nob_file_exists(expected) == 0) {
+        nob_log(NOB_INFO, "compare: expected file doesn't exist, assuming empty file.");
+
+        // Checking if source is empty.
+        Nob_String_View src_sv = sb_to_sv(src);
+        
+        if (src_sv.count > 0) {
+            nob_log(NOB_ERROR, "compare: expected empty file, but got:");
+            fprintf(stderr, SV_Fmt, SV_Arg(src_sv));
+
+            NOB_FREE(src.items);
+            return false;
+        }
+
+        NOB_FREE(src.items);
+        return true;
+    }
+
     if (!read_entire_file(expected, &dst)) {
         nob_log(NOB_ERROR, "compare: expected file not found.");
         NOB_FREE(src.items);
         return false;
     }
 
+
+    // Comparing contents.
     Nob_String_View src_sv = sb_to_sv(src);
     Nob_String_View dst_sv = sb_to_sv(dst);
 
@@ -387,6 +407,7 @@ bool confirm(const char *prompt) {
 
 
 #define STDOUT_TXT_FILE_EXTENSION   ".stdout.txt"
+#define EMIT_TXT_FILE_EXTENSION     ".emit.txt"
 
 #define BUILD_DIR       "build"
 #define OBJ_DIR         "obj"
@@ -507,6 +528,7 @@ typedef struct {
  */
 #define DOC_FLAG_GEN_LIST(X)                \
     X(GNU,          "--gnu")                \
+    X(EMIT,         "--emit")               \
     X(META,         "--meta")               \
 
 typedef enum {
@@ -1456,8 +1478,9 @@ typedef struct {
     // From "/** TEST: title ... */" doc comment the test file starts with, empty if there is none.
     Nob_String_View title;
     Nob_String_View description;
-    bool            gnu;            // "--gnu" flag, integration  test is run by gnu runner.
-    Test_Meta_Programs meta_programs; // "--meta=file.c" flags, names of meta programs from tests/meta/ runner enables.
+    bool            gnu;                // "--gnu" flag, integration test is run by gnu runner.
+    bool            emit;               // "--emit" flag, integration test will emit code to .emit.txt file and will be compared against golden .emit.txt .
+    Test_Meta_Programs meta_programs;   // "--meta=file.c" flags, names of meta programs from tests/meta/ runner enables.
 } Test_Record;
 
 typedef struct {
@@ -1517,8 +1540,17 @@ void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
     cut_file_extension(stdout_path);
     CSTR_BUFFER_APPEND(stdout_path, STDOUT_TXT_FILE_EXTENSION);
 
+    CSTR_BUFFER(emit_path, 64);
+    CSTR_BUFFER_APPEND(emit_path, BUILD_DIR PATH_SLASH);
+    CSTR_BUFFER_APPEND(emit_path, r->path);
+    cut_file_extension(emit_path);
+    CSTR_BUFFER_APPEND(emit_path, EMIT_TXT_FILE_EXTENSION);
+
     nob_cmd_append(cmd, runner);
     nob_cmd_append(cmd, r->path);   // 1st arg: path to test file.
+    if (r->emit) {
+        nob_cmd_append(cmd, "-o", emit_path);   // 2nd arg, optional: emit path.
+    }
     nob_da_foreach(const char *, meta, &r->meta_programs) {
         nob_cmd_append(cmd, *meta);  // Rest: names of meta programs to enable.
     }
@@ -1542,16 +1574,29 @@ void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
             break;
     }
 
-    // Comparing output against golden.
+    // Comparing outputs against golden.
     CSTR_BUFFER(expected_stdout_path, 64);
     CSTR_BUFFER_APPEND(expected_stdout_path, r->path);
     cut_file_extension(expected_stdout_path);
     CSTR_BUFFER_APPEND(expected_stdout_path, STDOUT_TXT_FILE_EXTENSION);
     
     if (!compare_files(expected_stdout_path, stdout_path)) {
-        nob_log(NOB_ERROR, "test: unexpected output.");
+        nob_log(NOB_ERROR, "test: unexpected stdout output.");
         r->status = UNEXPECTED_OUTPUT;
         return;
+    }
+
+    if (r->emit) {
+        CSTR_BUFFER(expected_emit_path, 64);
+        CSTR_BUFFER_APPEND(expected_emit_path, r->path);
+        cut_file_extension(expected_emit_path);
+        CSTR_BUFFER_APPEND(expected_emit_path, EMIT_TXT_FILE_EXTENSION);
+
+        if (!compare_files(expected_emit_path, emit_path)) {
+            nob_log(NOB_ERROR, "test: unexpected emit output.");
+            r->status = UNEXPECTED_OUTPUT;
+            return;
+        }
     }
 
     r->status = SUCCESS;
@@ -1712,6 +1757,9 @@ bool test_scan_record(Test_Record *r) {
         switch (flag->kind) {
         case DOC_FLAG_GNU:
             r->gnu = true;
+            break;
+        case DOC_FLAG_EMIT:
+            r->emit = true;
             break;
         case DOC_FLAG_META: {
             // Flag value points into the file buffer, which is reused by the next scan, so it is copied.
