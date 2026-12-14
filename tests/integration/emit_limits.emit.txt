@@ -12,5 +12,4 @@ int main() {
     signed long long int s64min = -9223372036854775808LL;
     unsigned long long int u64max = 18446744073709551615ULL;
     return 0;
-    
 }

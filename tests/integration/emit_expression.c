@@ -4,14 +4,13 @@
  * Every statement in test_expressions() is an expression statement.
  * Declarations exist only so the expressions type-check.
  *
- * Covered:
- *   literals, parentheses, arithmetic, unary, increment/decrement,
- *   sizeof, casts, postfix (index, call, member, arrow), shifts,
- *   relational, equality, bitwise, logical, conditional, assignment,
- *   compound assignment, comma, precedence and associativity corners.
+ * Coveres literals, parentheses, arithmetic, unary, increment/decrement,
+ * sizeof, casts, postfix (index, call, member, arrow), shifts,
+ * relational, equality, bitwise, logical, conditional, assignment,
+ * compound assignment, comma, precedence and associativity corners.
  *
  * Spacing and redundant parentheses are deliberately inconsistent;
- * the emitter is expected to normalize them.
+ * the emitter is expected to normalize them, as well as literals.
  *
  * --emit
  */
@@ -31,7 +30,7 @@ void test_expressions(void)
     int c;
     int i;
     unsigned int u;
-    long l;
+    long int l;
     double d;
     float f;
     char ch;
@@ -43,7 +42,7 @@ void test_expressions(void)
     const char *s;
     int (*fp)(int);
 
-    /* ---- literals ---- */
+    // literals.
     a = 42;
     a = 0x2A;
     a = 052;
@@ -63,13 +62,13 @@ void test_expressions(void)
     s = "tab\tquote\"end";
     s = "";
 
-    /* ---- redundant parentheses ---- */
+    // Redundant parentheses.
     a = (b);
     a = ((((b))));
     a = (1);
     (a) = b;
 
-    /* ---- arithmetic: precedence ---- */
+    // Arithmetic: precedence.
     a = 1 + b * 3;
     a=1+b*3;
     a = (1 + b) * 3;
@@ -77,7 +76,7 @@ void test_expressions(void)
     a = 1+2*3-4/5%6;
     a = (a + b) * (c - i) / 2;
 
-    /* ---- arithmetic: associativity ---- */
+    // Arithmetic: associativity.
     a = a - b - c;
     a = (a - b) - c;
     a = a - (b - c);
@@ -86,7 +85,7 @@ void test_expressions(void)
     a = a % b % c;
     a = a % (b % c);
 
-    /* ---- unary ---- */
+    // Unary.
     a = -b;
     a = +b;
     a = !b;
@@ -102,7 +101,7 @@ void test_expressions(void)
     a = a - -b;
     a = a + +b;
 
-    /* ---- pointers: dereference and address-of ---- */
+    // Pointers: dereference and address-of.
     a = *p;
     p = &a;
     a = **pp;
@@ -113,7 +112,7 @@ void test_expressions(void)
     a = *(p + 1);
     pp = &p;
 
-    /* ---- increment / decrement ---- */
+    // Increment / decrement.
     ++a;
     --a;
     a++;
@@ -129,7 +128,7 @@ void test_expressions(void)
     a = ++*p;
     a = ++(*p);
 
-    /* ---- sizeof ---- */
+    // Sizeof.
     l = sizeof a;
     l = sizeof(a);
     l = sizeof(int);
@@ -141,7 +140,7 @@ void test_expressions(void)
     l = sizeof *p;
     l = sizeof -a;
 
-    /* ---- casts ---- */
+    // Casts.
     a = (int)d;
     a = (int) d;
     d = (double)a / b;
@@ -155,7 +154,7 @@ void test_expressions(void)
     u = (unsigned int)-1 >> 1;
     (void)a;
 
-    /* ---- postfix: index, call, member ---- */
+    // Postfix: index, call, member.
     a = arr[1];
     a = arr[i + 1];
     a = arr[arr[i]];
@@ -178,14 +177,14 @@ void test_expressions(void)
     a = fp(a);
     a = (*fp)(a);
 
-    /* ---- shifts ---- */
+    // Shifts.
     a = a << 2;
     a = a >> b + 1;
     a = (a >> b) + 1;
     a = 1 << b << c;
     a = 1 << (b << c);
 
-    /* ---- relational / equality ---- */
+    // Relational / equality.
     a = a < b;
     a = a <= b;
     a = a > b;
@@ -197,7 +196,7 @@ void test_expressions(void)
     a = a == (b == c);
     a = a + 1 < b * 2;
 
-    /* ---- bitwise ---- */
+    // Bitwise.
     a = a & b;
     a = a | b;
     a = a ^ b;
@@ -209,7 +208,7 @@ void test_expressions(void)
     a = ~(a | b) & 0x0F;
     a = ((a & 0xFF) << 8) | ((b >> 8) & 0xFF);
 
-    /* ---- logical ---- */
+    // Logical.
     a = a && b;
     a = a || b;
     a = a || b && c;
@@ -220,7 +219,7 @@ void test_expressions(void)
     a = p && *p > 0;
     a = a < b && b < c || a == c;
 
-    /* ---- conditional ---- */
+    // Conditional.
     a = a ? b : c;
     a = a > b ? a : b;
     a = a ? b : c ? i : 0;
@@ -231,7 +230,7 @@ void test_expressions(void)
     a = !p ? 0 : *p;
     a = a ? b + 1 : c * 2;
 
-    /* ---- assignment ---- */
+    // Assignment.
     a = b = c;
     a = (b = c);
     a = (b += 1) * 2;
@@ -254,13 +253,13 @@ void test_expressions(void)
     ppt->y = pt.x;
     a = (b < c);
 
-    /* ---- comma ---- */
+    // Comma.
     a = 1, b = 2;
     (a = 1), (b = 2);
     a = (b, c);
     a = (b = 1, c = 2, b + c);
 
-    /* ---- mixed ---- */
+    // Mixed.
     d = (double)a * f + d / 2.0;
     a = arr[(i + 1) % 10] * -b;
     a = add(-a, ~b) << (c & 3);

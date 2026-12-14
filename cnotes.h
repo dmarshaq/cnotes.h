@@ -4247,9 +4247,6 @@ CNDEF Cn_Ast_Attribute *cn_get_attribute(Cn_Ast_Nodes attribute_specifiers, Cn_S
 /**
  * Gets attribute specifiers attached to `node`.
  *
- * Specifiers are read from the `CN_AST_MEMBER_INFO_NODES` member named `attribute_specifiers`, so every
- * node is supported, as long as they declare such member.
- *
  * RETURNS: Attribute specifiers of the node, empty list if node has none or can't have them.
  *
  * IMPORTANT: Expects `node != NULL`.
@@ -4261,9 +4258,6 @@ CNDEF Cn_Ast_Nodes cn_get_attribute_specifiers(void *node);
 /**
  * Gets resulting type of `expression`.
  *
- * Type is read from the first `CN_AST_MEMBER_INFO_TYPE` member of the node, so custom
- * expression nodes are supported too, as long as they declare such member.
- *
  * RETURNS: Valid type on success, `NULL` if expression wasn't typechecked.
  *
  * IMPORTANT: Expects `expression != NULL`.
@@ -4271,6 +4265,17 @@ CNDEF Cn_Ast_Nodes cn_get_attribute_specifiers(void *node);
  * SINCE: 0.3.0
  */
 CNDEF Cn_Type *cn_get_expression_type(void *expression);
+
+/**
+ * Gets precedence of the `expression`.
+ *
+ * RETURNS: Expression precedence, `-1` with error diagnostic if node is not a valid expression.
+ *
+ * IMPORTANT: Expects `expression != NULL`, and to be valid expression node.
+ *
+ * SINCE: 0.4.0
+ */
+CNDEF int cn_get_expression_precedence(void *expression);
 
 /**
  * ============================================
@@ -4997,16 +5002,6 @@ CNDEF void cn_emit_write_file(Cn_String str, void *ctx);
 CNDEF void cn_emit_write_sb(Cn_String str, void *ctx);
 
 /**
- * Emitter flags that control emitter behaviour.
- *
- * SINCE: 0.3.0
- */
-typedef enum {
-    CN_EMITTER_SKIP_ENDING_NEWLINE_IN_BLOCK     = 0x1,
-    CN_EMITTER_END_DECLARATION_WITH_SEMICOLON   = 0x2,
-} Cn_Emitter_Flags;
-
-/**
  * Struct definition of emitter.
  *
  * MEMBER written_length: 
@@ -5024,7 +5019,6 @@ typedef enum {
  * SINCE: 0.3.0
  */
 typedef struct {
-    Cn_Emitter_Flags flags;
     int64_t          written_length;
     int              indent;
     void            *ctx;
@@ -11122,7 +11116,7 @@ CNDEF Cn_Type **cn__get_expression_type_member(Cn_Ast_Node *expression) {
     return NULL;
 }
 
-CNDEF Cn_Type *cn_get_expression_type(void * expression) {
+CNDEF Cn_Type *cn_get_expression_type(void *expression) {
     CN_ASSERT(expression != NULL);
     Cn_Ast_Node *node = expression;
 
@@ -11133,6 +11127,28 @@ CNDEF Cn_Type *cn_get_expression_type(void * expression) {
     }
 
     return *type;
+}
+
+CNDEF int cn_get_expression_precedence(void *expression) {
+    CN_ASSERT(expression != NULL);
+    Cn_Ast_Node *node = expression;
+
+    switch (node->kind) {
+        case CN_AST_PRIMARY:  return CN_AST_POSTFIX_OPERATOR_PRECEDENCE + 1;
+        case CN_AST_ACCESS:
+        case CN_AST_CALL:
+        case CN_AST_COMPOUND:
+        case CN_AST_POSTFIX:  return CN_AST_POSTFIX_OPERATOR_PRECEDENCE;
+        case CN_AST_UNARY:
+        case CN_AST_CAST:
+        case CN_AST_SIZEOF:   return CN_AST_UNARY_OPERATOR_PRECEDENCE;
+        case CN_AST_BINARY:   return CN_AST_BINARY_OPERATORS[cn_ast_as(Binary, node)->operator].precedence;
+        case CN_AST_TERNARY:  return 2;
+        case CN_AST_ASSIGN:   return CN_AST_ASSIGNMENT_OPERATOR_PRECEDENCE;
+        default:
+            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_EXPRESSION, "Expected expression to get it's precedence.");
+            return -1;
+    }
 }
 
 /**
@@ -14821,10 +14837,11 @@ CNDEF void cn__emit_storage_specifiers(Cn_Emitter *e, Cn_Ast_Storage_Specifier_F
 CNDEF void cn__emit_qualifiers(Cn_Emitter *e, Cn_Ast_Qualifier_Flags qualifiers);
 CNDEF void cn__emit_function_specifiers(Cn_Emitter *e, Cn_Ast_Function_Specifier_Flags func_spec);
 CNDEF void cn__emit_attribute_specifiers(Cn_Emitter *e, Cn_Ast_Nodes specifiers);
+CNDEF void cn__emit_designations(Cn_Emitter *e, Cn_Ast_Nodes designations);
+CNDEF void cn__emit_block_items(Cn_Emitter *e, Cn_Ast_Nodes block_items);
 #ifdef CN_GNU
 CNDEF void cn__emit_attribute_specifiers_suffix(Cn_Emitter *e, Cn_Ast_Nodes specifiers);
 #endif
-CNDEF void cn__emit_designations(Cn_Emitter *e, Cn_Ast_Nodes designations);
 
 CNDEF void cn__emit_translation_unit(Cn_Emitter *e, Cn_Ast_Translation_Unit *node) {
     for (int64_t i = 0; i < node->external_declarations.length; i++) {
@@ -14837,10 +14854,13 @@ CNDEF void cn__emit_external_declaration(Cn_Emitter *e, Cn_Ast_External_Declarat
         cn__emit_str_lit(e, ";");
         cn__emit_newline(e);
     } else {
-        if((node->child)->kind == CN_AST_DECLARATION)
-            e->flags |= CN_EMITTER_END_DECLARATION_WITH_SEMICOLON;
-
         cn_emit(e, node->child);
+
+        // End declaration with semicolon and newline.
+        if (node->child->kind == CN_AST_DECLARATION) {
+            cn__emit_str_lit(e, ";");
+            cn__emit_newline(e);
+        }
     }
 }
 
@@ -14855,12 +14875,6 @@ CNDEF void cn__emit_declaration(Cn_Emitter *e, Cn_Ast_Declaration *node) {
 
         cn_emit(e, node->init_declarators.ptrs[i]);
     }
-
-    if (e->flags & CN_EMITTER_END_DECLARATION_WITH_SEMICOLON) {
-        cn__emit_str_lit(e, ";");
-        cn__emit_newline(e);
-        e->flags &= ~CN_EMITTER_END_DECLARATION_WITH_SEMICOLON;
-    }
 }
 
 CNDEF void cn__emit_function(Cn_Emitter *e, Cn_Ast_Function *node) {
@@ -14870,61 +14884,67 @@ CNDEF void cn__emit_function(Cn_Emitter *e, Cn_Ast_Function *node) {
     cn_emit(e, node->declarator);
     cn__emit_str_lit(e, " ");
     cn_emit(e, node->block);
+    cn__emit_newline(e);
 }
 
 CNDEF void cn__emit_block(Cn_Emitter *e, Cn_Ast_Block *node) {
     cn__emit_attribute_specifiers(e, node->attribute_specifiers);
 
-cn__emit_str_lit(e, "{");
+    cn__emit_str_lit(e, "{");
 
     e->indent++;
     cn__emit_newline(e);
-
-    for (int64_t i = 0; i < node->block_items.length; i++) {
-        cn_emit(e, node->block_items.ptrs[i]);
-    }
+    
+    cn__emit_block_items(e, node->block_items);
 
     e->indent--;
     cn__emit_newline(e);
 
     cn__emit_str_lit(e, "}");
-    
-    if (e->flags & CN_EMITTER_SKIP_ENDING_NEWLINE_IN_BLOCK) {
-        e->flags &= ~CN_EMITTER_SKIP_ENDING_NEWLINE_IN_BLOCK;
-        return;
-    }
+}
 
-    cn__emit_newline(e);
+CNDEF void cn__emit_block_items(Cn_Emitter *e, Cn_Ast_Nodes block_items) {
+    for (int64_t i = 0; i < block_items.length - 1; i++) {
+        cn_emit(e, block_items.ptrs[i]);
+        cn__emit_newline(e);
+    }
+    cn_emit(e, block_items.ptrs[block_items.length - 1]);
 }
 
 CNDEF void cn__emit_block_item(Cn_Emitter *e, Cn_Ast_Block_Item *node) {
-if ((node->declaration_or_statement)->kind == CN_AST_DECLARATION)
-        e->flags |= CN_EMITTER_END_DECLARATION_WITH_SEMICOLON;
     cn_emit(e, node->declaration_or_statement);
+
+    // End declaration with semicolon.
+    if (node->declaration_or_statement->kind == CN_AST_DECLARATION) {
+        cn__emit_str_lit(e, ";");
+    }
 }
 
 CNDEF void cn__emit_if_statement(Cn_Emitter *e, Cn_Ast_If *node) {
     cn__emit_attribute_specifiers(e, node->attribute_specifiers);
-cn__emit_str_lit(e, "if (");
+    cn__emit_str_lit(e, "if (");
     cn_emit(e, node->condition);
-    cn__emit_str_lit(e, ") ");
+    cn__emit_str_lit(e, ")");
 
     Cn_Ast_Node *then_stmt = node->then_statement;
     if (then_stmt->kind == CN_AST_BLOCK) {
-        e->flags |= CN_EMITTER_SKIP_ENDING_NEWLINE_IN_BLOCK;
+        cn__emit_str_lit(e, " ");
         cn_emit(e, node->then_statement);
 
         if (node->else_statement != NULL) {
             cn__emit_str_lit(e, " ");
-        } else {
-            cn__emit_newline(e);
         }
     } else {
         e->indent++;
         cn__emit_newline(e);
-        e->indent--;
 
         cn_emit(e, node->then_statement);
+
+        e->indent--;
+
+        if (node->else_statement != NULL) {
+            cn__emit_newline(e);
+        }
     }
 
     if (node->else_statement != NULL) {
@@ -14935,112 +14955,119 @@ cn__emit_str_lit(e, "if (");
         } else {
             e->indent++;
             cn__emit_newline(e);
-            e->indent--;
 
             cn_emit(e, node->else_statement);
+
+            e->indent--;
         }
     }
 }
 
 CNDEF void cn__emit_switch_statement(Cn_Emitter *e, Cn_Ast_Switch *node) {
     cn__emit_attribute_specifiers(e, node->attribute_specifiers);
-cn__emit_str_lit(e, "switch (");
+    cn__emit_str_lit(e, "switch (");
     cn_emit(e, node->condition);
-    cn__emit_str_lit(e, ") ");
+    cn__emit_str_lit(e, ")");
 
     Cn_Ast_Node *body = node->body;
     if (body->kind == CN_AST_BLOCK) {
+        cn__emit_str_lit(e, " ");
         cn_emit(e, node->body);
     } else {
         e->indent++;
         cn__emit_newline(e);
-        e->indent--;
 
         cn_emit(e, node->body);
+        e->indent--;
     }
 }
 
 CNDEF void cn__emit_while_statement(Cn_Emitter *e, Cn_Ast_While *node) {
     cn__emit_attribute_specifiers(e, node->attribute_specifiers);
-cn__emit_str_lit(e, "while (");
+    cn__emit_str_lit(e, "while (");
     cn_emit(e, node->condition);
-    cn__emit_str_lit(e, ") ");
+    cn__emit_str_lit(e, ")");
 
     Cn_Ast_Node *body = node->body;
     if (body->kind == CN_AST_BLOCK) {
+        cn__emit_str_lit(e, " ");
         cn_emit(e, node->body);
     } else {
         e->indent++;
         cn__emit_newline(e);
-        e->indent--;
 
         cn_emit(e, node->body);
+        e->indent--;
     }
 }
 
 CNDEF void cn__emit_do_while(Cn_Emitter *e, Cn_Ast_Do_While *node) {
     cn__emit_attribute_specifiers(e, node->attribute_specifiers);
-cn__emit_str_lit(e, "do ");
+    cn__emit_str_lit(e, "do");
 
     Cn_Ast_Node *body = node->body;
     if (body->kind == CN_AST_BLOCK) {
-        // "while" part has to stay on the same line as the closing brace.
-        e->flags |= CN_EMITTER_SKIP_ENDING_NEWLINE_IN_BLOCK;
+        cn__emit_str_lit(e, " ");
         cn_emit(e, node->body);
 
+        // "while" part has to stay on the same line as the closing brace, 
+        // so extra space is added.
         cn__emit_str_lit(e, " ");
     } else {
         e->indent++;
         cn__emit_newline(e);
-        e->indent--;
 
-        // Body ends its own line, so "while" part starts already indented.
         cn_emit(e, node->body);
+
+        e->indent--;
+        cn__emit_newline(e);
     }
 
     cn__emit_str_lit(e, "while (");
     cn_emit(e, node->condition);
     cn__emit_str_lit(e, ");");
-    cn__emit_newline(e);
 }
 
 CNDEF void cn__emit_for_statement(Cn_Emitter *e, Cn_Ast_For *node) {
     cn__emit_attribute_specifiers(e, node->attribute_specifiers);
-cn__emit_str_lit(e, "for (");
+    cn__emit_str_lit(e, "for (");
 
-// Initialization can be a declaration, but its semicolon is emitted here
-    // as a part of the for clause, so the declaration flag is left unset.
+    // Initialization can be a declaration, its semicolon is emitted here.
     cn_emit(e, node->initialization);
     cn__emit_str_lit(e, ";");
 
-    if (node->condition != NULL)
+    // Condition.
+    if (node->condition != NULL) {
         cn__emit_str_lit(e, " ");
-
-    cn_emit(e, node->condition);
+        cn_emit(e, node->condition);
+    }
     cn__emit_str_lit(e, ";");
 
-    if (node->update != NULL)
+    // Update.
+    if (node->update != NULL) {
         cn__emit_str_lit(e, " ");
-
-    cn_emit(e, node->update);
-    cn__emit_str_lit(e, ") ");
+        cn_emit(e, node->update);
+    }
+    cn__emit_str_lit(e, ")");
 
     Cn_Ast_Node *body = node->body;
     if (body->kind == CN_AST_BLOCK) {
+        cn__emit_str_lit(e, " ");
         cn_emit(e, node->body);
     } else {
         e->indent++;
         cn__emit_newline(e);
-        e->indent--;
 
         cn_emit(e, node->body);
+
+        e->indent--;
     }
 }
 
 CNDEF void cn__emit_label(Cn_Emitter *e, Cn_Ast_Label *node) {
     cn__emit_attribute_specifiers(e, node->attribute_specifiers);
 
-if (node->flags & CN_AST_LABEL_IS_CASE) {
+    if (node->flags & CN_AST_LABEL_IS_CASE) {
         cn__emit_str_lit(e, "case ");
         cn_emit(e, node->expression);
     }
@@ -15050,60 +15077,57 @@ if (node->flags & CN_AST_LABEL_IS_CASE) {
         cn_emit(e, node->identifier);
     }
 
-    cn__emit_str_lit(e, ": ");
+    cn__emit_str_lit(e, ":");
 
-    if ((node->statement)->kind == CN_AST_BLOCK) {
+    if (node->statement->kind == CN_AST_BLOCK) {
+        cn__emit_str_lit(e, " ");
         cn_emit(e, node->statement);
     } else {
         e->indent++;
         cn__emit_newline(e);
-        e->indent--;
 
         cn_emit(e, node->statement);
+
+        e->indent--;
     }
 }
 
 CNDEF void cn__emit_goto_statement(Cn_Emitter *e, Cn_Ast_Goto *node) {
     cn__emit_attribute_specifiers(e, node->attribute_specifiers);
 
-cn__emit_str_lit(e, "goto ");
+    cn__emit_str_lit(e, "goto ");
     cn_emit(e, node->identifier);
     cn__emit_str_lit(e, ";");
-    cn__emit_newline(e);
 }
 
 CNDEF void cn__emit_return_statement(Cn_Emitter *e, Cn_Ast_Return *node) {
     cn__emit_attribute_specifiers(e, node->attribute_specifiers);
 
-cn__emit_str_lit(e, "return");
+    cn__emit_str_lit(e, "return");
     if (node->expression != NULL) {
         cn__emit_str_lit(e, " ");
         cn_emit(e, node->expression);
     }
     cn__emit_str_lit(e, ";");
-    cn__emit_newline(e);
 }
 
 CNDEF void cn__emit_break_statement(Cn_Emitter *e, Cn_Ast_Break *node) {
     cn__emit_attribute_specifiers(e, node->attribute_specifiers);
 
-cn__emit_str_lit(e, "break;");
-    cn__emit_newline(e);
+    cn__emit_str_lit(e, "break;");
 }
 
 CNDEF void cn__emit_continue_statement(Cn_Emitter *e, Cn_Ast_Continue *node) {
     cn__emit_attribute_specifiers(e, node->attribute_specifiers);
 
-cn__emit_str_lit(e, "continue;");
-    cn__emit_newline(e);
+    cn__emit_str_lit(e, "continue;");
 }
 
 CNDEF void cn__emit_expression_statement(Cn_Emitter *e, Cn_Ast_Expression_Statement *node) {
     cn__emit_attribute_specifiers(e, node->attribute_specifiers);
 
-cn_emit(e, node->expression);
+    cn_emit(e, node->expression);
     cn__emit_str_lit(e, ";");
-    cn__emit_newline(e);
 }
 
 CNDEF void cn__emit_unary(Cn_Emitter *e, Cn_Ast_Unary *node) {
@@ -15120,11 +15144,37 @@ CNDEF void cn__emit_unary(Cn_Emitter *e, Cn_Ast_Unary *node) {
         default: break;
     }
     cn__emit_str(e, op);
-    cn_emit(e, node->expression);
+    
+    // Preventing edge case where `- -a` is emitted as `--a`.
+    // Doing so by adding space if between operators, if
+    // both of them without space yield incorrect result.
+    if (node->expression->kind == CN_AST_UNARY && 
+            (node->operator == CN_AST_UNARY_OP_POSITIVE || node->operator == CN_AST_UNARY_OP_NEGATIVE)) {
+        switch (cn_ast_as(Unary, node->expression)->operator)  {
+            case CN_AST_UNARY_OP_POSITIVE:
+            case CN_AST_UNARY_OP_NEGATIVE:
+                cn__emit_str_lit(e, " ");
+            default: break;
+        }
+    }
+
+    if (CN_AST_UNARY_OPERATOR_PRECEDENCE > cn_get_expression_precedence(node->expression)) {
+        cn__emit_str_lit(e, "(");
+        cn_emit(e, node->expression);
+        cn__emit_str_lit(e, ")");
+    } else {
+        cn_emit(e, node->expression);
+    }
 }
 
 CNDEF void cn__emit_postfix(Cn_Emitter *e, Cn_Ast_Postfix *node) {
-    cn_emit(e, node->expression);
+    if (CN_AST_POSTFIX_OPERATOR_PRECEDENCE > cn_get_expression_precedence(node->expression)) {
+        cn__emit_str_lit(e, "(");
+        cn_emit(e, node->expression);
+        cn__emit_str_lit(e, ")");
+    } else {
+        cn_emit(e, node->expression);
+    }
 
     switch (node->operator) {
         case CN_AST_POSTFIX_OP_INCREMENT: cn__emit_str_lit(e, "++"); break;
@@ -15134,13 +15184,25 @@ CNDEF void cn__emit_postfix(Cn_Emitter *e, Cn_Ast_Postfix *node) {
 }
 
 CNDEF void cn__emit_binary(Cn_Emitter *e, Cn_Ast_Binary *node) {
-    // Special case for array subscript.
-    if (node->operator == CN_AST_BINARY_OP_ARRAY_SUB) {
+    int parent_prec = cn_get_expression_precedence(node);
+    int left_prec   = cn_get_expression_precedence(node->left);
+    int right_prec  = cn_get_expression_precedence(node->right);
+
+    // Checking if left needs parenthesis.
+    if (parent_prec > left_prec) {
         cn__emit_str_lit(e, "(");
         cn_emit(e, node->left);
+        cn__emit_str_lit(e, ")");
+    } else {
+        cn_emit(e, node->left);
+    }
+
+
+    // Special case for array subscript.
+    if (node->operator == CN_AST_BINARY_OP_ARRAY_SUB) {
         cn__emit_str_lit(e, "[");
         cn_emit(e, node->right);
-        cn__emit_str_lit(e, "])");
+        cn__emit_str_lit(e, "]");
         return;
     }
 
@@ -15168,15 +15230,26 @@ CNDEF void cn__emit_binary(Cn_Emitter *e, Cn_Ast_Binary *node) {
         default: break;
     }
 
-    cn__emit_str_lit(e, "(");
-    cn_emit(e, node->left);
     cn__emit_str(e, op);
-    cn_emit(e, node->right);
-    cn__emit_str_lit(e, ")");
+
+    // Checking if right needs parenthesis.
+    if (parent_prec >= right_prec) {
+        cn__emit_str_lit(e, "(");
+        cn_emit(e, node->right);
+        cn__emit_str_lit(e, ")");
+    } else {
+        cn_emit(e, node->right);
+    }
 }
 
 CNDEF void cn__emit_access(Cn_Emitter *e, Cn_Ast_Access *node) {
-    cn_emit(e, node->expression);
+    if (CN_AST_POSTFIX_OPERATOR_PRECEDENCE > cn_get_expression_precedence(node->expression)) {
+        cn__emit_str_lit(e, "(");
+        cn_emit(e, node->expression);
+        cn__emit_str_lit(e, ")");
+    } else {
+        cn_emit(e, node->expression);
+    }
 
     if (node->flags & CN_AST_ACCESS_IS_POINTER) {
         cn__emit_str_lit(e, "->");
@@ -15188,7 +15261,13 @@ CNDEF void cn__emit_access(Cn_Emitter *e, Cn_Ast_Access *node) {
 }
 
 CNDEF void cn__emit_call(Cn_Emitter *e, Cn_Ast_Call *node) {
-    cn_emit(e, node->expression);
+    if (CN_AST_POSTFIX_OPERATOR_PRECEDENCE > cn_get_expression_precedence(node->expression)) {
+        cn__emit_str_lit(e, "(");
+        cn_emit(e, node->expression);
+        cn__emit_str_lit(e, ")");
+    } else {
+        cn_emit(e, node->expression);
+    }
 
     cn__emit_str_lit(e, "(");
     for (int64_t i = 0; i < node->arguments.length; i++) {
@@ -15199,11 +15278,17 @@ CNDEF void cn__emit_call(Cn_Emitter *e, Cn_Ast_Call *node) {
 }
 
 CNDEF void cn__emit_cast(Cn_Emitter *e, Cn_Ast_Cast *node) {
-    cn__emit_str_lit(e, "((");
+    cn__emit_str_lit(e, "(");
     cn_emit(e, node->type_name);
     cn__emit_str_lit(e, ")");
-    cn_emit(e, node->expression);
-    cn__emit_str_lit(e, ")");
+    
+    if (CN_AST_UNARY_OPERATOR_PRECEDENCE > cn_get_expression_precedence(node->expression)) {
+        cn__emit_str_lit(e, "(");
+        cn_emit(e, node->expression);
+        cn__emit_str_lit(e, ")");
+    } else {
+        cn_emit(e, node->expression);
+    }
 }
 
 CNDEF void cn__emit_compound(Cn_Emitter *e, Cn_Ast_Compound *node) {
@@ -15223,13 +15308,29 @@ CNDEF void cn__emit_sizeof_expression(Cn_Emitter *e, Cn_Ast_Sizeof *node) {
 }
 
 CNDEF void cn__emit_ternary(Cn_Emitter *e, Cn_Ast_Ternary *node) {
-    cn__emit_str_lit(e, "(");
-    cn_emit(e, node->condition);
+    int ternary_prec    = 2;
+    int left_prec       = cn_get_expression_precedence(node->condition);
+    int right_prec      = cn_get_expression_precedence(node->if_false);
+
+    if (ternary_prec >= left_prec) {
+        cn__emit_str_lit(e, "(");
+        cn_emit(e, node->condition);
+        cn__emit_str_lit(e, ")");
+    } else {
+        cn_emit(e, node->condition);
+    }
+
     cn__emit_str_lit(e, " ? ");
     cn_emit(e, node->if_true);
     cn__emit_str_lit(e, " : ");
-    cn_emit(e, node->if_false);
-    cn__emit_str_lit(e, ")");
+
+    if (ternary_prec > right_prec) {
+        cn__emit_str_lit(e, "(");
+        cn_emit(e, node->if_false);
+        cn__emit_str_lit(e, ")");
+    } else {
+        cn_emit(e, node->if_false);
+    }
 }
 
 CNDEF void cn__emit_assign(Cn_Emitter *e, Cn_Ast_Assign *node) {
@@ -15248,12 +15349,36 @@ CNDEF void cn__emit_assign(Cn_Emitter *e, Cn_Ast_Assign *node) {
         case CN_AST_ASSIGNMENT_OP_BIT_OR:   op = CN_STR_LIT(" |= "); break;
         default: break;
     }
+    
+    int left_prec   = cn_get_expression_precedence(node->left);
+    int right_prec  = cn_get_expression_precedence(node->right);
 
-    cn__emit_str_lit(e, "(");
-    cn_emit(e, node->left);
+    // IMPORTANT: Assignment is right associative, so if precedence is the same
+    // and no paranthesis are present ex: a = b = c, right leaning tree
+    // is constructed, opposite to binary, where left leaning tree
+    // is naturally constructed within the same precedence.
+    //
+    // Checking if left needs parenthesis.
+    // Should not generally happen, since in that case assignment won't pass 
+    // lvalue check, yet it is still possible ast configuration.
+    if (CN_AST_ASSIGNMENT_OPERATOR_PRECEDENCE >= left_prec) {
+        cn__emit_str_lit(e, "(");
+        cn_emit(e, node->left);
+        cn__emit_str_lit(e, ")");
+    } else {
+        cn_emit(e, node->left);
+    }
+
     cn__emit_str(e, op);
-    cn_emit(e, node->right);
-    cn__emit_str_lit(e, ")");
+
+    // Checking if right needs parenthesis.
+    if (CN_AST_ASSIGNMENT_OPERATOR_PRECEDENCE > right_prec) {
+        cn__emit_str_lit(e, "(");
+        cn_emit(e, node->right);
+        cn__emit_str_lit(e, ")");
+    } else {
+        cn_emit(e, node->right);
+    }
 }
 
 CNDEF void cn__emit_primary(Cn_Emitter *e, Cn_Ast_Primary *node) {
@@ -20863,6 +20988,9 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
                             Fixed `cn_parse_try_type_specifier` typedef edge case.
                             Added support for C11/GNU typedef redefinition to `cn_binding_declare_typedef`.
                             Added better handling of tag types shadowing, refactored `cn_binding_declare_tag`.
+                            Removed `Cn_Emitter_Flags`, formatting now is derived from emittion logic.
+                            Fixed emitter newline/spacing issues.
+                            Fixed emitter precedence bugs on expressions, as well as made it so paranthesis are added only if needed.
         0.3.0 (2026-11-27)  Revised whole documentation throughout public API:
                                 - All items now contain entries.
                                 - All items now contain `SINCE` tag, marking when entry was added.
