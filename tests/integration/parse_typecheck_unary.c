@@ -3,6 +3,8 @@
  */
 const int c = 5;
 int i = 3;
+int arr[5];
+void func(void);
 
 void main() {
     ~c;
@@ -13,4 +15,8 @@ void main() {
     &i;
     &c;
     i = -(*(&c));
+    *arr;
+    *func;
+    &arr;
+    &func;
 }

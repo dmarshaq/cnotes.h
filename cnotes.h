@@ -9775,8 +9775,9 @@ CNDEF bool cn_type_equals(const Cn_Type *a, const Cn_Type *b) {
         case CN_FUNCTION: {
             const Cn_Type_Function *fa = (const Cn_Type_Function *)a;
             const Cn_Type_Function *fb = (const Cn_Type_Function *)b;
-            if (fa->return_type != fb->return_type) return false;
+            if (fa->return_type != fb->return_type)     return false;
             if (fa->params_length != fb->params_length) return false;
+            if (fa->is_variadic != fb->is_variadic)     return false;
             for (int64_t i = 0; i < fa->params_length; i++) {
                 if (fa->params[i].type != fb->params[i].type) return false;
             }
@@ -9839,6 +9840,7 @@ CNDEF uint64_t cn_type_hash(const Cn_Type *type) {
                 const Cn_Type_Function *tf = (const Cn_Type_Function *)type;
                 hash = cn_hash_mix(hash, cn_hash_ptr(tf->return_type));
                 hash = cn_hash_mix(hash, cn_hash_u64(tf->params_length));
+                hash = cn_hash_mix(hash, cn_hash_u64(tf->is_variadic));
                 for (int64_t i = 0; i < tf->params_length; i++) {
                     hash = cn_hash_mix(hash, cn_hash_ptr(tf->params[i].type));
                 }
@@ -12967,10 +12969,8 @@ error:
 }
 
 CNDEF Cn_Type *cn__analyze_decay_to_pointer(Cn_Type *type) { 
-    if (type->kind == CN_ARRAY) {
-        return cn__analyze_make_pointer(type->array.element_type);
-    }
-
+    if (type->kind == CN_ARRAY)     return cn__analyze_make_pointer(type->array.element_type);
+    if (type->kind == CN_FUNCTION)  return cn__analyze_make_pointer(type);
     return type;
 }
 
@@ -13304,6 +13304,8 @@ CNDEF Cn_Type *cn__analyze_typecheck_access(Cn_Ast_Node *node) {
     // Removing qualifiers from base type here, won't need them.
     base = cn_type_unqualified(base);
 
+    base = cn__analyze_decay_to_pointer(base);
+
     // Opaque base is trusted to have the member, its type is unknown.
     if (base->kind == CN_OPAQUE) return access->type = base;
 
@@ -13369,29 +13371,41 @@ CNDEF Cn_Type *cn__analyze_typecheck_call(Cn_Ast_Node *node) {
 
     Cn_Type *callee = cn_analyze_typecheck_expression(call->expression);
     if (callee == NULL) goto error;
+
     callee = cn_type_unqualified(callee);
+    callee = cn__analyze_decay_to_pointer(callee);
 
-    // A function itself or a pointer to function may be called. Getting function type itself.
-    Cn_Type *fn = callee;
-    if (fn->kind == CN_POINTER) fn = ((Cn_Type_Pointer *)fn)->ptr_to;
-    fn = cn_type_unqualified(fn);
-
-    // If our underlying type of fn happens to be opaque, it is trusted, arguments can't be checked against parameters.
+    // Opaque is trusted, arguments can't be checked against parameters.
     // But arguments themselves are still typechecked, so their symbols are resolved and types are known.
-    if (fn->kind == CN_OPAQUE) {
+    if (callee->kind == CN_OPAQUE) {
+func_opaque:
         for (int64_t i = 0; i < call->arguments.length; i++) {
             if (cn_analyze_typecheck_expression(call->arguments.ptrs[i]) == NULL) goto error;
         }
-        return call->type = fn;
+        return call->type = callee;
     }
     
-    if (fn->kind != CN_FUNCTION) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Called object is not a function or function pointer.");
+    if (callee->kind != CN_POINTER) {
+        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Called object is not a function pointer.");
         goto error;
     }
+
+    // A function itself or a pointer to function may be called. Getting function type itself.
+    Cn_Type *fn = ((Cn_Type_Pointer *)callee)->ptr_to;
+    fn = cn_type_unqualified(fn);
+
+    if (fn->kind != CN_FUNCTION) {
+        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Called object is not a function pointer.");
+        goto error;
+    }
+
+    if (fn->kind == CN_OPAQUE) goto func_opaque;
+
+
     Cn_Type_Function *func_type = (Cn_Type_Function *)fn;
 
-    // Checking argument count against parameter count, if variadic, expecting at least certain count of arguments.
+    // Checking argument count against parameter count, 
+    // if variadic, expecting at least certain count of arguments.
     int64_t arg_count = call->arguments.length;
     if (func_type->is_variadic) {
         if (arg_count < func_type->params_length) {
@@ -13409,6 +13423,9 @@ CNDEF Cn_Type *cn__analyze_typecheck_call(Cn_Ast_Node *node) {
 
         Cn_Type *arg_type = cn_analyze_typecheck_expression(arg);
         if (arg_type == NULL) goto error;
+
+        arg_type = cn_type_unqualified(arg_type);
+        arg_type = cn__analyze_decay_to_pointer(arg_type);
 
         // If parameter is not part of variadic list, typechecking with function param type, otherwise ignoring.
         if (!func_type->is_variadic || i < func_type->params_length) {
@@ -13448,6 +13465,11 @@ CNDEF Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
     // Modifiable lvalue check accepts typechecked node anyway
     // so we don't need to preserve qualifiers here.
     operand = cn_type_unqualified(operand);
+
+    // All unary operators decay operand to pointer except addrof.
+    if (unary->operator != CN_AST_UNARY_OP_ADDROF) {
+        operand = cn__analyze_decay_to_pointer(operand);
+    }
 
     switch (unary->operator) {
         // ++x / --x : modifiable lvalue of scalar type;
@@ -13564,19 +13586,20 @@ CNDEF Cn_Type *cn__analyze_typecheck_cast(Cn_Ast_Node *node) {
             );
     if (target == NULL) goto error;
 
-    // resumehere
-
     Cn_Type *operand = cn_analyze_typecheck_expression(cast->expression);
     if (operand == NULL) goto error;
-
-    // Cast to void: always allowed, value is discarded.
-    if (target->kind == CN_VOID) {
-        return target;
-    }
 
     // Dropping qualifiers, as they are not needed for casting.
     target = cn_type_unqualified(target);
     operand = cn_type_unqualified(operand);
+    
+    // Decaying to pointer if pure function or array.
+    operand = cn__analyze_decay_to_pointer(operand);
+
+    // Cast to void: always allowed, value is discarded.
+    if (target->kind == CN_VOID) {
+        return cast->type = target;
+    }
 
     // Target must be scalar.
     if (!cn_type_is_scalar(target)) {
@@ -13600,7 +13623,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_cast(Cn_Ast_Node *node) {
         goto error;
     }
 
-    return target;
+    return cast->type = target;
 
 
 error:
@@ -13877,7 +13900,10 @@ CNDEF Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
                 if (idx == CN_BINDING_NIL_IDX) {
                     // Detecting and handling builtins as they appear.
                     Cn_String name = cn_ast_as(Identifier, literal)->name;
-                    if (cn_str_starts_with(name, CN_STR_LIT("__builtin_")) || cn_str_starts_with(name, CN_STR_LIT("__sync_"))) {
+                    if (cn_str_starts_with(name, CN_STR_LIT("__builtin_"))  || 
+                        cn_str_starts_with(name, CN_STR_LIT("__sync_"))     ||
+                        cn_str_starts_with(name, CN_STR_LIT("__atomic_"))) {
+
                         idx = cn_binding_declare_builtin(name, literal);
                         if (idx == CN_BINDING_NIL_IDX) goto error;
 
@@ -13980,12 +14006,7 @@ CNDEF Cn_Type *cn_analyze_typecheck_expression(void *expression) {
         case CN_AST_ACCESS: result = cn__analyze_typecheck_access(node);    break;
         case CN_AST_CALL:   result = cn__analyze_typecheck_call(node);      break;
         case CN_AST_UNARY:  result = cn__analyze_typecheck_unary(node);     break;
-        case CN_AST_CAST:
-            {
-                result = cn__analyze_typecheck_cast(node);
-                cn_ast_as(Cast, node)->type = result;
-                break;
-            }
+        case CN_AST_CAST:   result = cn__analyze_typecheck_cast(node);      break;
         case CN_AST_COMPOUND:
             {
                 result = cn__analyze_typecheck_compound(node);
