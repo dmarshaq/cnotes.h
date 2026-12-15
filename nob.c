@@ -1554,13 +1554,13 @@ void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
     // Running test.
     nob_log(NOB_INFO, "    : processing '%s'.", r->path);
 
-    CSTR_BUFFER(stdout_path, 64);
+    CSTR_BUFFER(stdout_path, 128);
     CSTR_BUFFER_APPEND(stdout_path, BUILD_DIR PATH_SLASH);
     CSTR_BUFFER_APPEND(stdout_path, r->path);
     cut_file_extension(stdout_path);
     CSTR_BUFFER_APPEND(stdout_path, STDOUT_TXT_FILE_EXTENSION);
 
-    CSTR_BUFFER(emit_path, 64);
+    CSTR_BUFFER(emit_path, 128);
     CSTR_BUFFER_APPEND(emit_path, BUILD_DIR PATH_SLASH);
     CSTR_BUFFER_APPEND(emit_path, r->path);
     cut_file_extension(emit_path);

@@ -9,6 +9,12 @@
 int a, b, *p1, *p2, arr[1] = {0};
 float c, d;
 short e;
+_Bool is;
+enum E {
+    RED,
+    GREEN,
+    BLUE,
+};
 
 void addition() {
     a + b;
@@ -58,6 +64,14 @@ void logical() {
     c || p2;
     d || e;
     arr && d;
+}
+
+void bool_and_enum() {
+    a + is;
+    is & a;
+    b - RED;
+    GREEN && is;
+    is * BLUE;
 }
 
 

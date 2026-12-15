@@ -1,0 +1,13 @@
+struct S {
+    struct {
+        int a, x;
+    };
+};
+union U {
+    struct {
+        int a, x;
+    };
+};
+int main() {
+    return 0;
+}

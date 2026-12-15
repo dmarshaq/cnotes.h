@@ -322,6 +322,14 @@ typedef struct {
 #define CN_STR(length, data)            ((Cn_String) { (int64_t)length, (char *)data } )
 
 /**
+ * Constructs `Cn_String` that is completely empty.
+ * Meaning its `length == 0` and its `data == NULL`.
+ *
+ * SINCE: 0.4.0
+ */
+#define CN_STR_EMPTY                    CN_STR(0, NULL)
+
+/**
  * Constructs `Cn_String` directly from string `literal`.
  *
  * SINCE: 0.3.0
@@ -2214,17 +2222,26 @@ typedef struct { CN_TYPE_BASE;
 } Cn_Type_Function;
 
 /**
- * Definition of struct member.
+ * Definition of type member.
+ *
+ * Represents a member entry of either 
+ * struct or union.
+ *
+ * MEMBER name: Is guaranteed to be non-empty string.
+ *
+ * MEMBER alignment: Is type's alignment with applied alignment policies
+ * such as packed or alignas.
  *
  * NOTE: It's not a type, used similarly to `Cn_Type_Function_Param`.
  *
- * SINCE: 0.3.0
+ * SINCE: 0.4.0
  */
 typedef struct {
-    Cn_Type *type;
     Cn_String name;
-    int64_t offset;
-} Cn_Type_Struct_Member;
+    Cn_Type  *type;
+    int64_t   offset;
+    int64_t   alignment;
+} Cn_Type_Member;
 
 /**
  * Definition of struct type.
@@ -2233,22 +2250,10 @@ typedef struct {
  */
 typedef struct { CN_TYPE_BASE;
     Cn_String tag;
-    
-    int64_t members_length;
-    Cn_Type_Struct_Member *members;
-} Cn_Type_Struct;
 
-/**
- * Definition of union member.
- *
- * NOTE: It's not a type, used similarly to `Cn_Type_Function_Param`.
- *
- * SINCE: 0.3.0
- */
-typedef struct {
-    Cn_Type *type;
-    Cn_String name;
-} Cn_Type_Union_Member;
+    int64_t         members_length;
+    Cn_Type_Member *members;
+} Cn_Type_Struct;
 
 /**
  * Definition of union type.
@@ -2257,9 +2262,9 @@ typedef struct {
  */
 typedef struct { CN_TYPE_BASE;
     Cn_String tag;
-    
-    int64_t members_length;
-    Cn_Type_Union_Member *members;
+
+    int64_t         members_length;
+    Cn_Type_Member *members;
 } Cn_Type_Union;
 
 /**
@@ -2385,13 +2390,37 @@ CNDEF bool cn_type_is_constant(const Cn_Type *type);
 CNDEF Cn_Type *cn_type_unqualified(const Cn_Type *type);
 
 /**
- * Checks whether `type` is arithmetic: integer or float, including complex.
+ * Checks whether `type` is integer: ints, bool, enum.
  *
  * RETURNS: `true` if type is arithmetic, `false` otherwise.
+ *
+ * NOTE: Opaque included, since it is always trusted.
+ *
+ * SINCE: 0.3.0
+ */
+CNDEF bool cn_type_is_integer(const Cn_Type *type);
+
+/**
+ * Checks whether `type` is arithmetic: integers or floats, including complex.
+ *
+ * RETURNS: `true` if type is arithmetic, `false` otherwise.
+ *
+ * NOTE: Opaque included, since it is always trusted.
  *
  * SINCE: 0.3.0
  */
 CNDEF bool cn_type_is_arithmetic(const Cn_Type *type);
+
+/**
+ * Checks whether `type` is scalar: arithmetic or pointer.
+ *
+ * RETURNS: `true` if type is scalar, `false` otherwise.
+ *
+ * NOTE: Opaque included, since it is always trusted.
+ *
+ * SINCE: 0.3.0
+ */
+CNDEF bool cn_type_is_scalar(const Cn_Type *type);
 
 /**
  * Checks whether value of type `from` can be assigned to value of type `to`.
@@ -2401,15 +2430,6 @@ CNDEF bool cn_type_is_arithmetic(const Cn_Type *type);
  * SINCE: 0.3.0
  */
 CNDEF bool cn_type_is_assignable(const Cn_Type *to, const Cn_Type *from);
-
-/**
- * Checks whether `type` is scalar: arithmetic, pointer, bool or opaque.
- *
- * RETURNS: `true` if type is scalar, `false` otherwise.
- *
- * SINCE: 0.3.0
- */
-CNDEF bool cn_type_is_scalar(const Cn_Type *type);
 
 /**
  * Checks whether types `a` and `b` are structurally compatible.
@@ -4361,6 +4381,7 @@ typedef enum {
     CN_DC_ILLEGAL_ATTRIBUTE,
     CN_DC_UNKNOWN_BUILTIN,
     CN_DC_STATIC_ASSERTION_FAILED,
+    CN_DC_MISSING_DECLARATOR,
     CN__DC_COUNT,
 } Cn_Diagnostic_Code;
 
@@ -6341,7 +6362,7 @@ CNDEF Cn_Ast_Node *cn_parse_struct_or_union_specifier(Cn_Lexer *lexer);
  *
  * ```
  *  member_declaration
- *          : gnu_extensions? attribute_specifiers specifier_qualifier member_declarators ';'
+ *          : gnu_extensions? attribute_specifiers specifier_qualifier member_declarators? ';'
  *          ;
  * ```
  *
@@ -7174,6 +7195,10 @@ CNDEF Cn_Ast_Declaration *cn__build_declaration(Cn_Ast_Declaration_Specifiers *d
  * MEMBER type_ptr_set: Set of pointers to the types, used to deduplicate structural types.
  * Whenever such type is found, it is inserted into this set if it is not already there.
  *
+ * MEMBER type_member_list: Like `ptr_stack` is used for type construction of structs and unions,
+ * because those can get nested and require flatenning, using one growing list, whose contents
+ * are then copied to the permanent type storage is a way to go.
+ *
  * MEMBER scoped_strings_arena: Arena that stores every scoped string data.
  * Pointers to the data remain the same throughout the execution,
  * since chained arena guarantees that memory once allocated is not moved.
@@ -7215,6 +7240,7 @@ typedef struct {
     Cn_Chained_Arena    type_arena;
     Cn_Chained_Arena    type_children_arena;
     Cn_Type           **type_ptr_set;
+    Cn_Type_Member     *type_member_list;
     Cn_Chained_Arena    scoped_strings_arena;
     Cn_Chained_Arena    permanent_strings_arena;
     Cn_String           source;
@@ -7240,6 +7266,7 @@ typedef struct {
     uint64_t saved_ast_length;
     uint64_t saved_type_length;
     uint64_t saved_type_children_length;
+    int64_t  saved_type_member_length;
     int64_t  saved_binding_length;
     int64_t  saved_label_binding_length;
     int64_t  saved_binding_defined_idx_length;
@@ -7265,6 +7292,7 @@ CNDEF Cn_String cn__tu_emit_and_rollback(Cn_Ast_Node *node, Cn_Tu_Saved *state);
 #define CN_AST_TYPE_ARENA_BLOCK_CAP                 (sizeof(Cn_Type) * 64)
 #define CN_AST_TYPE_PTR_SET_INITIAL_CAP             32
 #define CN_AST_TYPE_CHILDREN_ARENA_BLOCK_CAP        4096
+#define CN_AST_TYPE_MEMBER_LIST_INITIAL_CAP         16
 #define CN_AST_BINDING_LIST_INITIAL_CAP             64
 #define CN_AST_TAG_BINDING_TABLE_INITIAL_CAP        32
 #define CN_AST_SYMBOL_BINDING_TABLE_INITIAL_CAP     32
@@ -10227,10 +10255,22 @@ CNDEF Cn_Type *cn_type_unqualified(const Cn_Type *type) {
     return t;
 }
 
-CNDEF bool cn_type_is_arithmetic(const Cn_Type *type) {
+CNDEF bool cn_type_is_integer(const Cn_Type *type) {
     // _Bool is unsigned integer type in C. 
-    return type->kind == CN_INTEGER || type->kind == CN_FLOAT || type->kind == CN_ENUM || type->kind == CN_BOOL || type->kind == CN_OPAQUE;
+    return type->kind == CN_INTEGER || 
+           type->kind == CN_BOOL    || 
+           type->kind == CN_ENUM    || 
+           type->kind == CN_OPAQUE;
 }
+
+CNDEF bool cn_type_is_arithmetic(const Cn_Type *type) {
+    return cn_type_is_integer(type) || type->kind == CN_FLOAT;
+}
+
+CNDEF bool cn_type_is_scalar(const Cn_Type *type) {
+    return cn_type_is_arithmetic(type) || type->kind == CN_POINTER;
+}
+
 
 CNDEF bool cn_type_is_assignable(const Cn_Type *to, const Cn_Type *from) {
     to    = cn_type_unqualified(to);
@@ -10409,11 +10449,6 @@ CNDEF Cn_Type *cn_type_greatest_arithmetic_rank(const Cn_Type *a, const Cn_Type 
     // Int even rank: prefer unsigned
     return (Cn_Type *)(!((const Cn_Type_Integer *)a)->is_signed ? a : b);
 }
-
-CNDEF bool cn_type_is_scalar(const Cn_Type *type) {
-    return cn_type_is_arithmetic(type) || type->kind == CN_POINTER;
-}
-
 /**
  * ============================================
  * IMPLEMENTATION SECTION: Any
@@ -10670,6 +10705,10 @@ CNDEF void cn_scope_stack_pop() {
         Cn_Binding_Idx **table = (b->kind == CN_BINDING_TAG)
             ? &cn__tu_data->tag_binding_table
             : &cn__tu_data->symbol_binding_table;
+
+        // Anonymous bindings are skipped.
+        // Since they contain no reference through tables.
+        if (cn_str_is_empty(b->name)) continue;
 
         if (b->next_idx == CN_BINDING_NIL_IDX) {
             cn_hash_table_remove(table, &b->name);
@@ -11126,6 +11165,7 @@ CNDEF void cn_get_declarator_info(Cn_Ast_Declarator *declarator, Cn_Ast_Node **l
 CNDEF bool cn_get_function_declarator_info(Cn_Ast_Declarator *declarator, Cn_Ast_Node **function_direct_declarator, Cn_Ast_Node **last_declarator) {
     if (declarator == NULL) {
         *last_declarator = NULL;
+        if (function_direct_declarator != NULL) *function_direct_declarator = NULL;
         return false;
     }
 
@@ -11141,6 +11181,7 @@ CNDEF bool cn_get_function_declarator_info(Cn_Ast_Declarator *declarator, Cn_Ast
             // If identifier case, then declarator is not function declarator.
             case CN_AST_IDENTIFIER:
                 *last_declarator = dd;
+                if (function_direct_declarator != NULL) *function_direct_declarator = NULL;
                 return false;
             case CN_AST_DIRECT_DECLARATOR_GROUPED:
                 next = cn_ast_as(Direct_Declarator_Grouped, dd)->declarator->direct_declarator;
@@ -11167,6 +11208,7 @@ CNDEF bool cn_get_function_declarator_info(Cn_Ast_Declarator *declarator, Cn_Ast
 
     // NULL Direct declarator, case.
     *last_declarator = dd;
+    if (function_direct_declarator != NULL) *function_direct_declarator = NULL;
     return false;
 }
 
@@ -11288,6 +11330,7 @@ const Cn_String CN_DIAGNOSTIC_CODES[CN__DC_COUNT] = {
     [CN_DC_ILLEGAL_ATTRIBUTE]               = CN_STR_BUFFER("Illegal attribute"),
     [CN_DC_UNKNOWN_BUILTIN]                 = CN_STR_BUFFER("Unknown builtin"),
     [CN_DC_STATIC_ASSERTION_FAILED]         = CN_STR_BUFFER("Static assertion failed"),
+    [CN_DC_MISSING_DECLARATOR]              = CN_STR_BUFFER("Missing declarator"),
 };
 
 Cn_Diagnostic_Level cn_diagnostic_min_level = CN_DIAGNOSTIC_INFO;
@@ -11727,32 +11770,47 @@ CNDEF Cn_Binding_Idx cn_binding_declare_tag(Cn_String tag, Cn_Ast_Node *source, 
     CN_ASSERT(cn_array_list_length(&cn__tu_data->scope_stack) > 0);
     CN_ASSERT(kind == CN_STRUCT || kind == CN_UNION || kind == CN_ENUM);
 
-    // Getting currently visible binding with the same name if such exists.
-    Cn_Binding_Idx current_idx = cn_binding_table_get(tag, &cn__tu_data->tag_binding_table);
-    if (current_idx != CN_BINDING_NIL_IDX) {
-        Cn_Binding *current = cn_binding_get(current_idx);
-        if (current->scope_idx == CN_SCOPE_STACK_CURRENT_IDX) {
-            // Same name, same scope need to be both struct bindings.
-            if (current->type->kind != kind) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, source, CN_DC_ILLEGAL_BINDING, "'%.*s' redeclared with a the same tag but with different keyword.", CN_STR_UNPACK(tag));
-                cn_diagnostic_node(CN_DIAGNOSTIC_INFO, current->src, CN_DC_FROM, "Previous tag declaration is here.", CN_STR_UNPACK(tag));
-                return CN_BINDING_NIL_IDX;
+    // Anonymous tags always create new anonymous binding.
+    // Essentially anonymous binding, is a binding, which
+    // is not added to the binding hash table, because it doesn't
+    // have tag, it is still popped from the stack but cannot be
+    // referenced through tag.
+    Cn_Binding_Idx current_idx = CN_BINDING_NIL_IDX;
+    if (!cn_str_is_empty(tag)) {
+
+        // Getting currently visible binding with the same name if such exists.
+        current_idx = cn_binding_table_get(tag, &cn__tu_data->tag_binding_table);
+        if (current_idx != CN_BINDING_NIL_IDX) {
+            Cn_Binding *current = cn_binding_get(current_idx);
+            if (current->scope_idx == CN_SCOPE_STACK_CURRENT_IDX) {
+                // Same name, same scope need to be both struct bindings.
+                if (current->type->kind != kind) {
+                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, source, CN_DC_ILLEGAL_BINDING, "'%.*s' redeclared with a the same tag but with different keyword.", CN_STR_UNPACK(tag));
+                    cn_diagnostic_node(CN_DIAGNOSTIC_INFO, current->src, CN_DC_FROM, "Previous tag declaration is here.", CN_STR_UNPACK(tag));
+                    return CN_BINDING_NIL_IDX;
+                }
+
+                // Returning existing same scope binding.
+                return current_idx;
             }
 
-            // Returning existing same scope binding.
-            return current_idx;
+            if (!shadow_outer_binding) return current_idx;
         }
 
-        if (!shadow_outer_binding) return current_idx;
+        // Saving tag permanently, because it will remembered in type universe, 
+        // even after scope exits.
+        //
+        // This line executes in two case: both happen when tag is not empty:
+        //  1) New non-anonymous tag binding is being declared.
+        //  2) New tag binding is being declared that shadows outer binding.
+        tag = cn__ast_permanent_save_string(tag);
     }
+
 
     // If there is not previous binding, or it is in outer scope,
     // new binding is declared with new type.
     Cn_Type *type = cn_chained_arena_alloc(&cn__tu_data->type_arena, sizeof(Cn_Type));
 
-    // Saving tag permanently, because it will remembered in type universe, 
-    // even after scope exits.
-    tag = cn__ast_permanent_save_string(tag);
     type->kind  = kind;
     type->flags = 0;        // Every newly declared tag is incomplete by default.
     switch (kind) {
@@ -11774,6 +11832,15 @@ CNDEF Cn_Binding_Idx cn_binding_declare_tag(Cn_String tag, Cn_Ast_Node *source, 
                                             // unshadowed after stack pop.
                 .scope_idx  = cn_array_list_length(&cn__tu_data->scope_stack) - 1 
                 };
+
+
+    // If tag is empty, it is stored anonymously,
+    // meaning it cannot be referenced throuhg binding table
+    // via any tag.
+    if (cn_str_is_empty(tag)) {
+        cn_array_list_append(&cn__tu_data->binding_list, binding);
+        return cn_array_list_length(&cn__tu_data->binding_list) - 1;
+    }
 
     return cn_binding_table_put(binding, &cn__tu_data->tag_binding_table);
 }
@@ -12024,8 +12091,10 @@ CNDEF bool cn__analyze_declaration_opt(void *declaration_specifiers, Cn_Analyze_
                     );
 
             Cn_Ast_Nodes *parameter_declarations = NULL;
-            if (parameter_type_list != NULL)
-                parameter_declarations = &((Cn_Ast_Direct_Declarator_Function *)parameter_type_list)->parameter_declarations;
+            if (parameter_type_list != NULL) {
+                parameter_declarations = 
+                    &((Cn_Ast_Direct_Declarator_Function *)parameter_type_list)->parameter_declarations;
+            }
 
             if (cn_binding_declare_function(
                         name,
@@ -12072,8 +12141,8 @@ CNDEF bool cn_analyze_function_definition(void * declaration_specifiers, void * 
             );
     if (type == NULL) return false;
 
-    Cn_Ast_Node *parameter_type_list;
-    Cn_Ast_Node *identifier;
+    Cn_Ast_Node *parameter_type_list = NULL;
+    Cn_Ast_Node *identifier          = NULL;
 
     bool ok = cn_get_function_declarator_info(
             declarator, 
@@ -12462,18 +12531,218 @@ CNDEF bool cn__analyze_complete_tag(Cn_Ast_Node *tag_specifier, Cn_Binding_Idx b
     return true;
 }
 
+#define CN__ALIGN_UP(x, a) (((x) + (a) - 1) & ~((a) - 1))
+
+/**
+ * Analyzes member declarations of either struct or union.
+ *
+ * PARAM kind: 
+ *
+ *      Is important, depending on whether specifier is struct or union,
+ *      alignment calculation will change.
+ *
+ * PARAM member_declarations: 
+ *
+ *      Input ast nodes of member declarations.
+ *
+ * PARAM alignment      [out]: 
+ *
+ *      Natural alignment after going through all member declarations.
+ *
+ * PARAM size           [out]: 
+ *
+ *      Natural size after going through all member declarations.
+ *
+ * PARAM members        [out, optional]: 
+ *
+ *      Should NOT be `NULL` if the function call is top level.
+ *      It would signify function call to output finalized member info to arena and
+ *      return pointer to the data.
+ *
+ * PARAM members_length [out]: 
+ *
+ *      Same as `members` param, except it used for length output, and it always outputs.
+ *
+ * IMPORTANT: This function utilizes `type_member_list` to temporary store analyzed
+ * member info, once type is finalized contents are copied into actual storage.
+ *
+ * IMPORTANT: Returned alignment and size are natural size and alignment, meaning
+ * they don't account for outer alignment policy, this responsability is shifted
+ * to the caller.
+ * 
+ * RETURNS: `true` on success, `false` on failure.
+ */
+CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declarations, int64_t *alignment, int64_t *size, Cn_Type_Member **members, int64_t *members_length) {
+    CN_ASSERT(kind == CN_AST_STRUCT_SPECIFIER || kind == CN_AST_UNION_SPECIFIER);
+
+    int64_t mark = cn_array_list_length(&cn__tu_data->type_member_list);
+    
+    int64_t pre_offset = 0; // Tracking previous offset.
+    int64_t pre_size   = 0; // Tracking previous size.
+    int64_t max_alignment = 1;
+    int64_t max_size      = 0;
+    for (int64_t i = 0; i < member_declarations.length; i++) {
+        Cn_Ast_Member_Declaration *member_decl = cn_ast_as(Member_Declaration, member_declarations.ptrs[i]);
+
+        // No declarators, meaning unnamed member.
+        if (member_decl->member_declarators.length == 0) {
+
+            // This bool expression, assumes layout of `Cn_Ast_Struct_Specifier` is the same as `Cn_Ast_Union_Specifier`.
+            bool is_anonymous_struct_or_union = 
+                (member_decl->specifier_qualifier->type_specifier->kind == CN_AST_STRUCT_SPECIFIER || member_decl->specifier_qualifier->type_specifier->kind == CN_AST_UNION_SPECIFIER) &&
+                cn_ast_as(Struct_Specifier, member_decl->specifier_qualifier->type_specifier)->identifier == NULL;
+
+            // Flatenning case.
+            if (is_anonymous_struct_or_union) {
+                int64_t anonymous_alignment;
+                int64_t anonymous_size;
+                int64_t anonymous_members_length;
+                bool ok = cn__analyze_members(
+                        member_decl->specifier_qualifier->type_specifier->kind, 
+                        cn_ast_as(Struct_Specifier, member_decl->specifier_qualifier->type_specifier)->member_declarations,
+                        &anonymous_alignment, 
+                        &anonymous_size,
+                        NULL, 
+                        &anonymous_members_length
+                        );
+
+                if (!ok) goto error;
+                
+                // @TODO: Apply alignment policies, packed, alignas, etc...
+                // on anonymous_alignment.
+
+                // Getting offset at which the flattened members should start.
+                int64_t added_offset = 0;
+                switch (kind) {
+                    case CN_AST_STRUCT_SPECIFIER:
+                        added_offset = CN__ALIGN_UP(pre_offset + pre_size, anonymous_alignment);
+                        break;
+                    case CN_AST_UNION_SPECIFIER:
+                        added_offset = 0;
+                        break;
+                    default: CN_UNREACHABLE("Unreachable switch case in member analysis.");
+                }
+
+                // Preserving the offset and size for the next alignment calculation.
+                int64_t flattened_mark = cn_array_list_length(&cn__tu_data->type_member_list) - anonymous_members_length;
+                for (int j = 0; j < anonymous_members_length; j++) {
+                    Cn_Type_Member *m = cn__tu_data->type_member_list + flattened_mark + j;
+                    m->offset += added_offset;
+                }
+
+                pre_offset = added_offset;
+                pre_size = anonymous_size;
+
+                max_size = max_size < pre_size ? pre_size : max_size;
+                max_alignment = max_alignment < anonymous_alignment ? anonymous_alignment : max_alignment;
+
+                continue;
+            } 
+
+            if (cn_analyze_to_type(member_decl->specifier_qualifier->qualifiers, member_decl->specifier_qualifier->type_specifier) == NULL) 
+                goto error;
+            cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, member_decl, CN_DC_MISSING_DECLARATOR, "Member declaration doesn't declare anything.");
+            continue;
+        }
+
+        // New Cn_Type_Member is created per each declarator.
+        for (int64_t j = 0; j < member_decl->member_declarators.length; j++) {
+            Cn_Ast_Member_Declarator *declarator = cn_ast_as(Member_Declarator, member_decl->member_declarators.ptrs[j]);
+
+            Cn_Type_Member member = {0};
+            
+            // 1. Getting member type.
+            member.type = cn_analyze_to_type(member_decl->specifier_qualifier->qualifiers, member_decl->specifier_qualifier->type_specifier, .declarator = declarator->declarator);
+            if (member.type == NULL) goto error;
+ 
+            if (!(member.type->flags & CN_TYPE_COMPLETE)) {
+                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INCOMPLETE_TYPE, "Cannot have incomplete member type in struct definition.");
+                goto error;
+            }
+
+            // 2. Getting member name.
+            Cn_Ast_Node *identifier;
+            cn_get_declarator_info(declarator->declarator, &identifier);
+            CN_ASSERT(identifier != NULL); // If this ever fires, abstract declarator got into here, which is wrong.
+
+            member.name = cn__ast_permanent_save_string(cn_ast_as(Identifier, identifier)->name);
+
+            // 3. Getting member offset.
+            // @TODO: Apply alignment policies, packed, alignas, etc...
+            member.alignment = member.type->align;
+
+            // 4. Getting member offset.
+            switch (kind) {
+                case CN_AST_STRUCT_SPECIFIER:
+                        member.offset = CN__ALIGN_UP(pre_offset + pre_size, member.alignment);
+                        break;
+                case CN_AST_UNION_SPECIFIER:
+                        member.offset = 0;
+                        break;
+                default: CN_UNREACHABLE("Unreachable switch case in member analysis.");
+            }
+
+            // Preserving the offset and size for the next alignment calculation.
+            pre_offset = member.offset;
+            pre_size   = member.type->size;
+
+            max_size = max_size < pre_size ? pre_size : max_size;
+            max_alignment = max_alignment < member.alignment ? member.alignment : max_alignment;
+
+            // Adding member.
+            cn_array_list_append(&cn__tu_data->type_member_list, member);
+        }
+    }
+
+
+    int64_t length = cn_array_list_length(&cn__tu_data->type_member_list) - mark;
+
+    *members_length = length;
+
+    *alignment = max_alignment;
+
+    switch (kind) {
+        case CN_AST_STRUCT_SPECIFIER:
+            *size = CN__ALIGN_UP(pre_offset + pre_size, max_alignment);
+            break;
+        case CN_AST_UNION_SPECIFIER:
+            *size = CN__ALIGN_UP(max_size, max_alignment);
+            break;
+        default: CN_UNREACHABLE("Unreachable switch case in member analysis.");
+    }
+
+    // If members not NULL, outputing all stored data into arena.
+    if (members != NULL) {
+        *members = cn_chained_arena_alloc(&cn__tu_data->type_children_arena, length * sizeof(Cn_Type_Member));
+        memcpy(*members, cn__tu_data->type_member_list + mark, length * sizeof(Cn_Type_Member));
+        cn_array_list_pop_multiple(&cn__tu_data->type_member_list, length);
+    }
+
+    return true;
+
+error:
+    CN__TRACE_ERROR;
+    return false;
+}
+
 /**
  * Declares/completes the struct tag and builds its type: counts members, lays
  * out offsets and alignment, and marks the type complete when a body is present.
  *
- * PARAM no_declarators: Must be set to true if there are 
- * no declarators following type specifier.
+ * PARAM is_in_declaration: Must be set to `true` if type specifier is 
+ * inside declaration. 
+ *
+ * PARAM no_declarators: Must be set to `true` if there are 
+ * no declarators following after type specifier.
  *
  * RETURNS: The (possibly newly completed) struct type, or NULL on error.
  */
 CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_declaration, bool no_declarators) {
     Cn_Ast_Struct_Specifier *struct_spec = cn_ast_as(Struct_Specifier, ts);
-    Cn_String tag = struct_spec->identifier->name;
+    Cn_String tag = struct_spec->identifier == NULL 
+        ? CN_STR_EMPTY 
+        : struct_spec->identifier->name
+        ;
     
     // Edge case: Same specifier analyze again, 
     // for example in `typedef struct S {...} A, *B`, 
@@ -12490,8 +12759,9 @@ CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_declarat
 
     bool contains_definition = struct_spec->flags & CN_AST_STRUCT_HAS_DEFINITION;
     
-    Cn_Binding_Idx binding_idx = cn_binding_declare_tag(tag, ts, CN_STRUCT, 
-            (is_in_declaration && no_declarators) || contains_definition);
+    bool shadow_outer_binding = (is_in_declaration && no_declarators) || contains_definition;
+    Cn_Binding_Idx binding_idx = cn_binding_declare_tag(tag, ts, CN_STRUCT, shadow_outer_binding);
+            
     if (binding_idx == CN_BINDING_NIL_IDX) goto error;
  
     // IMPORTANT: Binding itself is not kept, member analysis can add 
@@ -12509,43 +12779,28 @@ CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_declarat
  
         Cn_Type_Struct *struct_type = (Cn_Type_Struct *)type;
  
-        // Count members across all declarations and their declarators.
-        struct_type->members_length = 0;
-        for (int64_t m = 0; m < struct_spec->member_declarations.length; m++) {
-            Cn_Ast_Member_Declaration *md = cn_ast_as(Member_Declaration, struct_spec->member_declarations.ptrs[m]);
-            struct_type->members_length += md->member_declarators.length;
-        }
- 
-        struct_type->members = cn_chained_arena_alloc(&cn__tu_data->type_children_arena, struct_type->members_length * sizeof(Cn_Type_Struct_Member));
- 
-        int i = 0;
- 
-        for (int64_t m = 0; m < struct_spec->member_declarations.length; m++) {
-            Cn_Ast_Member_Declaration *md = cn_ast_as(Member_Declaration, struct_spec->member_declarations.ptrs[m]);
-            Cn_Ast_Specifier_Qualifier *sq = md->specifier_qualifier;
- 
-            for (int64_t d = 0; d < md->member_declarators.length; d++) {
-                Cn_Ast_Member_Declarator *decl = cn_ast_as(Member_Declarator, md->member_declarators.ptrs[d]);
-                Cn_Type *member_type = cn_analyze_to_type(sq->qualifiers, sq->type_specifier, .declarator = decl->declarator);
-                if (member_type == NULL) goto error;
- 
-                if (!(member_type->flags & CN_TYPE_COMPLETE)) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, md->member_declarators.ptrs[d], CN_DC_INCOMPLETE_TYPE, "Cannot have incomplete member type in struct definition.");
-                    goto error;
-                }
- 
-                Cn_Ast_Node *identifier;
-                cn_get_declarator_info(decl->declarator, &identifier);
- 
-                struct_type->members[i] = (Cn_Type_Struct_Member) {
-                    .type = member_type,
-                    .name = cn__ast_permanent_save_string(((Cn_Ast_Identifier *)identifier)->name),
-                };
-                i++;
-            }
-        }
- 
-        if (!cn__analyze_complete_tag(ts, binding_idx, type)) goto error;
+        int64_t         alignment;
+        int64_t         size;
+        Cn_Type_Member *members;
+        int64_t         members_length;
+
+        bool ok = cn__analyze_members(
+                CN_AST_STRUCT_SPECIFIER, 
+                struct_spec->member_declarations, 
+                &alignment,
+                &size,
+                &members,
+                &members_length
+                );
+
+        if (!ok) goto error;
+
+        struct_type->align           = alignment;
+        struct_type->size            = size;
+        struct_type->members         = members;
+        struct_type->members_length  = members_length;
+        struct_type->flags          |= CN_TYPE_COMPLETE;
+
     }
 
     return type;
@@ -12559,11 +12814,20 @@ error:
  * Declares/completes the union tag and builds its type: counts members and sizes
  * it to the largest member (rounded to the largest alignment).
  *
+ * PARAM is_in_declaration: Must be set to `true` if type specifier is 
+ * inside declaration. 
+ *
+ * PARAM no_declarators: Must be set to `true` if there are 
+ * no declarators following after type specifier.
+ *
  * RETURNS: The (possibly newly completed) union type, or NULL on error.
  */
 CNDEF Cn_Type *cn__analyze_type_from_union(Cn_Ast_Node *ts, bool is_in_declaration, bool no_declarators) {
     Cn_Ast_Union_Specifier *union_spec = cn_ast_as(Union_Specifier, ts);
-    Cn_String tag = union_spec->identifier->name;
+    Cn_String tag = union_spec->identifier == NULL 
+        ? CN_STR_EMPTY 
+        : union_spec->identifier->name
+        ;
 
     // Edge case: Same specifier analyze again. See `cn__analyze_type_from_struct`.
     Cn_Binding_Idx existing_idx = cn_binding_table_get(tag, &cn__tu_data->tag_binding_table);
@@ -12590,43 +12854,29 @@ CNDEF Cn_Type *cn__analyze_type_from_union(Cn_Ast_Node *ts, bool is_in_declarati
         }
  
         Cn_Type_Union *union_type = (Cn_Type_Union *)type;
- 
-        union_type->members_length = 0;
-        for (int64_t m = 0; m < union_spec->member_declarations.length; m++) {
-            Cn_Ast_Member_Declaration *md = cn_ast_as(Member_Declaration, union_spec->member_declarations.ptrs[m]);
-            union_type->members_length += md->member_declarators.length;
-        }
- 
-        union_type->members = cn_chained_arena_alloc(&cn__tu_data->type_children_arena, union_type->members_length * sizeof(Cn_Type_Union_Member));
- 
-        int i = 0;
- 
-        for (int64_t m = 0; m < union_spec->member_declarations.length; m++) {
-            Cn_Ast_Member_Declaration *md = cn_ast_as(Member_Declaration, union_spec->member_declarations.ptrs[m]);
-            Cn_Ast_Specifier_Qualifier *sq = md->specifier_qualifier;
- 
-            for (int64_t d = 0; d < md->member_declarators.length; d++) {
-                Cn_Ast_Member_Declarator *decl = cn_ast_as(Member_Declarator, md->member_declarators.ptrs[d]);
-                Cn_Type *member_type = cn_analyze_to_type(sq->qualifiers, sq->type_specifier, .declarator = decl->declarator);
-                if (member_type == NULL) goto error;
- 
-                if (!(member_type->flags & CN_TYPE_COMPLETE)) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, md->member_declarators.ptrs[d], CN_DC_INCOMPLETE_TYPE, "Cannot have incomplete member type in union definition.");
-                    goto error;
-                }
- 
-                Cn_Ast_Node *identifier;
-                cn_get_declarator_info(decl->declarator, &identifier);
- 
-                union_type->members[i] = (Cn_Type_Union_Member) {
-                    .type = member_type,
-                    .name = cn__ast_permanent_save_string(((Cn_Ast_Identifier *)identifier)->name),
-                };
-                i++;
-            }
-        }
- 
-        if (!cn__analyze_complete_tag(ts, binding_idx, type)) goto error;
+
+        int64_t         alignment;
+        int64_t         size;
+        Cn_Type_Member *members;
+        int64_t         members_length;
+
+        bool ok = cn__analyze_members(
+                CN_AST_UNION_SPECIFIER, 
+                union_spec->member_declarations, 
+                &alignment,
+                &size,
+                &members,
+                &members_length
+                );
+
+        if (!ok) goto error;
+
+        union_type->align           = alignment;
+        union_type->size            = size;
+        union_type->members         = members;
+        union_type->members_length  = members_length;
+        union_type->flags          |= CN_TYPE_COMPLETE;
+
     }
  
     return type;
@@ -13233,14 +13483,14 @@ CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
                     Cn_Type *ptr_type   = left->kind == CN_POINTER ? left  : right;
                     Cn_Type *other_type = left->kind == CN_POINTER ? right : left;
                     
-                    // Opaque is trusted to be an integer.
-                    if (other_type->kind == CN_INTEGER || other_type->kind == CN_OPAQUE) {
-                        return binary->type = ptr_type;
+                    if (!cn_type_is_integer(other_type)) {
+                        cn__analyze_error_illegal_binary(node, left, right, "pointer addition");
+                        goto error;
                     }
 
-                    cn__analyze_error_illegal_binary(node, left, right, "pointer addition");
-                    goto error;
+                    return binary->type = ptr_type;
                 }
+
                 cn__analyze_error_illegal_binary(node, left, right, "addition");
                 goto error;
             }
@@ -13259,7 +13509,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
                     if (right->kind == CN_POINTER) 
                         return binary->type = cn__analyze_intern_type(&CN_TYPE_PTRDIFF);
 
-                    if (right->kind == CN_INTEGER)
+                    if (cn_type_is_integer(right))
                         return binary->type = left;
 
 
@@ -13279,12 +13529,14 @@ CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
 
         case CN_AST_BINARY_OP_ARRAY_SUB: 
             {
+                // We don't need to check `left->kind != CN_ARRAY`, because both `left` and `right`
+                // operand types are decayed to pointers, see `cn__analyze_decay_to_pointer`.
                 if (left->kind != CN_POINTER && left->kind != CN_OPAQUE) {
                     cn__analyze_error_illegal_binary(node, left, right, "array subscript (left operand must be a pointer or array)");
                     goto error;
                 }
 
-                if (right->kind != CN_INTEGER && right->kind != CN_OPAQUE) {
+                if (!cn_type_is_integer(right)) {
                     cn__analyze_error_illegal_binary(node, left, right, "array subscript (subscript must be an integer)");
                     goto error;
                 }
@@ -13312,8 +13564,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
         case CN_AST_BINARY_OP_BIT_XOR:
         case CN_AST_BINARY_OP_BIT_OR: 
             {
-                if ((left->kind == CN_INTEGER || left->kind == CN_OPAQUE) && 
-                        (right->kind == CN_INTEGER || right->kind == CN_OPAQUE)) {
+                if (cn_type_is_integer(left) && cn_type_is_integer(right)) {
                     return binary->type = cn__analyze_usual_arithmetic_conversion(left, right);
                 }
 
@@ -13327,8 +13578,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
         case CN_AST_BINARY_OP_RSHIFT: 
             {
                 // Opaque left operand stays opaque after promotion.
-                if ((left->kind == CN_INTEGER || left->kind == CN_OPAQUE) && 
-                        (right->kind == CN_INTEGER || right->kind == CN_OPAQUE)) {
+                if (cn_type_is_integer(left) && cn_type_is_integer(right)) {
                     return binary->type = cn__analyze_integer_promote(left);
                 }
 
@@ -15853,11 +16103,16 @@ CNDEF void cn__emit_struct_specifier(Cn_Emitter *e, Cn_Ast_Struct_Specifier *nod
     cn__emit_str_lit(e, "struct ");
 
     cn__emit_attribute_specifiers(e, node->attribute_specifiers);
-cn_emit(e, node->identifier);
+
+    cn_emit(e, node->identifier);
 
     // Only emit body if there are members.
     if (node->member_declarations.length > 0) {
-        cn__emit_str_lit(e, " {");
+        if (node->identifier != NULL) {
+            cn__emit_str_lit(e, " ");
+        }
+
+        cn__emit_str_lit(e, "{");
 
         e->indent++;
         for (int64_t i = 0; i < node->member_declarations.length; i++) {
@@ -18852,21 +19107,13 @@ error:
 CNDEF Cn_Ast_Node *cn_parse_struct_or_union_specifier(Cn_Lexer *lexer) {
     Cn_Lexer original_state = *lexer;
 
-    // Cn_Ast_Struct_Specifier and Cn_Ast_Union_Specifier have identical layouts,
+    // Assumes `Cn_Ast_Struct_Specifier` and `Cn_Ast_Union_Specifier` have identical layouts,
     // only 'kind' tells them apart, so one local serves for both.
     Cn_Ast_Struct_Specifier node = { .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     switch (cn_lexer_token(lexer).kind) {
-        case CN_TOKEN_STRUCT:
-            {
-                node.kind = CN_AST_STRUCT_SPECIFIER;
-                break;
-            }
-        case CN_TOKEN_UNION:
-            {
-                node.kind = CN_AST_UNION_SPECIFIER;
-                break;
-            }
+        case CN_TOKEN_STRUCT:   node.kind = CN_AST_STRUCT_SPECIFIER;    break;
+        case CN_TOKEN_UNION:    node.kind = CN_AST_UNION_SPECIFIER;     break;
         default:
             {
                 cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_UNEXPECTED_TOKEN, "Not a struct or union specifier.");
@@ -18891,30 +19138,6 @@ CNDEF Cn_Ast_Node *cn_parse_struct_or_union_specifier(Cn_Lexer *lexer) {
         Cn_Ast_Identifier *identifier = cn_parse_identifier(lexer); 
         if (identifier == NULL) goto error;
         node.identifier = identifier;
-    } else {
-        // Generating unique tag name for anonymous struct or union.
-        Cn_String_Builder sb = cn_sb_make(CN_SB_STACK_STORAGE_CAP);
-
-        if (node.kind == CN_AST_STRUCT_SPECIFIER)
-            cn_sb_append_format(&sb, "cn__struct_%lu", cn_ast_counter_next());
-        else 
-            cn_sb_append_format(&sb, "cn__union_%lu", cn_ast_counter_next());
-
-        Cn_String tag = cn_sb_to_str(&sb);
-
-        void *data = cn_chained_arena_alloc(&cn__tu_data->permanent_strings_arena, tag.length);
-        cn_str_copy_to(tag, data);
-        tag.data = data;
-
-        Cn_Ast_Node *identifier = cn_ast_new((Cn_Ast_Identifier) {
-                    .kind = CN_AST_IDENTIFIER,
-                    .loc = cn_lexer_token(lexer).loc,
-                    .name = tag,
-                });
-
-        node.identifier = cn_ast_as(Identifier, identifier);
-
-        cn_sb_free(&sb);
     }
 
     // Parsing struct or union body.
@@ -18965,8 +19188,10 @@ CNDEF Cn_Ast_Member_Declaration *cn_parse_member_declaration(Cn_Lexer *lexer) {
     if (specifier_qualifier == NULL) goto error;
     node.specifier_qualifier = specifier_qualifier;
 
-    node.member_declarators = cn_parse_member_declarators(lexer, &ok);
-    if (!ok) goto error;
+    if (!cn_lexer_expect(lexer, CN_TOKEN_SEMICOLON)) {
+        node.member_declarators = cn_parse_member_declarators(lexer, &ok);
+        if (!ok) goto error;
+    }
 
     if (!cn_parse_expect(lexer, CN_TOKEN_SEMICOLON)) goto error;
 
@@ -20319,6 +20544,7 @@ CNDEF void cn__tu_save(Cn_Tu_Saved *state) {
     state->saved_ast_length = cn_chained_arena_allocated(&cn__tu_data->ast_arena);
     state->saved_type_length = cn_chained_arena_allocated(&cn__tu_data->type_arena);
     state->saved_type_children_length = cn_chained_arena_allocated(&cn__tu_data->type_children_arena);
+    state->saved_type_member_length = cn_array_list_length(&cn__tu_data->type_member_list);
     state->saved_binding_length = cn_array_list_length(&cn__tu_data->binding_list);
     state->saved_label_binding_length = cn_array_list_length(&cn__tu_data->label_binding_list);
     state->saved_binding_defined_idx_length = cn_array_list_length(&cn__tu_data->binding_defined_idx_list);
@@ -20334,7 +20560,7 @@ CNDEF void cn__tu_rollback(Cn_Tu_Saved *state) {
     cn_chained_arena_dealloc(&cn__tu_data->output_arena, cn_chained_arena_allocated(&cn__tu_data->output_arena) - state->saved_output_length);
     cn_chained_arena_dealloc(&cn__tu_data->ast_arena, cn_chained_arena_allocated(&cn__tu_data->ast_arena) - state->saved_ast_length);
     
-    // Removing types from hash jset entries.
+    // Removing types from hash set entries.
     int64_t types_count = (cn_chained_arena_allocated(&cn__tu_data->type_arena) - state->saved_type_length) / sizeof(Cn_Type);
     if (types_count > 0) {
         Cn_Chained_Arena *arena = &cn__tu_data->type_arena;
@@ -20359,6 +20585,8 @@ CNDEF void cn__tu_rollback(Cn_Tu_Saved *state) {
         cn_chained_arena_dealloc(&cn__tu_data->type_arena, cn_chained_arena_allocated(&cn__tu_data->type_arena) - state->saved_type_length);
         cn_chained_arena_dealloc(&cn__tu_data->type_children_arena, cn_chained_arena_allocated(&cn__tu_data->type_children_arena) - state->saved_type_children_length);
     }
+
+    cn_array_list_pop_multiple(&cn__tu_data->type_member_list, cn_array_list_length(&cn__tu_data->type_member_list) - state->saved_type_member_length);
 
     // Removing bindings from hash table entries.
     for (int64_t i = state->saved_binding_length; i < cn_array_list_length(&cn__tu_data->binding_list); i++) {
@@ -20463,6 +20691,7 @@ CNDEF bool cn__tu_data_init(Cn_Tu_Data *data) {
     data->type_arena = cn_chained_arena_make(CN_AST_TYPE_ARENA_BLOCK_CAP);
     data->type_ptr_set = cn_hash_set_make(Cn_Type *, CN_AST_TYPE_PTR_SET_INITIAL_CAP, (Cn_Hash_Function *)cn_ast_type_ptr_hash, (Cn_Equals_Function *)cn_ast_type_ptr_equals);
     data->type_children_arena = cn_chained_arena_make(CN_AST_TYPE_CHILDREN_ARENA_BLOCK_CAP);
+    data->type_member_list = cn_array_list_make(Cn_Type_Member, CN_AST_TYPE_MEMBER_LIST_INITIAL_CAP);
 
     data->binding_list = cn_array_list_make(Cn_Binding, CN_AST_BINDING_LIST_INITIAL_CAP);
     // Inserting first element as NIL.
@@ -20500,6 +20729,7 @@ CNDEF void cn__tu_data_free(Cn_Tu_Data *data) {
     cn_array_list_free(&data->label_binding_list);
     cn_hash_table_free(&data->label_binding_table);
     cn_array_list_free(&data->binding_defined_idx_list);
+    cn_array_list_free(&data->type_member_list);
     cn_chained_arena_destroy(&data->type_children_arena);
     cn_hash_set_free(&data->type_ptr_set);
     cn_chained_arena_destroy(&data->type_arena);
