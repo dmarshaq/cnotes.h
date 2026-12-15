@@ -12773,8 +12773,8 @@ CNDEF Cn_Type *cn__analyze_type_apply_array(Cn_Type *result, Cn_Ast_Node *dd, bo
  
     int64_t length = cn_any_read_int(any);
  
-    if (length == 0) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, dd, CN_DC_INVALID_CONSTANT_EXPRESSION, "0 length array resulting from constant expression in array declarator.");
+    if (length <= 0) {
+        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, dd, CN_DC_INVALID_CONSTANT_EXPRESSION, "%"PRId64" length array resulting from constant expression in array declarator.", length);
         goto error;
     }
  
@@ -14060,7 +14060,7 @@ CNDEF Cn_Any cn__analyze_evaluate_binary(Cn_Ast_Node *node, void *buffer) {
             {
                 Cn_Any l = cn_analyze_evaluate_expression(left, lbuf);
                 bool lv = !cn_any_is_zero(l);
-                if (!cn_any_is_empty(l) && lv) { 
+                if (!cn_any_is_empty(l) && !lv) { 
                     cn_any_write_int(result, 0); 
                     return result; 
                 }
@@ -14072,7 +14072,7 @@ CNDEF Cn_Any cn__analyze_evaluate_binary(Cn_Ast_Node *node, void *buffer) {
                     return result;
                 }
 
-                if (!cn_any_is_empty(r) && rv) { 
+                if (!cn_any_is_empty(r) && !rv) { 
                     cn_any_write_int(result, 0); 
                     return result; 
                 }
@@ -21087,6 +21087,7 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
                                 - Overflow over 2^32 - 1 on integer literal now results in error.
                                 - Integer suffixes 'l', 'L', 'u', 'U' now used in typechecking.
                                 - Large signed integer literals are casted to unsigned with a warning diagnostic.
+                            Fixed `cn__analyze_evaluate_binary` AND shortcircuit logic bug.
         0.3.0 (2026-11-27)  Revised whole documentation throughout public API:
                                 - All items now contain entries.
                                 - All items now contain `SINCE` tag, marking when entry was added.
