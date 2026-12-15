@@ -1872,6 +1872,10 @@ typedef enum {
     CN_TOKEN_DEFAULT,
     CN_TOKEN_COMPLEX,
     CN_TOKEN_IMAGINARY,
+    CN_TOKEN_STATIC_ASSERT,
+
+    // Library builtins.
+    CN_TOKEN_CN_TYPE_EQUALS,
 
     // TEMPORARY: Post C99.
     CN_TOKEN_ATOMIC,
@@ -3014,6 +3018,7 @@ typedef enum {
     CN_AST_EXTERNAL_DECLARATION,
     CN_AST_DECLARATION,
     CN_AST_FUNCTION,
+    CN_AST_STATIC_ASSERT,
 
     // Statements.
     CN_AST_BLOCK,
@@ -3038,6 +3043,7 @@ typedef enum {
     CN_AST_CAST,
     CN_AST_COMPOUND,
     CN_AST_SIZEOF,
+    CN_AST_TYPE_EQUALS,
     CN_AST_TERNARY,
     CN_AST_ASSIGN,
     CN_AST_POSTFIX,
@@ -3120,6 +3126,8 @@ typedef enum {
 
     CN_AST_LABEL_IS_CASE                          = 0x100,
     CN_AST_LABEL_IS_DEFAULT                       = 0x200,
+
+    CN_AST_TYPE_EQUALS_IS_TRUE                    = 0x100,
 
 #ifdef CN_GNU
     CN_AST_ATTRIBUTE_SPECIFIER_IS_GNU             = 0x100,
@@ -3267,7 +3275,7 @@ typedef struct { CN_AST_BASE;
 /**
  * Single file scope declaration, function definition, stray `;` or GNU file scope `asm`.
  *
- * MEMBER child [optional]: `Function`, `Declaration` or `Gnu_Asm_Statement` node, `NULL` for stray `;`.
+ * MEMBER child [optional]: `Function`, `Declaration`, `Static_Assert` or `Gnu_Asm_Statement` node, `NULL` for stray `;`.
  *
  * NOTE: With `CN_GNU`, node is flagged with `CN_AST_GNU_EXTENSION` if it is preceded by `__extension__`.
  *
@@ -3840,6 +3848,23 @@ typedef struct { CN_AST_BASE;
 } Cn_Ast_Sizeof;
 
 /**
+ * Library builtin, `__cn_type_equals(expression, type_name)`.
+ *
+ * Integer constant expression of type `int`, `1` if resulting type of `expression` equals
+ * type named by `type_name` according to `cn_type_equals`, `0` otherwise.
+ *
+ * NOTE: Flagged with `CN_AST_TYPE_EQUALS_IS_TRUE` once typechecked, if types are equal.
+ * `expression` is only typechecked, never evaluated, same as operand of `sizeof`.
+ *
+ * SINCE: 0.4.0
+ */
+typedef struct { CN_AST_BASE;
+    Cn_Type          *type;
+    Cn_Ast_Node      *expression;
+    Cn_Ast_Type_Name *type_name;
+} Cn_Ast_Type_Equals;
+
+/**
  * Conditional expression, `condition ? if_true : if_false`.
  *
  * SINCE: 0.3.0
@@ -3904,7 +3929,7 @@ typedef struct { CN_AST_BASE;
 /**
  * Single item of a block.
  *
- * MEMBER declaration_or_statement: `Declaration` node or any statement node.
+ * MEMBER declaration_or_statement: `Declaration`, `Static_Assert` node or any statement node.
  *
  * SINCE: 0.3.0
  */
@@ -4073,6 +4098,17 @@ typedef struct { CN_AST_BASE;
     Cn_Ast_Block                  *block;
 } Cn_Ast_Function;
 
+/**
+ * Static assertion, `_Static_assert(expression, message);`, allowed at file and block scope.
+ *
+ * MEMBER message [optional]: `NULL` if assertion is written without a message.
+ *
+ * SINCE: 0.4.0
+ */
+typedef struct { CN_AST_BASE;
+    Cn_Ast_Node   *expression;
+    Cn_Ast_String *message;
+} Cn_Ast_Static_Assert;
 
 /**
  * Allocates a copy of any `Cn_Ast_...` struct in the ast arena.
@@ -4324,6 +4360,7 @@ typedef enum {
     CN_DC_UNEXPECTED_FUNCTION,
     CN_DC_ILLEGAL_ATTRIBUTE,
     CN_DC_UNKNOWN_BUILTIN,
+    CN_DC_STATIC_ASSERTION_FAILED,
     CN__DC_COUNT,
 } Cn_Diagnostic_Code;
 
@@ -4964,6 +5001,18 @@ CNDEF Cn_Type *cn_analyze_typecheck_expression(void *expression);
 CNDEF Cn_Any cn_analyze_evaluate_expression(void *expression, void *buffer);
 
 /**
+ * Checks `assertion` node, its expression is typechecked and evaluated, reporting an error
+ * if it is not an integer constant expression, or if it evaluates to `0`.
+ *
+ * RETURNS: `true` if assertion holds, `false` otherwise.
+ *
+ * IMPORTANT: Expects `assertion` to be valid `Cn_Ast_Static_Assert` node.
+ *
+ * SINCE: 0.4.0
+ */
+CNDEF bool cn_analyze_static_assert(void *assertion);
+
+/**
  * Typechecks `designations` against known `type`, recursively.
  *
  * RETURNS: `true` on success, `false` if an error occurred.
@@ -5095,6 +5144,7 @@ CNDEF Cn_Ast_Translation_Unit *cn_parse_translation_unit(Cn_Lexer *lexer);
  *          : gnu_extensions? (
  *              ';'                         // Stray ';'
  *              | gnu_asm_statement
+ *              | static_assert
  *              | function
  *              | declaration ';'
  *              )
@@ -5150,6 +5200,23 @@ CNDEF Cn_Ast_Node *cn_parse_function_or_declaration(Cn_Lexer *lexer);
  * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Node *cn_parse_finish_declaration(Cn_Lexer *lexer, Cn_Ast_Nodes attribute_specifiers);
+
+/**
+ * Parses static assertion from the current token of `lexer`, and checks it right away.
+ *
+ * ```
+ *  static_assert
+ *          : '_Static_assert' '(' constant_expression ( ',' string )? ')' ';'
+ *          ;
+ * ```
+ *
+ * RETURNS: Parsed static assertion, `NULL` on error, or if assertion fails.
+ *
+ * NOTE: Message is optional, same as in C23.
+ *
+ * SINCE: 0.4.0
+ */
+CNDEF Cn_Ast_Static_Assert *cn_parse_static_assert(Cn_Lexer *lexer);
 
 /**
  * Determines whether tokens of `lexer` indicate start of a declaration.
@@ -5249,7 +5316,8 @@ CNDEF Cn_Ast_Block *cn_parse_block(Cn_Lexer *lexer, bool use_current_scope);
  *
  * ```
  *  block_item
- *          : gnu_extensions? declaration ';'
+ *          : static_assert
+ *          | gnu_extensions? declaration ';'
  *          | statement
  *          ;
  * ```
@@ -5767,6 +5835,21 @@ CNDEF Cn_Ast_Node *cn_parse_expression_increasing_precedence(Cn_Lexer *lexer, vo
  * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Node *cn_parse_expression_leaf(Cn_Lexer *lexer, Cn_Parse_Expression_Flags flags);
+
+/**
+ * Parses library builtin `__cn_type_equals` from the current token of `lexer`.
+ *
+ * ```
+ *  type_equals
+ *          : '__cn_type_equals' '(' assignment_expression ',' type_name ')'
+ *          ;
+ * ```
+ *
+ * RETURNS: Parsed builtin, `NULL` on error.
+ *
+ * SINCE: 0.4.0
+ */
+CNDEF Cn_Ast_Type_Equals *cn_parse_type_equals(Cn_Lexer *lexer);
 
 /**
  * Finishes parsing init declarator list from the current token of `lexer`, using already parsed
@@ -8960,6 +9043,10 @@ const Cn_Token_Literal CN_KEYWORD_TOKENS[] = {
     { CN_TOKEN_DEFAULT,         CN_STR_BUFFER("default") },
     { CN_TOKEN_COMPLEX,         CN_STR_BUFFER("_Complex") },
     { CN_TOKEN_IMAGINARY,       CN_STR_BUFFER("_Imaginary") },
+    { CN_TOKEN_STATIC_ASSERT,   CN_STR_BUFFER("_Static_assert") },
+
+    // Library builtins.
+    { CN_TOKEN_CN_TYPE_EQUALS,  CN_STR_BUFFER("__cn_type_equals") },
 
     // TEMPORARY: Post C99.
     // { CN_TOKEN_NORETURN,        CN_STR_BUFFER("_Noreturn") },
@@ -9641,6 +9728,10 @@ CNDEF const char *cn_token_kind_name(Cn_Token_Kind kind) {
         case CN_TOKEN_DEFAULT:          return "default";
         case CN_TOKEN_COMPLEX:          return "_Complex";
         case CN_TOKEN_IMAGINARY:        return "_Imaginary";
+        case CN_TOKEN_STATIC_ASSERT:    return "_Static_assert";
+
+        // Library builtins.
+        case CN_TOKEN_CN_TYPE_EQUALS:   return "__cn_type_equals";
 
         // TEMPORARY: Post C99.
         case CN_TOKEN_NORETURN:         return "_Noreturn";
@@ -10571,7 +10662,6 @@ CNDEF void cn_scope_stack_pop() {
 
     int64_t binding_list_length = cn_array_list_length(&cn__tu_data->binding_list);
 
-    // AI: Assisted.
     // Undo bindings newest-first, so the restored next_idx values are always valid.
     for (int64_t i = binding_list_length - 1; i >= scope->binding_idx; i--) {
         Cn_Binding *b = &cn__tu_data->binding_list[i];
@@ -10588,7 +10678,6 @@ CNDEF void cn_scope_stack_pop() {
         }
     }
 
-    // AI: Assisted.
     // Builtins are never removed once added, instead they live through the stack pop.
     // Compact them to the front of this scope's region and re-point the table at their new indices.
     int64_t preserved_builtin_offset = 0;
@@ -11152,7 +11241,8 @@ CNDEF int cn_get_expression_precedence(void *expression) {
     Cn_Ast_Node *node = expression;
 
     switch (node->kind) {
-        case CN_AST_PRIMARY:  return CN_AST_POSTFIX_OPERATOR_PRECEDENCE + 1;
+        case CN_AST_PRIMARY:
+        case CN_AST_TYPE_EQUALS:  return CN_AST_POSTFIX_OPERATOR_PRECEDENCE + 1;
         case CN_AST_ACCESS:
         case CN_AST_CALL:
         case CN_AST_COMPOUND:
@@ -11197,6 +11287,7 @@ const Cn_String CN_DIAGNOSTIC_CODES[CN__DC_COUNT] = {
     [CN_DC_UNEXPECTED_FUNCTION]             = CN_STR_BUFFER("Unexpected function definition"),
     [CN_DC_ILLEGAL_ATTRIBUTE]               = CN_STR_BUFFER("Illegal attribute"),
     [CN_DC_UNKNOWN_BUILTIN]                 = CN_STR_BUFFER("Unknown builtin"),
+    [CN_DC_STATIC_ASSERTION_FAILED]         = CN_STR_BUFFER("Static assertion failed"),
 };
 
 Cn_Diagnostic_Level cn_diagnostic_min_level = CN_DIAGNOSTIC_INFO;
@@ -13700,6 +13791,45 @@ error:
 
 }
 
+CNDEF Cn_Type *cn__analyze_typecheck_type_equals(Cn_Ast_Node *node) {
+    CN_ASSERT(node->kind == CN_AST_TYPE_EQUALS);
+    Cn_Ast_Type_Equals *type_equals = cn_ast_as(Type_Equals, node);
+
+    // Operand is not evaluated, only its type is needed.
+    Cn_Type *operand = cn_analyze_typecheck_expression(type_equals->expression);
+    if (operand == NULL) goto error;
+
+    Cn_Ast_Specifier_Qualifier *spec_qual = type_equals->type_name->specifier_qualifier;
+    Cn_Type *target = cn_analyze_to_type(
+            spec_qual->qualifiers, 
+            spec_qual->type_specifier, 
+            .declarator = type_equals->type_name->abstract_declarator
+            );
+    if (target == NULL) goto error;
+
+    Cn_String expression_buf = CN_STR_BUFFER_EMPTY(128);
+    Cn_String target_buf     = CN_STR_BUFFER_EMPTY(128);
+
+    cn_type_stringify(expression_buf, operand,  (Cn_String) {0});
+    cn_type_stringify(target_buf,     target,   (Cn_String) {0});
+
+    
+
+    if (cn_type_equals(operand, target)) {
+        node->flags |= CN_AST_TYPE_EQUALS_IS_TRUE;
+    } else {
+        node->flags &= ~CN_AST_TYPE_EQUALS_IS_TRUE;
+        cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, type_equals->expression, 0, "type equals: expression: '%.*s'.", CN_STR_UNPACK(expression_buf));
+        cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, type_equals->type_name, 0, "type equals: target: '%.*s'.", CN_STR_UNPACK(target_buf));
+    }
+
+    return type_equals->type = cn__analyze_intern_type(&CN_TYPE_INT);
+
+error:
+    CN__TRACE_ERROR;
+    return NULL;
+}
+
 CNDEF Cn_Type *cn__analyze_typecheck_ternary(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_TERNARY);
 
@@ -14019,6 +14149,7 @@ CNDEF Cn_Type *cn_analyze_typecheck_expression(void *expression) {
                 cn_ast_as(Sizeof, node)->type = result;
                 break;
             }
+        case CN_AST_TYPE_EQUALS:    result = cn__analyze_typecheck_type_equals(node); break;
         case CN_AST_TERNARY:
             {   
                 result = cn__analyze_typecheck_ternary(node);
@@ -14444,6 +14575,18 @@ CNDEF Cn_Any cn__analyze_evaluate_sizeof(Cn_Ast_Node *node, void *buffer) {
     return result;
 }
 
+CNDEF Cn_Any cn__analyze_evaluate_type_equals(Cn_Ast_Node *node, void *buffer) {
+    Cn_Type *rtype = cn_ast_as(Type_Equals, node)->type; // int
+    if (rtype == NULL) return (Cn_Any) {0};
+
+    Cn_Any result = {
+        .type = rtype,
+        .data = buffer
+    };
+
+    return cn_any_write_int(result, (node->flags & CN_AST_TYPE_EQUALS_IS_TRUE) ? 1 : 0);
+}
+
 CNDEF Cn_Any cn__analyze_evaluate_ternary(Cn_Ast_Node *node, void *buffer) {
     Cn_Type *rtype = cn_ast_as(Ternary, node)->type;
     if (rtype == NULL) return (Cn_Any) {0};
@@ -14565,6 +14708,10 @@ CNDEF Cn_Any cn_analyze_evaluate_expression(void *expression, void *buffer) {
             {
                 return cn__analyze_evaluate_sizeof(node, buffer);
             }
+        case CN_AST_TYPE_EQUALS:
+            {
+                return cn__analyze_evaluate_type_equals(node, buffer);
+            }
         case CN_AST_TERNARY:
             {   
                 return cn__analyze_evaluate_ternary(node, buffer);
@@ -14587,6 +14734,43 @@ CNDEF Cn_Any cn_analyze_evaluate_expression(void *expression, void *buffer) {
     }
     
     return (Cn_Any) {0};
+}
+
+CNDEF bool cn_analyze_static_assert(void *assertion) {
+    CN_ASSERT(assertion != NULL);
+
+    Cn_Ast_Static_Assert *node = assertion;
+    CN_ASSERT(node->kind == CN_AST_STATIC_ASSERT);
+
+    Cn_Type *type = cn_analyze_typecheck_expression(node->expression);
+    if (type == NULL) goto error;
+
+    if (cn_type_unqualified(type)->kind != CN_INTEGER) {
+        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Expected integer result from constant expression in static assertion.");
+        goto error;
+    }
+
+    uint8_t buffer[CN_TYPE_SCALAR_MAX_SIZE];
+    Cn_Any value = cn_analyze_evaluate_expression(node->expression, buffer);
+    if (cn_any_is_empty(value)) {
+        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Invalid constant expression in static assertion.");
+        goto error;
+    }
+
+    if (cn_any_is_zero(value)) {
+        if (node->message != NULL) {
+            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_STATIC_ASSERTION_FAILED, "\"%.*s\"", CN_STR_UNPACK(node->message->str));
+        } else {
+            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_STATIC_ASSERTION_FAILED, "Expression evaluated to 0.");
+        }
+        goto error;
+    }
+
+    return true;
+
+error:
+    CN__TRACE_ERROR;
+    return false;
 }
 
 /**
@@ -14939,7 +15123,7 @@ CNDEF void cn__emit_external_declaration(Cn_Emitter *e, Cn_Ast_External_Declarat
         cn_emit(e, node->child);
 
         // End declaration with semicolon and newline.
-        if (node->child->kind == CN_AST_DECLARATION) {
+        if (node->child->kind == CN_AST_DECLARATION || node->child->kind == CN_AST_STATIC_ASSERT) {
             cn__emit_str_lit(e, ";");
             cn__emit_newline(e);
         }
@@ -14967,6 +15151,18 @@ CNDEF void cn__emit_function(Cn_Emitter *e, Cn_Ast_Function *node) {
     cn__emit_str_lit(e, " ");
     cn_emit(e, node->block);
     cn__emit_newline(e);
+}
+
+CNDEF void cn__emit_static_assert(Cn_Emitter *e, Cn_Ast_Static_Assert *node) {
+    cn__emit_str_lit(e, "_Static_assert(");
+    cn_emit(e, node->expression);
+
+    if (node->message != NULL) {
+        cn__emit_str_lit(e, ", ");
+        cn_emit(e, node->message);
+    }
+
+    cn__emit_str_lit(e, ")");
 }
 
 CNDEF void cn__emit_block(Cn_Emitter *e, Cn_Ast_Block *node) {
@@ -14997,7 +15193,7 @@ CNDEF void cn__emit_block_item(Cn_Emitter *e, Cn_Ast_Block_Item *node) {
     cn_emit(e, node->declaration_or_statement);
 
     // End declaration with semicolon.
-    if (node->declaration_or_statement->kind == CN_AST_DECLARATION) {
+    if (node->declaration_or_statement->kind == CN_AST_DECLARATION || node->declaration_or_statement->kind == CN_AST_STATIC_ASSERT) {
         cn__emit_str_lit(e, ";");
     }
 }
@@ -15387,6 +15583,25 @@ CNDEF void cn__emit_sizeof_expression(Cn_Emitter *e, Cn_Ast_Sizeof *node) {
     cn__emit_str_lit(e, "sizeof(");
     cn_emit(e, node->target);
     cn__emit_str_lit(e, ")");
+}
+
+CNDEF void cn__emit_type_equals(Cn_Emitter *e, Cn_Ast_Type_Equals *node) {
+    // Not typechecked yet, emitted as written, so it can be parsed again.
+    if (node->type == NULL) {
+        cn__emit_str_lit(e, "__cn_type_equals(");
+        cn_emit(e, node->expression);
+        cn__emit_str_lit(e, ", ");
+        cn_emit(e, node->type_name);
+        cn__emit_str_lit(e, ")");
+        return;
+    }
+
+    // Otherwise folded to its value, since C compilers don't know this builtin.
+    if (node->flags & CN_AST_TYPE_EQUALS_IS_TRUE) {
+        cn__emit_str_lit(e, "1");
+    } else {
+        cn__emit_str_lit(e, "0");
+    }
 }
 
 CNDEF void cn__emit_ternary(Cn_Emitter *e, Cn_Ast_Ternary *node) {
@@ -16135,6 +16350,14 @@ CNDEF Cn_Ast_External_Declaration *cn_parse_external_declaration(Cn_Lexer *lexer
         return cn_ast_new(node);
     }
 
+    // Static assert case.
+    if (cn_lexer_expect(lexer, CN_TOKEN_STATIC_ASSERT)) {
+        Cn_Ast_Static_Assert *assertion = cn_parse_static_assert(lexer);
+        if (assertion == NULL) goto error;
+
+        node.child = cn_ast_upcast(assertion);
+    }
+
 #ifdef CN_GNU
     // File scope asm, only basic asm without qualifiers is allowed, same as GCC.
     if (cn_lexer_expect(lexer, CN_TOKEN_GNU_ASM)) {
@@ -16341,6 +16564,40 @@ CNDEF Cn_Ast_Node *cn_parse_finish_declaration(Cn_Lexer *lexer, Cn_Ast_Nodes att
     //     // if (!ok) goto error;
 
     Cn_Ast_Node *parent = cn_ast_new(node);
+    return parent;
+
+error:
+    CN__TRACE_ERROR;
+    *lexer = original_state;
+    return NULL;
+}
+
+CNDEF Cn_Ast_Static_Assert *cn_parse_static_assert(Cn_Lexer *lexer) {
+    Cn_Lexer original_state = *lexer;
+
+    Cn_Ast_Static_Assert node = { .kind = CN_AST_STATIC_ASSERT, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
+
+    if (!cn_parse_expect(lexer, CN_TOKEN_STATIC_ASSERT)) goto error;
+    if (!cn_parse_expect(lexer, CN_TOKEN_PARAN_OPEN)) goto error;
+
+    node.expression = cn_parse_expression(lexer, 0, CN_NO_COMMA_OPERATOR);
+    if (node.expression == NULL) goto error;
+
+    if (cn_parse_optional(lexer, CN_TOKEN_COMMA)) {
+        node.message = cn_parse_string(lexer);
+        if (node.message == NULL) goto error;
+    }
+
+    if (!cn_parse_expect(lexer, CN_TOKEN_PARAN_CLOSE)) goto error;
+    if (!cn_parse_expect(lexer, CN_TOKEN_SEMICOLON)) goto error;
+
+    // TODO: Later replace with a better way to construct ast source lengths.
+    node.src.length = cn_source_dist(&node.src, &cn_lexer_token(lexer).src);
+
+    Cn_Ast_Static_Assert *parent = cn_ast_new(node);
+
+    if (!cn_analyze_static_assert(parent)) goto error;
+
     return parent;
 
 error:
@@ -16566,6 +16823,16 @@ CNDEF Cn_Ast_Block_Item *cn_parse_block_item(Cn_Lexer *lexer) {
     Cn_Lexer original_state = *lexer;
 
     Cn_Ast_Block_Item node = { .kind = CN_AST_BLOCK_ITEM, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
+
+    // Static assertion is a declaration, but it can't be prefixed by anything.
+    // Basically treating it a little bit uniquely.
+    if (cn_lexer_expect(lexer, CN_TOKEN_STATIC_ASSERT)) {
+        Cn_Ast_Static_Assert *assertion = cn_parse_static_assert(lexer);
+        if (assertion == NULL) goto error;
+
+        node.declaration_or_statement = cn_ast_upcast(assertion);
+        return cn_ast_new(node);
+    }
 
     // We assume we deal with declaration first. If not, we will have to reparse a little.
     // Thats the best way I see to deal with declaration vs. statement ambiguity without going
@@ -17283,6 +17550,11 @@ CNDEF Cn_Ast_Node *cn_parse_expression_leaf(Cn_Lexer *lexer, Cn_Parse_Expression
         return expression;
     }
 
+    // Handling library builtin '__cn_type_equals'.
+    if (cn_lexer_expect(lexer, CN_TOKEN_CN_TYPE_EQUALS)) {
+        return cn_ast_upcast(cn_parse_type_equals(lexer));
+    }
+
     // Handling sizeof expression.
     if (cn_lexer_expect(lexer, CN_TOKEN_SIZEOF)) {
         Cn_Ast_Sizeof node = { .kind = CN_AST_SIZEOF, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
@@ -17374,6 +17646,33 @@ CNDEF Cn_Ast_Node *cn_parse_expression_leaf(Cn_Lexer *lexer, Cn_Parse_Expression
     node.literal = literal;
 
     Cn_Ast_Node *parent = cn_ast_new(node);
+    return parent;
+
+error:
+    CN__TRACE_ERROR;
+    *lexer = original_state;
+    return NULL;
+}
+
+CNDEF Cn_Ast_Type_Equals *cn_parse_type_equals(Cn_Lexer *lexer) {
+    Cn_Lexer original_state = *lexer;
+
+    Cn_Ast_Type_Equals node = { .kind = CN_AST_TYPE_EQUALS, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
+
+    if (!cn_parse_expect(lexer, CN_TOKEN_CN_TYPE_EQUALS)) goto error;
+    if (!cn_parse_expect(lexer, CN_TOKEN_PARAN_OPEN)) goto error;
+
+    node.expression = cn_parse_expression(lexer, 0, CN_NO_COMMA_OPERATOR);
+    if (node.expression == NULL) goto error;
+
+    if (!cn_parse_expect(lexer, CN_TOKEN_COMMA)) goto error;
+
+    node.type_name = cn_parse_type_name(lexer);
+    if (node.type_name == NULL) goto error;
+
+    if (!cn_parse_expect(lexer, CN_TOKEN_PARAN_CLOSE)) goto error;
+
+    Cn_Ast_Type_Equals *parent = cn_ast_new(node);
     return parent;
 
 error:
@@ -20436,6 +20735,11 @@ static Cn_Ast_Member_Info cn__ast_function_members[] = {
     { "block",                  offsetof(Cn_Ast_Function, block),                  CN_AST_MEMBER_INFO_NODE },
 };
 
+static Cn_Ast_Member_Info cn__ast_static_assert_members[] = {
+    { "expression", offsetof(Cn_Ast_Static_Assert, expression), CN_AST_MEMBER_INFO_NODE },
+    { "message",    offsetof(Cn_Ast_Static_Assert, message),    CN_AST_MEMBER_INFO_NODE },
+};
+
 static Cn_Ast_Member_Info cn__ast_block_members[] = {
     { "attribute_specifiers", offsetof(Cn_Ast_Block, attribute_specifiers), CN_AST_MEMBER_INFO_NODES },
     { "block_items",          offsetof(Cn_Ast_Block, block_items),          CN_AST_MEMBER_INFO_NODES },
@@ -20548,6 +20852,12 @@ static Cn_Ast_Member_Info cn__ast_compound_members[] = {
 static Cn_Ast_Member_Info cn__ast_sizeof_expression_members[] = {
     { "type",   offsetof(Cn_Ast_Sizeof, type),   CN_AST_MEMBER_INFO_TYPE },
     { "target", offsetof(Cn_Ast_Sizeof, target), CN_AST_MEMBER_INFO_NODE },
+};
+
+static Cn_Ast_Member_Info cn__ast_type_equals_members[] = {
+    { "type",       offsetof(Cn_Ast_Type_Equals, type),       CN_AST_MEMBER_INFO_TYPE },
+    { "expression", offsetof(Cn_Ast_Type_Equals, expression), CN_AST_MEMBER_INFO_NODE },
+    { "type_name",  offsetof(Cn_Ast_Type_Equals, type_name),  CN_AST_MEMBER_INFO_NODE },
 };
 
 static Cn_Ast_Member_Info cn__ast_ternary_members[] = {
@@ -20787,6 +21097,11 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
         .members = cn__ast_function_members, .members_count = CN_ARRAY_LENGTH(cn__ast_function_members),
         .emit_func = cn__emit_function,
     },
+    [CN_AST_STATIC_ASSERT] = {
+        .name = "static_assert", .size = sizeof(Cn_Ast_Static_Assert),
+        .members = cn__ast_static_assert_members, .members_count = CN_ARRAY_LENGTH(cn__ast_static_assert_members),
+        .emit_func = cn__emit_static_assert,
+    },
     [CN_AST_BLOCK] = {
         .name = "block", .size = sizeof(Cn_Ast_Block),
         .members = cn__ast_block_members, .members_count = CN_ARRAY_LENGTH(cn__ast_block_members),
@@ -20886,6 +21201,11 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
         .name = "sizeof_expression", .size = sizeof(Cn_Ast_Sizeof),
         .members = cn__ast_sizeof_expression_members, .members_count = CN_ARRAY_LENGTH(cn__ast_sizeof_expression_members),
         .emit_func = cn__emit_sizeof_expression,
+    },
+    [CN_AST_TYPE_EQUALS] = {
+        .name = "type_equals", .size = sizeof(Cn_Ast_Type_Equals),
+        .members = cn__ast_type_equals_members, .members_count = CN_ARRAY_LENGTH(cn__ast_type_equals_members),
+        .emit_func = cn__emit_type_equals,
     },
     [CN_AST_TERNARY] = {
         .name = "ternary", .size = sizeof(Cn_Ast_Ternary),
@@ -21109,6 +21429,9 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
                                 - Integer suffixes 'l', 'L', 'u', 'U' now used in typechecking.
                                 - Large signed integer literals are casted to unsigned with a warning diagnostic.
                             Fixed `cn__analyze_evaluate_binary` AND shortcircuit logic bug.
+                            Added `_Static_assert` support at file and block scope, with optional message, see `cn_parse_static_assert` and `cn_analyze_static_assert`.
+                            Added `__cn_type_equals(expression, type_name)` library builtin, integer constant expression comparing types with `cn_type_equals`.
+                                - From now on `__CNOTES__` macro guard will be used to hide builtins from other static analyzers.
         0.3.0 (2026-11-27)  Revised whole documentation throughout public API:
                                 - All items now contain entries.
                                 - All items now contain `SINCE` tag, marking when entry was added.

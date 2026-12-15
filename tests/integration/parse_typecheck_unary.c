@@ -17,6 +17,8 @@ void main() {
     i = -(*(&c));
     *arr;
     *func;
-    &arr;
-    &func;
+#ifdef __CNOTES__
+    _Static_assert(__cn_type_equals(&arr, int (*)[5]));
+    _Static_assert(__cn_type_equals(&func, void (*)(void)));
+#endif // __CNOTES__
 }
