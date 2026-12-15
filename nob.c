@@ -116,7 +116,7 @@ bool build_proc_spawn(Build_Proc *p, Nob_Cmd *cmd, const char *stdout_path) {
 
     Nob_Fd fdout = NOB_INVALID_FD;
     if (stdout_path != NULL) {
-        fdout = nob_fd_open_for_write(stdout_path)
+        fdout = nob_fd_open_for_write(stdout_path);
         if (fdout == NOB_INVALID_FD) return false;
     }
 
