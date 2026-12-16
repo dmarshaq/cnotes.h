@@ -11217,7 +11217,19 @@ CNDEF Cn_Ast_Attribute *cn_get_attribute_info(Cn_Ast_Nodes attribute_specifiers,
         Cn_Ast_Attribute_Specifier *attribute_specifier = cn_ast_as(Attribute_Specifier, attribute_specifiers.ptrs[i]);
         for (int64_t j = 0; j < attribute_specifier->attributes.length; j++) {
             Cn_Ast_Attribute *attribute = cn_ast_as(Attribute, attribute_specifier->attributes.ptrs[j]);
-            if (cn_str_equals(&attribute->identifier->name, &attribute_name)) {
+            Cn_String found_attribute_name = attribute->identifier->name;
+
+            #ifdef CN_GNU
+            if (attribute_specifier->flags & CN_AST_ATTRIBUTE_SPECIFIER_IS_GNU) {
+                // Stripping `__` from both sides, for `__name__` spelling.
+                if (found_attribute_name.length > 4 &&  cn_str_starts_with(found_attribute_name, CN_STR_LIT("__")) && cn_str_ends_with(found_attribute_name, CN_STR_LIT("__"))) {
+                    found_attribute_name = cn_str_substring(found_attribute_name, 2, found_attribute_name.length - 2);
+                }
+
+            }
+            #endif
+
+            if (cn_str_equals(&found_attribute_name, &attribute_name)) {
                 if (owner != NULL) *owner = attribute_specifier;
                 if (index != NULL) *index = j;
                 return attribute;
@@ -12533,6 +12545,12 @@ CNDEF bool cn__analyze_complete_tag(Cn_Ast_Node *tag_specifier, Cn_Binding_Idx b
 
 #define CN__ALIGN_UP(x, a) (((x) + (a) - 1) & ~((a) - 1))
 
+typedef enum {
+    CN__ALIGNMENT_NATURAL = 0,
+    CN__ALIGNMENT_PACKED  = 1
+} Cn__Alignment_Policy;
+
+
 /**
  * Analyzes member declarations of either struct or union.
  *
@@ -12544,6 +12562,11 @@ CNDEF bool cn__analyze_complete_tag(Cn_Ast_Node *tag_specifier, Cn_Binding_Idx b
  * PARAM member_declarations: 
  *
  *      Input ast nodes of member declarations.
+ *
+ * PARAM align_policy:
+ *
+ *      What policy should be applied to the whole struct type alignment.
+ *      Natural keeps default alignment, packed sets every alignment to 1.
  *
  * PARAM alignment      [out]: 
  *
@@ -12572,7 +12595,7 @@ CNDEF bool cn__analyze_complete_tag(Cn_Ast_Node *tag_specifier, Cn_Binding_Idx b
  * 
  * RETURNS: `true` on success, `false` on failure.
  */
-CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declarations, int64_t *alignment, int64_t *size, Cn_Type_Member **members, int64_t *members_length) {
+CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declarations, Cn__Alignment_Policy align_policy, int64_t *alignment, int64_t *size, Cn_Type_Member **members, int64_t *members_length) {
     CN_ASSERT(kind == CN_AST_STRUCT_SPECIFIER || kind == CN_AST_UNION_SPECIFIER);
 
     int64_t mark = cn_array_list_length(&cn__tu_data->type_member_list);
@@ -12584,6 +12607,13 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
     for (int64_t i = 0; i < member_declarations.length; i++) {
         Cn_Ast_Member_Declaration *member_decl = cn_ast_as(Member_Declaration, member_declarations.ptrs[i]);
 
+        Cn__Alignment_Policy member_decl_policy = align_policy;
+
+        // Trying to find packed attribute to adjust policy.
+        if (cn_get_attribute(member_decl->attribute_specifiers, CN_STR_LIT("packed")) != NULL) {
+            member_decl_policy = CN__ALIGNMENT_PACKED;
+        }
+
         // No declarators, meaning unnamed member.
         if (member_decl->member_declarators.length == 0) {
 
@@ -12594,12 +12624,21 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
 
             // Flatenning case.
             if (is_anonymous_struct_or_union) {
+
+                Cn_Ast_Struct_Specifier *struct_spec = cn_ast_as(Struct_Specifier, member_decl->specifier_qualifier->type_specifier);
+
+                // Trying to find packed attribute, this time on the struct specifier to adjust policy.
+                if (cn_get_attribute(struct_spec->attribute_specifiers, CN_STR_LIT("packed")) != NULL) {
+                    member_decl_policy = CN__ALIGNMENT_PACKED;
+                }
+
                 int64_t anonymous_alignment;
                 int64_t anonymous_size;
                 int64_t anonymous_members_length;
                 bool ok = cn__analyze_members(
-                        member_decl->specifier_qualifier->type_specifier->kind, 
-                        cn_ast_as(Struct_Specifier, member_decl->specifier_qualifier->type_specifier)->member_declarations,
+                        struct_spec->kind, 
+                        struct_spec->member_declarations,
+                        member_decl_policy,
                         &anonymous_alignment, 
                         &anonymous_size,
                         NULL, 
@@ -12608,9 +12647,6 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
 
                 if (!ok) goto error;
                 
-                // @TODO: Apply alignment policies, packed, alignas, etc...
-                // on anonymous_alignment.
-
                 // Getting offset at which the flattened members should start.
                 int64_t added_offset = 0;
                 switch (kind) {
@@ -12641,6 +12677,7 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
 
             if (cn_analyze_to_type(member_decl->specifier_qualifier->qualifiers, member_decl->specifier_qualifier->type_specifier) == NULL) 
                 goto error;
+
             cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, member_decl, CN_DC_MISSING_DECLARATOR, "Member declaration doesn't declare anything.");
             continue;
         }
@@ -12648,6 +12685,16 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
         // New Cn_Type_Member is created per each declarator.
         for (int64_t j = 0; j < member_decl->member_declarators.length; j++) {
             Cn_Ast_Member_Declarator *declarator = cn_ast_as(Member_Declarator, member_decl->member_declarators.ptrs[j]);
+
+            Cn__Alignment_Policy declarator_policy = member_decl_policy;
+
+#ifdef CN_GNU
+            // Trying to find packed attribute to adjust policy,
+            // those are only there under CN_GNU.
+            if (cn_get_attribute(declarator->attribute_specifiers, CN_STR_LIT("packed")) != NULL) {
+                declarator_policy = CN__ALIGNMENT_PACKED;
+            }
+#endif // CN_GNU
 
             Cn_Type_Member member = {0};
             
@@ -12667,9 +12714,12 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
 
             member.name = cn__ast_permanent_save_string(cn_ast_as(Identifier, identifier)->name);
 
-            // 3. Getting member offset.
-            // @TODO: Apply alignment policies, packed, alignas, etc...
-            member.alignment = member.type->align;
+            // 3. Getting member alignment.
+            if (declarator_policy == CN__ALIGNMENT_PACKED) {
+                member.alignment = 1;
+            } else {
+                member.alignment = member.type->align;
+            }
 
             // 4. Getting member offset.
             switch (kind) {
@@ -12699,7 +12749,11 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
 
     *members_length = length;
 
-    *alignment = max_alignment;
+    if (align_policy == CN__ALIGNMENT_PACKED) {
+        *alignment = 1;
+    } else {
+        *alignment = max_alignment;
+    }
 
     switch (kind) {
         case CN_AST_STRUCT_SPECIFIER:
@@ -12784,9 +12838,16 @@ CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_declarat
         Cn_Type_Member *members;
         int64_t         members_length;
 
+        // Trying to find packed attribute to adjust policy.
+        Cn__Alignment_Policy align_policy = CN__ALIGNMENT_NATURAL;
+        if (cn_get_attribute(struct_spec->attribute_specifiers, CN_STR_LIT("packed")) != NULL) {
+            align_policy = CN__ALIGNMENT_PACKED;
+        }
+
         bool ok = cn__analyze_members(
                 CN_AST_STRUCT_SPECIFIER, 
-                struct_spec->member_declarations, 
+                struct_spec->member_declarations,
+                align_policy,
                 &alignment,
                 &size,
                 &members,
@@ -12859,10 +12920,17 @@ CNDEF Cn_Type *cn__analyze_type_from_union(Cn_Ast_Node *ts, bool is_in_declarati
         int64_t         size;
         Cn_Type_Member *members;
         int64_t         members_length;
+        
+        // Trying to find packed attribute to adjust policy.
+        Cn__Alignment_Policy align_policy = CN__ALIGNMENT_NATURAL;
+        if (cn_get_attribute(union_spec->attribute_specifiers, CN_STR_LIT("packed")) != NULL) {
+            align_policy = CN__ALIGNMENT_PACKED;
+        }
 
         bool ok = cn__analyze_members(
                 CN_AST_UNION_SPECIFIER, 
-                union_spec->member_declarations, 
+                union_spec->member_declarations,
+                align_policy,
                 &alignment,
                 &size,
                 &members,
