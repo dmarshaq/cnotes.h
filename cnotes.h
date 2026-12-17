@@ -1875,6 +1875,7 @@ typedef enum {
     CN_TOKEN_BREAK,
     CN_TOKEN_RETURN,
     CN_TOKEN_SIZEOF,
+    CN_TOKEN_ALIGNOF,
     CN_TOKEN_INLINE,
     CN_TOKEN_CASE,
     CN_TOKEN_DEFAULT,
@@ -2132,11 +2133,16 @@ typedef enum {
 
     CN_TYPE_ARRAY_VARIABLE     = 0x20,
     CN_TYPE_ARRAY_UNSPECIFIED  = 0x40,
+
+    CN_TYPE_STRUCT_HAS_FAM     = 0x20,
 } Cn_Type_Flags;
 
 /**
  * Type kinds, list of all interned type kinds that are constructed from 
  * abstract syntax tree during analysis.
+ *
+ * @TODO: Future me, figure out a way to remove CN_QUALIFIED, it is a root of all evil
+ * in this type system, even worse then CN_OPAQUE.
  *
  * SINCE: 0.3.0
  */
@@ -3084,6 +3090,7 @@ typedef enum {
     CN_AST_CAST,
     CN_AST_COMPOUND,
     CN_AST_SIZEOF,
+    CN_AST_ALIGNOF,
     CN_AST_OFFSETOF,
     CN_AST_TYPE_EQUALS,
     CN_AST_TERNARY,
@@ -3890,6 +3897,18 @@ typedef struct { CN_AST_BASE;
 } Cn_Ast_Sizeof;
 
 /**
+ * `_Alignof` expression.
+ *
+ * MEMBER target: `Type_Name` node or expression.
+ *
+ * SINCE: 0.4.0
+ */
+typedef struct { CN_AST_BASE;
+    Cn_Type     *type;
+    Cn_Ast_Node *target;
+} Cn_Ast_Alignof;
+
+/**
  * `__builtin_offsetof` builtin.
  *
  * NOTE: Once typechecked it will store offsetof result
@@ -4420,6 +4439,7 @@ typedef enum {
     CN_DC_STATIC_ASSERTION_FAILED,
     CN_DC_MISSING_DECLARATOR,
     CN_DC_INVALID_DESIGNATOR,
+    CN_DC_INVALID_FAM,
     CN__DC_COUNT,
 } Cn_Diagnostic_Code;
 
@@ -5685,38 +5705,39 @@ typedef enum {
  *
  * ```
  *  expression
- *          : binary_expression
- *          | function_expression
- *          | access_expression
- *          | unary_expression
- *          | cast_expression
- *          | compound_literal
- *          | sizeof_expression
- *          | primary_expression
- *          | ternary_expression
- *          | assignment_expression
- *          | postfix_expression
+ *          : binary
+ *          | call
+ *          | access
+ *          | unary
+ *          | cast
+ *          | compound
+ *          | sizeof
+ *          | alignof
+ *          | primary
+ *          | ternary
+ *          | assignment
+ *          | postfix
  *          | offsetof
  *          | type_equals
  *          ;
  *
- *  binary_expression
+ *  binary
  *          : expression binary_operator expression
  *          | expression '[' expression ']'
  *          | function_expression
  *          | access_expression
  *          ;
  *
- *  function_expression
+ *  call
  *          : expression '(' argument_list? ')'
  *          ;
  *
- *  access_expression
+ *  access
  *          : expression '.' identifier
  *          | expression '->' identifier
  *          ;
  *  
- *  unary_expression
+ *  unary
  *          : cast_expression
  *          | '(' expression ')'
  *          | sizeof_expression
@@ -5724,7 +5745,7 @@ typedef enum {
  *          | gnu_extensions expression
  *          ;
  *
- *  cast_expression
+ *  cast
  *          : '(' type_name ')' expression
  *          | compound
  *          ;
@@ -5733,27 +5754,32 @@ typedef enum {
  *          : '(' type_name ')' designations
  *          ;
  *
- *  sizeof_expression
+ *  sizeof
  *          : 'sizeof' expression
  *          | 'sizeof' '(' type_name ')'
  *          ;
  *
- *  primary_expression
+ *  alignof
+ *          : '_Alignof' expression
+ *          | '_Alignof' '(' type_name ')'
+ *          ;
+ *
+ *  primary
  *          : identifier
  *          | integer
  *          | float
  *          | string
  *          ;
  *
- *  ternary_expression
+ *  ternary
  *          : expression '?' expression ':' expression
  *          ;
  *
- *  assignment_expression
+ *  assignment
  *          : expression assignment_operator expression
  *          ;
  *
- *  postfix_expression
+ *  postfix
  *          : expression '++'
  *          | expression '--'
  *          ;
@@ -9127,6 +9153,7 @@ const Cn_Token_Literal CN_KEYWORD_TOKENS[] = {
     { CN_TOKEN_BREAK,           CN_STR_BUFFER("break") },
     { CN_TOKEN_RETURN,          CN_STR_BUFFER("return") },
     { CN_TOKEN_SIZEOF,          CN_STR_BUFFER("sizeof") },
+    { CN_TOKEN_ALIGNOF,         CN_STR_BUFFER("_Alignof") },
     { CN_TOKEN_INLINE,          CN_STR_BUFFER("inline") },
     { CN_TOKEN_CASE,            CN_STR_BUFFER("case") },
     { CN_TOKEN_DEFAULT,         CN_STR_BUFFER("default") },
@@ -9156,6 +9183,7 @@ const Cn_Token_Literal CN_KEYWORD_TOKENS[] = {
     { CN_TOKEN_GNU_TYPEOF,      CN_STR_BUFFER("__typeof__") },
 #endif
 
+    // Alternative spellings.
     { CN_TOKEN_RESTRICT,        CN_STR_BUFFER("__restrict") },
     { CN_TOKEN_RESTRICT,        CN_STR_BUFFER("__restrict__") },
     { CN_TOKEN_INLINE,          CN_STR_BUFFER("__inline") },
@@ -9164,6 +9192,8 @@ const Cn_Token_Literal CN_KEYWORD_TOKENS[] = {
     { CN_TOKEN_VOLATILE,        CN_STR_BUFFER("__volatile__") },
     { CN_TOKEN_SIGNED,          CN_STR_BUFFER("__signed") },
     { CN_TOKEN_SIGNED,          CN_STR_BUFFER("__signed__") },
+    { CN_TOKEN_ALIGNOF,         CN_STR_BUFFER("__alignof") },
+    { CN_TOKEN_ALIGNOF,         CN_STR_BUFFER("__alignof__") },
 };
 
 const Cn_Token_Literal CN_LITERAL_TOKENS[] = {
@@ -9815,6 +9845,7 @@ CNDEF const char *cn_token_kind_name(Cn_Token_Kind kind) {
         case CN_TOKEN_BREAK:            return "break";
         case CN_TOKEN_RETURN:           return "return";
         case CN_TOKEN_SIZEOF:           return "sizeof";
+        case CN_TOKEN_ALIGNOF:          return "_Alignof";
         case CN_TOKEN_INLINE:           return "inline";
         case CN_TOKEN_CASE:             return "case";
         case CN_TOKEN_DEFAULT:          return "default";
@@ -9832,7 +9863,7 @@ CNDEF const char *cn_token_kind_name(Cn_Token_Kind kind) {
         case CN_TOKEN_NORETURN:         return "_Noreturn";
         case CN_TOKEN_ATOMIC:           return "_Atomic";
 
-        // TEMPORARY: GNU keywords.
+        // GNU keywords.
 #ifdef CN_GNU
         case CN_TOKEN_GNU_ASM:          return "asm";
         case CN_TOKEN_GNU_EXTENSION:    return "__extension__";
@@ -11414,6 +11445,7 @@ const Cn_String CN_DIAGNOSTIC_CODES[CN__DC_COUNT] = {
     [CN_DC_STATIC_ASSERTION_FAILED]         = CN_STR_BUFFER("Static assertion failed"),
     [CN_DC_MISSING_DECLARATOR]              = CN_STR_BUFFER("Missing declarator"),
     [CN_DC_INVALID_DESIGNATOR]              = CN_STR_BUFFER("Invalid designator"),
+    [CN_DC_INVALID_FAM]                     = CN_STR_BUFFER("Invalid flexible array member"),
 };
 
 Cn_Diagnostic_Level cn_diagnostic_min_level = CN_DIAGNOSTIC_INFO;
@@ -12327,7 +12359,13 @@ CNDEF Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
         case CN_AST_TYPE_DOUBLE:
             type.kind   = CN_FLOAT;
             type.flags |= CN_TYPE_COMPLETE;
-            type.size   = sizeof(double);
+
+            switch (prim->width) {
+                default:
+                case CN_AST_TYPE_WIDTH_NONE:      type.size = sizeof(double);       break;
+                case CN_AST_TYPE_WIDTH_LONG:      type.size = sizeof(long double);  break;
+            }
+
             type.align  = type.size;
             break;
  
@@ -12676,6 +12714,10 @@ typedef enum {
  *
  *      Same as `members` param, except it used for length output, and it always outputs.
  *
+ * PARAM: has_fam       [out]:
+ *
+ *      Outputs `true` if struct has flexbile array member.
+ *
  * IMPORTANT: This function utilizes `type_member_list` to temporary store analyzed
  * member info, once type is finalized contents are copied into actual storage.
  *
@@ -12685,17 +12727,23 @@ typedef enum {
  * 
  * RETURNS: `true` on success, `false` on failure.
  */
-CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declarations, Cn__Alignment_Policy align_policy, int64_t *alignment, int64_t *size, Cn_Type_Member **members, int64_t *members_length) {
+CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declarations, Cn__Alignment_Policy align_policy, int64_t *alignment, int64_t *size, Cn_Type_Member **members, int64_t *members_length, bool *has_fam) {
     CN_ASSERT(kind == CN_AST_STRUCT_SPECIFIER || kind == CN_AST_UNION_SPECIFIER);
 
     int64_t mark = cn_array_list_length(&cn__tu_data->type_member_list);
     
-    int64_t pre_offset = 0; // Tracking previous offset.
-    int64_t pre_size   = 0; // Tracking previous size.
+    int64_t pre_offset    = 0; // Tracking previous offset.
+    int64_t pre_size      = 0; // Tracking previous size.
     int64_t max_alignment = 1;
     int64_t max_size      = 0;
+    bool    fam           = false;
     for (int64_t i = 0; i < member_declarations.length; i++) {
         Cn_Ast_Member_Declaration *member_decl = cn_ast_as(Member_Declaration, member_declarations.ptrs[i]);
+
+        if (fam) {
+            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, member_decl, CN_DC_INVALID_FAM, "Cannot have member declaration after flexible array memeber.");
+            goto error;
+        }
 
         Cn__Alignment_Policy member_decl_policy = align_policy;
 
@@ -12725,6 +12773,7 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
                 int64_t anonymous_alignment;
                 int64_t anonymous_size;
                 int64_t anonymous_members_length;
+                bool    anonymous_has_fam;
                 bool ok = cn__analyze_members(
                         struct_spec->kind, 
                         struct_spec->member_declarations,
@@ -12732,10 +12781,13 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
                         &anonymous_alignment, 
                         &anonymous_size,
                         NULL, 
-                        &anonymous_members_length
+                        &anonymous_members_length,
+                        &anonymous_has_fam
                         );
 
                 if (!ok) goto error;
+
+                if (anonymous_has_fam) fam = true;
                 
                 // Getting offset at which the flattened members should start.
                 int64_t added_offset = 0;
@@ -12765,8 +12817,16 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
                 continue;
             } 
 
-            if (cn_analyze_to_type(member_decl->specifier_qualifier->qualifiers, member_decl->specifier_qualifier->type_specifier) == NULL) 
-                goto error;
+            Cn_Type *type = cn_analyze_to_type(member_decl->specifier_qualifier->qualifiers, member_decl->specifier_qualifier->type_specifier);
+            if (type == NULL) goto error;
+            
+#ifdef CN_GNU
+            // Checking if that is struct type, and if it contains fam, if so marking this struct to contain fam too.
+            type = cn_type_unqualified(type);
+            if (type->kind == CN_STRUCT && type->flags & CN_TYPE_STRUCT_HAS_FAM) {
+                fam = true;
+            }
+#endif // CN_GNU
 
             cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, member_decl, CN_DC_MISSING_DECLARATOR, "Member declaration doesn't declare anything.");
             continue;
@@ -12791,10 +12851,51 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
             // 1. Getting member type.
             member.type = cn_analyze_to_type(member_decl->specifier_qualifier->qualifiers, member_decl->specifier_qualifier->type_specifier, .declarator = declarator->declarator);
             if (member.type == NULL) goto error;
+
+            Cn_Type *unqualified_member_type = cn_type_unqualified(member.type);
  
-            if (!(member.type->flags & CN_TYPE_COMPLETE)) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INCOMPLETE_TYPE, "Cannot have incomplete member type in struct definition.");
-                goto error;
+            int64_t type_align = unqualified_member_type->align;
+            int64_t type_size  = unqualified_member_type->size;
+
+            if (!(unqualified_member_type->flags & CN_TYPE_COMPLETE)) {
+
+                // FAM case:
+                // 1. There should be at least one more member.
+                // 2. It must be the last member.
+                // 3. It's not allowed in unions.
+                // 4. The struct with FAM cannot be member of another struct 
+                //    (GNU allows if that member is also last, but prints warning).
+                //
+                // Basically rules 2 and 4 are both solved using flag on struct specifier.
+                // Rule 1 and 3 are checked right here.
+                // type_align and type_size are both set to the FAM's underlying type.
+                // meaning its underlying type must be complete.
+                if (unqualified_member_type->kind == CN_ARRAY) {
+                    Cn_Type *unqual_element_t = cn_type_unqualified(unqualified_member_type->array.element_type);
+
+                    if (!(unqual_element_t->flags & CN_TYPE_COMPLETE)) {
+                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INCOMPLETE_TYPE, "Cannot have incomplete flexible array member element type in struct definition.");
+                        goto error;
+                    }
+
+                    if ((cn_array_list_length(&cn__tu_data->type_member_list) - mark) == 0) {
+                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INVALID_FAM, "Cannot have flexible array member be the only member.");
+                        goto error;
+                    }
+
+                    if (kind == CN_AST_UNION_SPECIFIER) {
+                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INVALID_FAM, "Cannot have flexible array member in the union.");
+                        goto error;
+                    }
+
+                    type_align = unqual_element_t->align;
+                    type_size  = 0;
+
+                    fam = true;
+                } else {
+                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INCOMPLETE_TYPE, "Cannot have incomplete member type in struct definition.");
+                    goto error;
+                }
             }
 
             // 2. Getting member name.
@@ -12808,7 +12909,7 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
             if (declarator_policy == CN__ALIGNMENT_PACKED) {
                 member.alignment = 1;
             } else {
-                member.alignment = member.type->align;
+                member.alignment = type_align;
             }
 
             // 4. Getting member offset.
@@ -12824,7 +12925,7 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
 
             // Preserving the offset and size for the next alignment calculation.
             pre_offset = member.offset;
-            pre_size   = member.type->size;
+            pre_size   = type_size;
 
             max_size = max_size < pre_size ? pre_size : max_size;
             max_alignment = max_alignment < member.alignment ? member.alignment : max_alignment;
@@ -12861,6 +12962,8 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
         memcpy(*members, cn__tu_data->type_member_list + mark, length * sizeof(Cn_Type_Member));
         cn_array_list_pop_multiple(&cn__tu_data->type_member_list, length);
     }
+
+    if (has_fam != NULL) *has_fam = fam;
 
     return true;
 
@@ -12927,6 +13030,7 @@ CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_declarat
         int64_t         size;
         Cn_Type_Member *members;
         int64_t         members_length;
+        bool            has_fam;
 
         // Trying to find packed attribute to adjust policy.
         Cn__Alignment_Policy align_policy = CN__ALIGNMENT_NATURAL;
@@ -12941,7 +13045,8 @@ CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_declarat
                 &alignment,
                 &size,
                 &members,
-                &members_length
+                &members_length,
+                &has_fam
                 );
 
         if (!ok) goto error;
@@ -12952,6 +13057,7 @@ CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_declarat
         struct_type->members_length  = members_length;
         struct_type->flags          |= CN_TYPE_COMPLETE;
 
+        if (has_fam) struct_type->flags |= CN_TYPE_STRUCT_HAS_FAM;
     }
 
     return type;
@@ -13024,7 +13130,8 @@ CNDEF Cn_Type *cn__analyze_type_from_union(Cn_Ast_Node *ts, bool is_in_declarati
                 &alignment,
                 &size,
                 &members,
-                &members_length
+                &members_length,
+                NULL
                 );
 
         if (!ok) goto error;
@@ -13253,7 +13360,7 @@ CNDEF Cn_Type *cn__analyze_type_apply_array(Cn_Type *result, Cn_Ast_Node *dd, bo
     // therefore we have incomplete array: '[]' case.
     if (arr->expression == NULL) {
         type.array.flags &= ~CN_TYPE_COMPLETE;
-        return cn__analyze_intern_type((Cn_Type *)&type);
+        return cn__analyze_intern_type(&type);
     }
  
     // Evaluate the constant length expression.
@@ -13264,7 +13371,7 @@ CNDEF Cn_Type *cn__analyze_type_apply_array(Cn_Type *result, Cn_Ast_Node *dd, bo
         // This is the case where expression inside '[...]' cannot be evaluated.
         // Therefore we have VLA.
         type.array.flags |= CN_TYPE_ARRAY_VARIABLE;
-        return cn__analyze_intern_type((Cn_Type *)&type);
+        return cn__analyze_intern_type(&type);
     }
  
     if (any.type->kind != CN_INTEGER) {
@@ -13274,7 +13381,13 @@ CNDEF Cn_Type *cn__analyze_type_apply_array(Cn_Type *result, Cn_Ast_Node *dd, bo
  
     int64_t length = cn_any_read_int(any);
  
-    if (length <= 0) {
+    bool illegal_array_length;
+#ifdef CN_GNU
+    illegal_array_length = length < 0;
+#else
+    illegal_array_length = length <= 0;
+#endif // CN_GNU
+    if (illegal_array_length) {
         cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, dd, CN_DC_INVALID_CONSTANT_EXPRESSION, "%"PRId64" length array resulting from constant expression in array declarator.", length);
         goto error;
     }
@@ -14155,8 +14268,9 @@ error:
 
 }
 
-CNDEF Cn_Type *cn__analyze_typecheck_sizeof(Cn_Ast_Node *node) {
-    CN_ASSERT(node->kind == CN_AST_SIZEOF);
+CNDEF Cn_Type *cn__analyze_typecheck_sizeof_alignof(Cn_Ast_Node *node) {
+    // Assumes Cn_Ast_Sizeof and Cn_Ast_Alignof have the same layout.
+    CN_ASSERT(node->kind == CN_AST_SIZEOF || node->kind == CN_AST_ALIGNOF);
 
     Cn_Ast_Node *child = (cn_ast_as(Sizeof, node)->target);
 
@@ -14177,26 +14291,25 @@ CNDEF Cn_Type *cn__analyze_typecheck_sizeof(Cn_Ast_Node *node) {
     if (operand == NULL) goto error;
 
     if (operand->kind == CN_FUNCTION) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot take 'sizeof' of a function type.");
+        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot take 'sizeof' nor 'alignof' a function type.");
         goto error;
     }
 
     if (operand->kind == CN_VOID) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot take 'sizeof' of a void type.");
+        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot take 'sizeof' nor 'alignof' of a void type.");
         goto error;
     }
 
     if (!(operand->flags & CN_TYPE_COMPLETE)) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_INCOMPLETE_TYPE, "Cannot take 'sizeof' of an incomplete type.");
+        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_INCOMPLETE_TYPE, "Cannot take 'sizeof' nor 'alignof' of an incomplete type.");
         goto error;
     }
 
-    return cn__analyze_intern_type((Cn_Type *)&CN_TYPE_SIZE);
+    return cn_ast_as(Sizeof, node)->type = cn__analyze_intern_type(&CN_TYPE_SIZE);
 
 error:
     CN__TRACE_ERROR;
     return NULL;
-
 }
 
 // Forward declaration, defined with the rest of initializer typechecking.
@@ -14658,14 +14771,10 @@ CNDEF Cn_Type *cn_analyze_typecheck_expression(void *expression) {
                 cn_ast_as(Cast, node)->type = result;
                 break;
             }
-        case CN_AST_SIZEOF:
-            {
-                result = cn__analyze_typecheck_sizeof(node);
-                cn_ast_as(Sizeof, node)->type = result;
-                break;
-            }
-        case CN_AST_OFFSETOF:       result = cn__analyze_typecheck_offsetof(node);    break;
-        case CN_AST_TYPE_EQUALS:    result = cn__analyze_typecheck_type_equals(node); break;
+        case CN_AST_ALIGNOF:
+        case CN_AST_SIZEOF:         result = cn__analyze_typecheck_sizeof_alignof(node);    break;
+        case CN_AST_OFFSETOF:       result = cn__analyze_typecheck_offsetof(node);          break;
+        case CN_AST_TYPE_EQUALS:    result = cn__analyze_typecheck_type_equals(node);       break;
         case CN_AST_TERNARY:
             {   
                 result = cn__analyze_typecheck_ternary(node);
@@ -15057,12 +15166,15 @@ CNDEF Cn_Any cn__analyze_evaluate_cast(Cn_Ast_Node *node, void *buffer) {
     return cn_any_convert(operand_value, target, buffer);
 }
 
-CNDEF Cn_Any cn__analyze_evaluate_sizeof(Cn_Ast_Node *node, void *buffer) {
+CNDEF Cn_Any cn__analyze_evaluate_sizeof_alignof(Cn_Ast_Node *node, void *buffer) {
+    // Assumes Cn_Ast_Alignof and Cn_Ast_Sizeof have the same layout.
     Cn_Type *rtype = cn_ast_as(Sizeof, node)->type; // size_t
     if (rtype == NULL) return (Cn_Any) {0};
 
     Cn_Ast_Node *child = (cn_ast_as(Sizeof, node)->target);
 
+    // @TODO: Future me, this is just repetition of the code from 
+    // typechecker, ideally that should be optimized?
     Cn_Type *operand_type;
     if (child->kind == CN_AST_TYPE_NAME) {
         Cn_Ast_Specifier_Qualifier *sq = (Cn_Ast_Specifier_Qualifier *)cn_ast_upcast((cn_ast_as(Type_Name, child)->specifier_qualifier));
@@ -15077,13 +15189,12 @@ CNDEF Cn_Any cn__analyze_evaluate_sizeof(Cn_Ast_Node *node, void *buffer) {
     }
 
     if (operand_type == NULL) return (Cn_Any) {0};
-
     operand_type = cn_type_unqualified(operand_type);
 
-    // AI: Generated.
     // Size of opaque is unknown, so it is not a constant.
     if (operand_type->kind == CN_OPAQUE) return (Cn_Any) {0};
 
+    // @TODO: Future me, is `operand_type->size < 0` check redundant?
     if (!(operand_type->flags & CN_TYPE_COMPLETE) || operand_type->size < 0) return (Cn_Any) {0};      
 
     Cn_Any result = { 
@@ -15091,7 +15202,11 @@ CNDEF Cn_Any cn__analyze_evaluate_sizeof(Cn_Ast_Node *node, void *buffer) {
         .data = buffer 
     };
 
-    cn_any_write_int(result, operand_type->size);
+    if (node->kind == CN_AST_SIZEOF)
+        cn_any_write_int(result, operand_type->size);
+    else
+        cn_any_write_int(result, operand_type->align);
+
     return result;
 }
 
@@ -15236,9 +15351,10 @@ CNDEF Cn_Any cn_analyze_evaluate_expression(void *expression, void *buffer) {
             {
                 return cn__analyze_evaluate_compound(node, buffer);
             }
+        case CN_AST_ALIGNOF:
         case CN_AST_SIZEOF:
             {
-                return cn__analyze_evaluate_sizeof(node, buffer);
+                return cn__analyze_evaluate_sizeof_alignof(node, buffer);
             }
         case CN_AST_OFFSETOF:
             {
@@ -18137,9 +18253,15 @@ CNDEF Cn_Ast_Node *cn_parse_expression_leaf(Cn_Lexer *lexer, Cn_Parse_Expression
         return cn_ast_upcast(cn_parse_offsetof(lexer));
     }
 
-    // Handling sizeof expression.
-    if (cn_lexer_expect(lexer, CN_TOKEN_SIZEOF)) {
-        Cn_Ast_Sizeof node = { .kind = CN_AST_SIZEOF, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
+    // Handling sizeof / alignof.
+    // Assumes Cn_Ast_Sizeof and Cn_Ast_Alignof have the same layout.
+    if (cn_lexer_expect(lexer, CN_TOKEN_SIZEOF) || cn_lexer_expect(lexer, CN_TOKEN_ALIGNOF)) {
+        Cn_Ast_Sizeof node = { 
+            .kind = cn_lexer_expect(lexer, CN_TOKEN_SIZEOF) ? CN_AST_SIZEOF : CN_AST_ALIGNOF, 
+            .loc  = cn_lexer_token(lexer).loc, 
+            .src  = cn_lexer_token(lexer).src 
+        };
+
         cn_lexer_next_token(lexer);
 
         if (cn_lexer_expect(lexer, CN_TOKEN_PARAN_OPEN)) {
