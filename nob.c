@@ -1595,7 +1595,7 @@ void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
     }
 
     // Comparing outputs against golden.
-    CSTR_BUFFER(expected_stdout_path, 64);
+    CSTR_BUFFER(expected_stdout_path, 128);
     CSTR_BUFFER_APPEND(expected_stdout_path, r->path);
     cut_file_extension(expected_stdout_path);
     CSTR_BUFFER_APPEND(expected_stdout_path, STDOUT_TXT_FILE_EXTENSION);
@@ -1607,7 +1607,7 @@ void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
     }
 
     if (r->emit) {
-        CSTR_BUFFER(expected_emit_path, 64);
+        CSTR_BUFFER(expected_emit_path, 128);
         CSTR_BUFFER_APPEND(expected_emit_path, r->path);
         cut_file_extension(expected_emit_path);
         CSTR_BUFFER_APPEND(expected_emit_path, EMIT_TXT_FILE_EXTENSION);

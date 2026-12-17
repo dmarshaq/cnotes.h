@@ -1880,7 +1880,12 @@ typedef enum {
     CN_TOKEN_DEFAULT,
     CN_TOKEN_COMPLEX,
     CN_TOKEN_IMAGINARY,
+
+    // Common extension builtins.
+    // NOTE: Later when library grows functionality
+    // could be implemented on user level.
     CN_TOKEN_STATIC_ASSERT,
+    CN_TOKEN_OFFSETOF,
 
     // Library builtins.
     CN_TOKEN_CN_TYPE_EQUALS,
@@ -2593,6 +2598,9 @@ CNDEF bool cn_any_is_empty(Cn_Any any);
 /**
  * Information that each scope has.
  *
+ * MEMBER function_name: If not empty it signifies that the scope
+ * is top level function scope.
+ *
  * SINCE: 0.3.0
  */
 typedef struct {
@@ -2600,6 +2608,7 @@ typedef struct {
     int64_t binding_idx;
     int64_t label_binding_idx;
     int64_t binding_defined_idx;
+    Cn_String function_name;
 } Cn_Scope;
 
 /**
@@ -2628,9 +2637,12 @@ CNDEF Cn_Scope *cn_scope_stack_peek();
 /**
  * Pushes new scope to the top of the scope stack.
  *
+ * PARAM function_name [optional]: If not empty, will be used
+ * to set prdefined function name identifiers.
+ *
  * SINCE: 0.3.0
  */
-CNDEF void cn_scope_stack_push();
+CNDEF void cn_scope_stack_push(Cn_String function_name);
 
 /**
  * Pops scope from the top of the scope stack.
@@ -3072,6 +3084,7 @@ typedef enum {
     CN_AST_CAST,
     CN_AST_COMPOUND,
     CN_AST_SIZEOF,
+    CN_AST_OFFSETOF,
     CN_AST_TYPE_EQUALS,
     CN_AST_TERNARY,
     CN_AST_ASSIGN,
@@ -3877,6 +3890,21 @@ typedef struct { CN_AST_BASE;
 } Cn_Ast_Sizeof;
 
 /**
+ * `__builtin_offsetof` builtin.
+ *
+ * NOTE: Once typechecked it will store offsetof result
+ * int the offset field, since it is a type member information.
+ *
+ * SINCE: 0.4.0
+ */
+typedef struct { CN_AST_BASE;
+    Cn_Type          *type;
+    Cn_Ast_Type_Name *type_name;
+    Cn_Ast_Nodes      designators;
+    uint64_t          offset;
+} Cn_Ast_Offsetof;
+
+/**
  * Library builtin, `__cn_type_equals(expression, type_name)`.
  *
  * Integer constant expression of type `int`, `1` if resulting type of `expression` equals
@@ -4391,6 +4419,7 @@ typedef enum {
     CN_DC_UNKNOWN_BUILTIN,
     CN_DC_STATIC_ASSERTION_FAILED,
     CN_DC_MISSING_DECLARATOR,
+    CN_DC_INVALID_DESIGNATOR,
     CN__DC_COUNT,
 } Cn_Diagnostic_Code;
 
@@ -5667,6 +5696,8 @@ typedef enum {
  *          | ternary_expression
  *          | assignment_expression
  *          | postfix_expression
+ *          | offsetof
+ *          | type_equals
  *          ;
  *
  *  binary_expression
@@ -5865,6 +5896,27 @@ CNDEF Cn_Ast_Node *cn_parse_expression_increasing_precedence(Cn_Lexer *lexer, vo
  * SINCE: 0.3.0
  */
 CNDEF Cn_Ast_Node *cn_parse_expression_leaf(Cn_Lexer *lexer, Cn_Parse_Expression_Flags flags);
+
+/**
+ * Parses offsetof builtin `__builtin_offsetof` from the current token of `lexer`.
+ *
+ * NOTE: In actual implementation identifier is parsed into first designator in the list,
+ * every other designator is parsed as usual, except range designators are not accepted.
+ * Effectively offsetof could be implemented with its own designator grammar, but
+ * this implementation just reuses designator grammar and parsing because it is just
+ * convenient.
+ *
+ * ```
+ *  offsetof
+ *          : '__builtin_offsetof' '(' type_name ',' identifier designators? ')'
+ *          ;
+ * ```
+ *
+ * RETURNS: Parsed builtin, `NULL` on error.
+ *
+ * SINCE: 0.4.0
+ */
+CNDEF Cn_Ast_Offsetof *cn_parse_offsetof(Cn_Lexer *lexer);
 
 /**
  * Parses library builtin `__cn_type_equals` from the current token of `lexer`.
@@ -9080,7 +9132,10 @@ const Cn_Token_Literal CN_KEYWORD_TOKENS[] = {
     { CN_TOKEN_DEFAULT,         CN_STR_BUFFER("default") },
     { CN_TOKEN_COMPLEX,         CN_STR_BUFFER("_Complex") },
     { CN_TOKEN_IMAGINARY,       CN_STR_BUFFER("_Imaginary") },
+
+    // Common extension builtins.
     { CN_TOKEN_STATIC_ASSERT,   CN_STR_BUFFER("_Static_assert") },
+    { CN_TOKEN_OFFSETOF,        CN_STR_BUFFER("__builtin_offsetof") },
 
     // Library builtins.
     { CN_TOKEN_CN_TYPE_EQUALS,  CN_STR_BUFFER("__cn_type_equals") },
@@ -9765,7 +9820,10 @@ CNDEF const char *cn_token_kind_name(Cn_Token_Kind kind) {
         case CN_TOKEN_DEFAULT:          return "default";
         case CN_TOKEN_COMPLEX:          return "_Complex";
         case CN_TOKEN_IMAGINARY:        return "_Imaginary";
+
+        // Common extension builtins.
         case CN_TOKEN_STATIC_ASSERT:    return "_Static_assert";
+        case CN_TOKEN_OFFSETOF:         return "__builtin_offsetof";
 
         // Library builtins.
         case CN_TOKEN_CN_TYPE_EQUALS:   return "__cn_type_equals";
@@ -10691,13 +10749,14 @@ CNDEF Cn_Scope *cn_scope_stack_peek() {
     return cn__tu_data->scope_stack + (cn_array_list_length(&cn__tu_data->scope_stack) - 1);
 }
 
-CNDEF void cn_scope_stack_push() {
+CNDEF void cn_scope_stack_push(Cn_String function_name) {
     cn_array_list_append(&cn__tu_data->scope_stack, ((Cn_Scope) { 
                 // .saved_strings_idx = cn_array_list_length(&cn_ast_saved_strings_list), 
                 .saved_strings_length = 0,
                 .binding_idx = cn_array_list_length(&cn__tu_data->binding_list),
                 .label_binding_idx = cn_array_list_length(&cn__tu_data->label_binding_list),
                 .binding_defined_idx = cn_array_list_length(&cn__tu_data->binding_defined_idx_list),
+                .function_name = function_name,
                 } ));
 }
 
@@ -11354,6 +11413,7 @@ const Cn_String CN_DIAGNOSTIC_CODES[CN__DC_COUNT] = {
     [CN_DC_UNKNOWN_BUILTIN]                 = CN_STR_BUFFER("Unknown builtin"),
     [CN_DC_STATIC_ASSERTION_FAILED]         = CN_STR_BUFFER("Static assertion failed"),
     [CN_DC_MISSING_DECLARATOR]              = CN_STR_BUFFER("Missing declarator"),
+    [CN_DC_INVALID_DESIGNATOR]              = CN_STR_BUFFER("Invalid designator"),
 };
 
 Cn_Diagnostic_Level cn_diagnostic_min_level = CN_DIAGNOSTIC_INFO;
@@ -12028,6 +12088,18 @@ CNDEF Cn_Type *cn__analyze_intern_type(const Cn_Type *type) {
     }
 }
 
+CNDEF Cn_Type *cn__analyze_make_array(const Cn_Type *type, int64_t length) {
+    CN_ASSERT(length > 0);
+    return cn__analyze_intern_type(&(Cn_Type) {
+        .array.flags        = CN_TYPE_COMPLETE,
+        .array.size         = type->size * length,
+        .array.align        = type->align,
+        .array.kind         = CN_ARRAY,
+        .array.length       = length,
+        .array.element_type = (Cn_Type *)type,
+    });
+}
+
 CNDEF Cn_Type *cn__analyze_make_pointer(const Cn_Type *type) {
     return cn__analyze_intern_type(&(Cn_Type) {
         .pointer.flags = CN_TYPE_COMPLETE,
@@ -12043,6 +12115,8 @@ CNDEF Cn_Type *cn__analyze_make_qualified(Cn_Type_Flags flags, const Cn_Type *ty
         .qualified.kind = CN_QUALIFIED,
         .qualified.flags = flags | CN_TYPE_COMPLETE,
         .qualified.base_type = (Cn_Type *)type,
+        .qualified.size = type->size,
+        .qualified.align = type->align,
     });
 }
 
@@ -13254,7 +13328,7 @@ CNDEF Cn_Type *cn__analyze_type_apply_function(Cn_Type *result, Cn_Ast_Node *dd,
         // It is not necessarely slow to push and pop stack each type function 
         // type is encountered. But it is defenitely  extra work, 
         // that I was not able to forsee, when thinking through this type system.
-        cn_scope_stack_push();
+        cn_scope_stack_push(CN_STR_EMPTY);
 
         // Because if not, then VLA's would error on unknown names, example:
         //      void foo(int n, int arr[n]);
@@ -14125,6 +14199,74 @@ error:
 
 }
 
+// Forward declaration, defined with the rest of initializer typechecking.
+CNDEF Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designator, Cn_Type *type, int64_t *ordinal);
+
+CNDEF Cn_Type *cn__analyze_typecheck_offsetof(Cn_Ast_Node *node) {
+    CN_ASSERT(node->kind == CN_AST_OFFSETOF);
+    Cn_Ast_Offsetof *offsetof = cn_ast_as(Offsetof, node);
+
+    // Operand is not evaluated, only its type is needed.
+    Cn_Ast_Specifier_Qualifier *spec_qual = offsetof->type_name->specifier_qualifier;
+    Cn_Type *operand = cn_analyze_to_type(
+            spec_qual->qualifiers, 
+            spec_qual->type_specifier, 
+            .declarator = offsetof->type_name->abstract_declarator
+            );
+    if (operand == NULL) goto error;
+
+    operand = cn_type_unqualified(operand);
+    
+    if (operand->kind != CN_STRUCT && operand->kind != CN_UNION) {
+        Cn_String operand_str = CN_STR_BUFFER_EMPTY(128);
+        cn_type_stringify(operand_str, operand, CN_STR_EMPTY);
+        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_INCOMPLETE_TYPE, "Cannot take 'offsetof' of non struct or non union type, received '%.*s'.", CN_STR_UNPACK(operand_str));
+        goto error;
+    }
+
+    if (!(operand->flags & CN_TYPE_COMPLETE)) {
+        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_INCOMPLETE_TYPE, "Cannot take 'offsetof' of an incomplete type.");
+        goto error;
+
+    }
+
+    // Walking designators, accumulating offset of each accessed member or element.
+    // First designator is always identifier, guaranteed by parser.
+    int64_t offset = 0;
+    Cn_Type *type = operand;
+    for (int64_t i = 0; i < offsetof->designators.length; i++) {
+        Cn_Ast_Designator *designator = cn_ast_as(Designator, offsetof->designators.ptrs[i]);
+
+        // Layout of opaque is unknown, so offset inside of it can't be calculated.
+        if (type->kind == CN_OPAQUE) {
+            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator, CN_DC_ILLEGAL_TYPE, "Cannot take 'offsetof' inside of an opaque type.");
+            goto error;
+        }
+
+        // Reports unknown members, out of bound indices and designators that don't match the type.
+        int64_t ordinal = 0;
+        Cn_Type *designated = cn__analyze_typecheck_designator(designator, type, &ordinal);
+        if (designated == NULL) goto error;
+
+        switch (type->kind) {
+            case CN_STRUCT: offset += type->struct_t.members[ordinal].offset; break;
+            case CN_UNION:  offset += type->union_t.members[ordinal].offset;  break;
+            case CN_ARRAY:  offset += ordinal * designated->size;             break;
+            default: CN_UNREACHABLE("Unreachable switch case in offsetof designator traversal.");
+        }
+
+        type = cn_type_unqualified(designated);
+    }
+
+    offsetof->offset = offset;
+
+    return offsetof->type = cn__analyze_intern_type(&CN_TYPE_SIZE);
+
+error:
+    CN__TRACE_ERROR;
+    return NULL;
+}
+
 CNDEF Cn_Type *cn__analyze_typecheck_type_equals(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_TYPE_EQUALS);
     Cn_Ast_Type_Equals *type_equals = cn_ast_as(Type_Equals, node);
@@ -14379,6 +14521,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
 
                 if (idx == CN_BINDING_NIL_IDX) {
                     // Detecting and handling builtins as they appear.
+                    // Also lazyly creating `__file__` and its siblings.
                     Cn_String name = cn_ast_as(Identifier, literal)->name;
                     if (cn_str_starts_with(name, CN_STR_LIT("__builtin_"))  || 
                         cn_str_starts_with(name, CN_STR_LIT("__sync_"))     ||
@@ -14388,10 +14531,26 @@ CNDEF Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
                         if (idx == CN_BINDING_NIL_IDX) goto error;
 
                         cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, literal, CN_DC_UNKNOWN_BUILTIN, "Detected '%.*s' as unknown builtin, it is binded, but no type information can be extracted from it.", CN_STR_UNPACK(name));
+                    } else 
+                    if (cn_str_is(name, CN_STR_LIT("__func__"))             || 
+                        cn_str_is(name, CN_STR_LIT("__FUNCTION__"))         ||
+                        cn_str_is(name, CN_STR_LIT("__PRETTY_FUNCTION__"))) {
+                        
+                        
+                        Cn_String function_name = cn__tu_data->scope_stack[cn__tu_data->function_scope_idx].function_name;
+                        Cn_Type *type;
+                        type = cn__analyze_intern_type(&CN_TYPE_CHAR);
+                        type = cn__analyze_make_qualified(CN_TYPE_QUALIFIED_CONSTANT, type);
+                        type = cn__analyze_make_array(type, function_name.length + 1);
+
+                        idx = cn_binding_declare_variable(name, literal, 0, type, true);
+                        if (idx == CN_BINDING_NIL_IDX) goto error;
                     } else {
                         cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, literal, CN_DC_INVALID_SYMBOL, "Primary expression identifier is not a known symbol.");
                         goto error;
                     }
+
+                
                 }
 
                 Cn_Binding *binding = cn__tu_data->binding_list + idx;
@@ -14505,6 +14664,7 @@ CNDEF Cn_Type *cn_analyze_typecheck_expression(void *expression) {
                 cn_ast_as(Sizeof, node)->type = result;
                 break;
             }
+        case CN_AST_OFFSETOF:       result = cn__analyze_typecheck_offsetof(node);    break;
         case CN_AST_TYPE_EQUALS:    result = cn__analyze_typecheck_type_equals(node); break;
         case CN_AST_TERNARY:
             {   
@@ -14906,7 +15066,11 @@ CNDEF Cn_Any cn__analyze_evaluate_sizeof(Cn_Ast_Node *node, void *buffer) {
     Cn_Type *operand_type;
     if (child->kind == CN_AST_TYPE_NAME) {
         Cn_Ast_Specifier_Qualifier *sq = (Cn_Ast_Specifier_Qualifier *)cn_ast_upcast((cn_ast_as(Type_Name, child)->specifier_qualifier));
-        operand_type    = cn_analyze_to_type(cn_ast_as(Specifier_Qualifier, sq)->qualifiers, cn_ast_as(Specifier_Qualifier, sq)->type_specifier, .declarator = cn_ast_as(Type_Name, child)->abstract_declarator);
+        operand_type = cn_analyze_to_type(
+                cn_ast_as(Specifier_Qualifier, sq)->qualifiers, 
+                cn_ast_as(Specifier_Qualifier, sq)->type_specifier, 
+                .declarator = cn_ast_as(Type_Name, child)->abstract_declarator
+                );
     } else {
         // The operand of sizeof is unevaluated, only its type is needed.
         operand_type = cn_get_expression_type(cn_ast_as(Sizeof, node)->target);
@@ -14929,6 +15093,18 @@ CNDEF Cn_Any cn__analyze_evaluate_sizeof(Cn_Ast_Node *node, void *buffer) {
 
     cn_any_write_int(result, operand_type->size);
     return result;
+}
+
+CNDEF Cn_Any cn__analyze_evaluate_offsetof(Cn_Ast_Node *node, void *buffer) {
+    Cn_Type *rtype = cn_ast_as(Offsetof, node)->type; // size_t
+    if (rtype == NULL) return (Cn_Any) {0};
+
+    Cn_Any result = {
+        .type = rtype,
+        .data = buffer
+    };
+
+    return cn_any_write_int(result, cn_ast_as(Offsetof, node)->offset);
 }
 
 CNDEF Cn_Any cn__analyze_evaluate_type_equals(Cn_Ast_Node *node, void *buffer) {
@@ -15064,6 +15240,10 @@ CNDEF Cn_Any cn_analyze_evaluate_expression(void *expression, void *buffer) {
             {
                 return cn__analyze_evaluate_sizeof(node, buffer);
             }
+        case CN_AST_OFFSETOF:
+            {
+                return cn__analyze_evaluate_offsetof(node, buffer);
+            }
         case CN_AST_TYPE_EQUALS:
             {
                 return cn__analyze_evaluate_type_equals(node, buffer);
@@ -15171,7 +15351,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designator, C
 
                 int64_t index = cn_any_read_int(any);
 
-                if (index >= type->array.length) {
+                if (index < 0 || index >= type->array.length) {
                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Out of bound access from constant expression in array designator, at index %ld, for array length %ld.", index, type->array.length);
                     goto error;
                 }
@@ -15941,7 +16121,24 @@ CNDEF void cn__emit_sizeof_expression(Cn_Emitter *e, Cn_Ast_Sizeof *node) {
     cn__emit_str_lit(e, ")");
 }
 
+CNDEF void cn__emit_offsetof(Cn_Emitter *e, Cn_Ast_Offsetof *node) {
+    cn__emit_str_lit(e, "__builtin_offsetof(");
+    cn_emit(e, node->type_name);
+    cn__emit_str_lit(e, ",");
+
+    // By parser logic first identifier should always be present.
+    // Should be emitted without a dot.
+    cn_emit(e, cn_ast_as(Designator, node->designators.ptrs[0])->identifier);
+
+    for (int64_t i = 1; i < node->designators.length; i++) {
+        cn_emit(e, node->designators.ptrs[i]);
+    }
+    
+    cn__emit_str_lit(e, ")");
+}
+
 CNDEF void cn__emit_type_equals(Cn_Emitter *e, Cn_Ast_Type_Equals *node) {
+    // @TODO: Check if this can even be the case...
     // Not typechecked yet, emitted as written, so it can be parsed again.
     if (node->type == NULL) {
         cn__emit_str_lit(e, "__cn_type_equals(");
@@ -16065,6 +16262,8 @@ CNDEF void cn__emit_designation(Cn_Emitter *e, Cn_Ast_Designation *node) {
     for (int64_t i = 0; i < node->designators.length; i++) {
         cn_emit(e, node->designators.ptrs[i]);
 
+        // @TODO: Figure out if I was smoking smth when I wrote it;
+        // once figured factor it out.
         if (i == node->designators.length - 1) {
             cn__emit_str_lit(e, " = ");
         }
@@ -16613,7 +16812,7 @@ CNDEF Cn_Ast_Translation_Unit *cn_parse_translation_unit(Cn_Lexer *lexer) {
     Cn_Ast_Translation_Unit node = { .kind = CN_AST_TRANSLATION_UNIT, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     // Pushing first scope that will act as a global scope.
-    cn_scope_stack_push();
+    cn_scope_stack_push(CN_STR_EMPTY);
     // Inject compiler builtins that appear in preprocessed .i files but are
     // never declared by any source.
     {
@@ -16849,7 +17048,9 @@ CNDEF Cn_Ast_Node *cn_parse_function_or_declaration(Cn_Lexer *lexer) {
         if (!ok) goto error;
 
         // Making new function scope to store parameters + compound statement symbols.
-        cn_scope_stack_push();
+        Cn_Binding *binding = cn_binding_get(function_binding_idx);
+        CN_ASSERT(binding != NULL);
+        cn_scope_stack_push(binding->name);
         cn__tu_data->function_scope_idx = CN_SCOPE_STACK_CURRENT_IDX;
 
         // Binding non-abstract function parameters as variables from definition.
@@ -17172,7 +17373,7 @@ CNDEF Cn_Ast_Block *cn_parse_block(Cn_Lexer *lexer, bool use_current_scope) {
     if (!cn_parse_expect(lexer, CN_TOKEN_CURLY_OPEN)) goto error;
 
     // Stepping into scope.
-    if (!use_current_scope) cn_scope_stack_push();
+    if (!use_current_scope) cn_scope_stack_push(CN_STR_EMPTY);
 
     int64_t mark = cn_ast_stack_mark();
 
@@ -17417,7 +17618,7 @@ CNDEF Cn_Ast_Node *cn_parse_for_statement(Cn_Lexer *lexer) {
 
     // For statement introduces new scope.
     // for its initialization declaration to live in the scope till for loop dies.
-    cn_scope_stack_push();
+    cn_scope_stack_push(CN_STR_EMPTY);
     
     if (!cn_parse_optional(lexer, CN_TOKEN_SEMICOLON)) {
 
@@ -17930,6 +18131,11 @@ CNDEF Cn_Ast_Node *cn_parse_expression_leaf(Cn_Lexer *lexer, Cn_Parse_Expression
     if (cn_lexer_expect(lexer, CN_TOKEN_CN_TYPE_EQUALS)) {
         return cn_ast_upcast(cn_parse_type_equals(lexer));
     }
+    
+    // Handling offsetof builtin.
+    if (cn_lexer_expect(lexer, CN_TOKEN_OFFSETOF)) {
+        return cn_ast_upcast(cn_parse_offsetof(lexer));
+    }
 
     // Handling sizeof expression.
     if (cn_lexer_expect(lexer, CN_TOKEN_SIZEOF)) {
@@ -18022,6 +18228,59 @@ CNDEF Cn_Ast_Node *cn_parse_expression_leaf(Cn_Lexer *lexer, Cn_Parse_Expression
     node.literal = literal;
 
     Cn_Ast_Node *parent = cn_ast_new(node);
+    return parent;
+
+error:
+    CN__TRACE_ERROR;
+    *lexer = original_state;
+    return NULL;
+}
+
+CNDEF Cn_Ast_Offsetof *cn_parse_offsetof(Cn_Lexer *lexer) {
+    Cn_Lexer original_state = *lexer;
+
+    Cn_Ast_Offsetof node = { .kind = CN_AST_OFFSETOF, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
+
+    if (!cn_parse_expect(lexer, CN_TOKEN_OFFSETOF)) goto error;
+    if (!cn_parse_expect(lexer, CN_TOKEN_PARAN_OPEN)) goto error;
+
+    node.type_name = cn_parse_type_name(lexer);
+    if (node.type_name == NULL) goto error;
+
+    if (!cn_parse_expect(lexer, CN_TOKEN_COMMA)) goto error;
+    
+    // Merging identifier into list of designators.
+    int64_t mark = cn_ast_stack_mark();
+
+    Cn_Ast_Identifier *identifier = cn_parse_identifier(lexer);
+    if (identifier == NULL) goto error;
+
+    cn_ast_stack_push(cn_ast_new((Cn_Ast_Designator) { 
+                .kind = CN_AST_DESIGNATOR, 
+                .loc = identifier->loc,
+                .src = identifier->src,
+                .identifier = identifier
+                }));
+
+    // Parsing other designators.
+    // Not allowing range designators in here.
+    while (cn_parse_starts_designator(lexer)) {
+        Cn_Ast_Designator *designator = cn_parse_designator(lexer);
+        if (designator == NULL) goto error;
+
+        if(designator->expression_range_end != NULL) {
+            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator->expression_range_end, CN_DC_INVALID_DESIGNATOR, "Range designator is not allowed in offsetof.");
+            goto error;
+        }
+
+        cn_ast_stack_push(designator);
+    }
+
+    node.designators = cn_ast_stack_finalize(mark);
+
+    if (!cn_parse_expect(lexer, CN_TOKEN_PARAN_CLOSE)) goto error;
+
+    Cn_Ast_Offsetof *parent = cn_ast_new(node);
     return parent;
 
 error:
@@ -19167,7 +19426,7 @@ CNDEF Cn_Ast_Nodes cn_parse_parameter_declarations(Cn_Lexer *lexer, bool *variad
 
     // Pushing new scope, this is known as parameter scope in C.
     // It contains parameters as they are declared. After all parameters are parsed it is popped.
-    cn_scope_stack_push();
+    cn_scope_stack_push(CN_STR_EMPTY);
 
     while (true) {
         // Checking if '...'.
@@ -21207,6 +21466,13 @@ static Cn_Ast_Member_Info cn__ast_sizeof_expression_members[] = {
     { "target", offsetof(Cn_Ast_Sizeof, target), CN_AST_MEMBER_INFO_NODE },
 };
 
+static Cn_Ast_Member_Info cn__ast_offsetof_members[] = {
+    { "type",        offsetof(Cn_Ast_Offsetof, type),        CN_AST_MEMBER_INFO_TYPE },
+    { "type_name",   offsetof(Cn_Ast_Offsetof, type_name),   CN_AST_MEMBER_INFO_NODE },
+    { "designators", offsetof(Cn_Ast_Offsetof, designators), CN_AST_MEMBER_INFO_NODES },
+    { "offset",      offsetof(Cn_Ast_Offsetof, offset),      CN_AST_MEMBER_INFO_UINT64 },
+};
+
 static Cn_Ast_Member_Info cn__ast_type_equals_members[] = {
     { "type",       offsetof(Cn_Ast_Type_Equals, type),       CN_AST_MEMBER_INFO_TYPE },
     { "expression", offsetof(Cn_Ast_Type_Equals, expression), CN_AST_MEMBER_INFO_NODE },
@@ -21554,6 +21820,11 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
         .name = "sizeof_expression", .size = sizeof(Cn_Ast_Sizeof),
         .members = cn__ast_sizeof_expression_members, .members_count = CN_ARRAY_LENGTH(cn__ast_sizeof_expression_members),
         .emit_func = cn__emit_sizeof_expression,
+    },
+    [CN_AST_OFFSETOF] = {
+        .name = "offsetof", .size = sizeof(Cn_Ast_Offsetof),
+        .members = cn__ast_offsetof_members, .members_count = CN_ARRAY_LENGTH(cn__ast_offsetof_members),
+        .emit_func = cn__emit_offsetof,
     },
     [CN_AST_TYPE_EQUALS] = {
         .name = "type_equals", .size = sizeof(Cn_Ast_Type_Equals),
