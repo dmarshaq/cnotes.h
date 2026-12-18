@@ -649,6 +649,7 @@ CNDEF bool cn_str_equals(const Cn_String *str1, const Cn_String *str2);
  */
 CNDEF uint64_t cn_str_hash(const Cn_String *str);
 
+
 /**
  * ============================================
  * SECTION: String Builder
@@ -3378,24 +3379,59 @@ typedef struct { CN_AST_BASE;
 } Cn_Ast_Float;
 
 /**
+ * Both for character and string literals,
+ * prefixes representing 'L'/'u8'/'u'/'U'.
+ *
+ * SINCE: 0.4.0
+ */
+typedef enum {
+    CN_AST_STRING_NO_PREFIX = 0,
+    CN_AST_STRING_WCHAR     = 1,
+    CN_AST_STRING_UTF8      = 2,
+    CN_AST_STRING_UTF16     = 3,
+    CN_AST_STRING_UTF32     = 4,
+} Cn_Ast_String_Prefix;
+
+/**
  * Character literal.
  *
- * MEMBER unit_count: Number of character units in the literal, more than `1` for multi-character literals.
+ * MEMBER value: 
+ *
+ *      Value of the literal, already converted to its type: `int` without a prefix,
+ *      so `'\xBC'` is `-68` when `char` is signed; `wchar_t`, `char16_t`, `char32_t`
+ *      or `unsigned char` (`u8`) with a prefix.
+ *
+ * MEMBER unit_count: 
+ *
+ *      Number of code units in the literal, more than `1` only for 
+ *      multi-character literals without a prefix, e.g. `'ab'`.
+ *
+ * MEMBER prefix: Encoding prefix of the literal.
  *
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
-    uint64_t value;
-    int      unit_count;
+    int64_t              value;
+    int                  unit_count;
+    Cn_Ast_String_Prefix prefix;
 } Cn_Ast_Char;
 
 /**
  * String literal, adjacent literals are concatenated into one.
  *
+ * MEMBER str:
+ *
+ *      Decoded code units, without the terminating null unit. Each unit is
+ *      `cn_parse_literal_unit_size(prefix)` bytes in host byte order, so
+ *      `str.length` is in bytes. Units are not guaranteed to be aligned, read them with `memcpy`.
+ *
+ * MEMBER prefix: Encoding prefix of the whole concatenated literal.
+ *
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_String str;
+    Cn_String            str;
+    Cn_Ast_String_Prefix prefix;
 } Cn_Ast_String;
 
 
@@ -4440,6 +4476,7 @@ typedef enum {
     CN_DC_MISSING_DECLARATOR,
     CN_DC_INVALID_DESIGNATOR,
     CN_DC_INVALID_FAM,
+    CN_DC_INVALID_LITERAL,
     CN__DC_COUNT,
 } Cn_Diagnostic_Code;
 
@@ -6863,26 +6900,44 @@ CNDEF bool cn_parse_int_literal(Cn_String literal, uint64_t *out, Cn_Ast_Integer
 CNDEF bool cn_parse_float_literal(Cn_String literal, double *out);
 
 /**
- * Parses char literal into its numeric value.
+ * Size in bytes of one code unit of literals with `prefix`.
  *
- * Accepts single characters and escape sequences.
+ * RETURNS: `1` without a prefix and for `u8`, `2` for `u`, `4` for `U`, `sizeof(wchar_t)` for `L`.
+ *
+ * SINCE: 0.4.0
+ */
+CNDEF int cn_parse_literal_unit_size(Cn_Ast_String_Prefix prefix);
+
+/**
+ * Decodes body of a char or string literal into code units of `encoding`.
+ *
+ * Source characters and `\u`/`\U` escapes are code points, which are encoded
+ * as UTF-8, UTF-16 or UTF-32 depending on unit size of `encoding`. Octal, hex and
+ * simple escapes are written as one raw unit, and must fit in it.
+ * A backslash followed by a newline is a line splice and produces nothing.
  *
  * RETURNS: `true` on success, `false` on error.
  *
- * PARAM out            [out]: 
+ * PARAM loc, src [in]: 
  *
- *      Value of the literal. It is 64 bits wide, because multi-character
- *      literal can occupy more than one byte.
+ *      Token the literal comes from, used to report diagnostics, which point
+ *      at the offending part when `text` is a slice of `src`. Can be `NULL`, then nothing is reported.
  *
- * PARAM unit_count_out [out]: 
+ * PARAM text [in]: Body of the literal, without prefix and quotes.
  *
- *      Number of character units in the literal.
+ * PARAM encoding [in]: 
  *
- * AI: Generated.
+ *      Prefix the units are produced for, not necessarily prefix of the token,
+ *      since concatenated string pieces are all decoded with prefix of the whole literal.
  *
- * SINCE: 0.3.0
+ * PARAM out [out]: 
+ *
+ *      Decoded units are appended to it, each `cn_parse_literal_unit_size(encoding)` 
+ *      bytes in host byte order. No terminating null unit is added.
+ *
+ * SINCE: 0.4.0
  */
-CNDEF bool cn_parse_char_literal(Cn_String literal, uint64_t *out, int *unit_count_out);
+CNDEF bool cn_parse_decode_literal(Cn_Location *loc, Cn_Source *src, Cn_String text, Cn_Ast_String_Prefix encoding, Cn_String_Builder *out);
 
 /**
  * ============================================
@@ -9261,6 +9316,10 @@ CNDEF bool cn__valid_number(char c) {
     return isalnum(c) || c == '.';
 }
 
+CNDEF bool cn__valid_quote(char c) {
+    return c == '"' || c == '\'';
+}
+
 /**
  * RETURNS: `true` if newline character was eaten.
  */
@@ -9354,6 +9413,56 @@ CNDEF void cn__lexer_backtrack_token(Cn_Lexer *l, Cn_Token *token) {
 CNDEF bool cn__lexer_blacklisted(Cn_Token *token, Cn_Lexer_Blacklist *blacklist) {
     for (int64_t i = 0; i < blacklist->length; i++) {
         if (token->kind == blacklist->ttypes[i]) return true;
+    }
+
+    return false;
+}
+
+/**
+ * RETURNS: `true` for the following patterns: " L" U" u" u8" 
+ * Where ' can be accepted instead of " .
+ */
+CNDEF bool cn__lexer_try_get_quote_start(Cn_Lexer *l, Cn_Token *token) {
+    int64_t left = l->content.length - l->cursor;
+    if (left < 1) return false;
+
+    if (cn__valid_quote(l->content.data[l->cursor])) {
+        token->src.length += 1;
+        l->cursor         += 1;
+        return true;
+    }
+
+
+    if (left < 2) return false;
+
+    if (l->content.data[l->cursor] == 'L'   && 
+        cn__valid_quote(l->content.data[l->cursor + 1])) {
+        token->src.length += 2;
+        l->cursor         += 2;
+        return true;
+    }
+
+    if (l->content.data[l->cursor] == 'U'   && 
+        cn__valid_quote(l->content.data[l->cursor + 1])) {
+        token->src.length += 2;
+        l->cursor         += 2;
+        return true;
+    }
+
+    if (l->content.data[l->cursor]  == 'u') {
+        if (cn__valid_quote(l->content.data[l->cursor + 1])) {
+            token->src.length += 2;
+            l->cursor         += 2;
+            return true;
+        }
+
+        if (left >= 3                               &&
+            l->content.data[l->cursor + 1]  == '8' &&
+            cn__valid_quote(l->content.data[l->cursor + 2])) {
+            token->src.length += 3;
+            l->cursor         += 3;
+            return true;
+        }
     }
 
     return false;
@@ -9488,62 +9597,63 @@ number_lexer_fail:
     }
 
 
-    if (l->content.data[l->cursor] == '"') {
-        token.kind = CN_TOKEN_STRING;
-        token.src.length++;
-        l->cursor++;
 
-        while (l->cursor < l->content.length) {
-            if (l->content.data[l->cursor] == '"') {
-                // Is a valid string end.
-                break;
-            }
+    if (cn__lexer_try_get_quote_start(l, &token)) {
+        if (l->content.data[l->cursor - 1] == '"') {
+            token.kind = CN_TOKEN_STRING;
 
-            if (l->content.data[l->cursor] == '\\') {
-                token.src.length++;
-                l->cursor++;
+            while (l->cursor < l->content.length) {
+                if (l->content.data[l->cursor] == '"') {
+                    // Is a valid string end.
+                    break;
+                }
 
-                // TODO: For the future, error reporting in lexer, is not implemented?
-                // Although, the lexer does return unknown token on failed lexing, sometimes that state is not reached.
-                // It doesn't catch any errors related to incorrect token syntaxing that is parsed during lexing...
-                // However such errors only occur in cases where either lexer is built wrong or supplied source is substantially damaged.
-                // Either way making lexer be more robust, will probably be required as library grows more...
-            }
+                if (l->content.data[l->cursor] == '\\') {
+                    token.src.length++;
+                    l->cursor++;
 
-            token.src.length++;
-            l->cursor++;
-        }
+                    // TODO: For the future, error reporting in lexer, is not implemented?
+                    // Although, the lexer does return unknown token on failed lexing, sometimes that state is not reached.
+                    // It doesn't catch any errors related to incorrect token syntaxing that is parsed during lexing...
+                    // However such errors only occur in cases where either lexer is built wrong or supplied source is substantially damaged.
+                    // Either way making lexer be more robust, will probably be required as library grows more...
+                }
 
-        token.src.length++;
-        l->cursor++;
-
-        return token;
-    }
-
-    if (l->content.data[l->cursor] == '\'') {
-        token.kind = CN_TOKEN_CHAR_VALUE;
-        token.src.length++;
-        l->cursor++;
-
-        while (l->cursor < l->content.length) {
-            if (l->content.data[l->cursor] == '\'') {
-                // Is a valid char end.
-                break;
-            }
-
-            if (l->content.data[l->cursor] == '\\') {
                 token.src.length++;
                 l->cursor++;
             }
 
             token.src.length++;
             l->cursor++;
+
+            return token;
         }
 
-        token.src.length++;
-        l->cursor++;
+        if (l->content.data[l->cursor - 1] == '\'') {
+            token.kind = CN_TOKEN_CHAR_VALUE;
 
-        return token;
+            while (l->cursor < l->content.length) {
+                if (l->content.data[l->cursor] == '\'') {
+                    // Is a valid char end.
+                    break;
+                }
+
+                if (l->content.data[l->cursor] == '\\') {
+                    token.src.length++;
+                    l->cursor++;
+                }
+
+                token.src.length++;
+                l->cursor++;
+            }
+
+            token.src.length++;
+            l->cursor++;
+
+            return token;
+        }
+
+        CN_UNREACHABLE("Unreachable quote case in lexer.");
     }
 
 
@@ -11446,6 +11556,7 @@ const Cn_String CN_DIAGNOSTIC_CODES[CN__DC_COUNT] = {
     [CN_DC_MISSING_DECLARATOR]              = CN_STR_BUFFER("Missing declarator"),
     [CN_DC_INVALID_DESIGNATOR]              = CN_STR_BUFFER("Invalid designator"),
     [CN_DC_INVALID_FAM]                     = CN_STR_BUFFER("Invalid flexible array member"),
+    [CN_DC_INVALID_LITERAL]                 = CN_STR_BUFFER("Invalid literal"),
 };
 
 Cn_Diagnostic_Level cn_diagnostic_min_level = CN_DIAGNOSTIC_INFO;
@@ -12140,6 +12251,36 @@ CNDEF Cn_Type *cn__analyze_make_pointer(const Cn_Type *type) {
         .pointer.kind = CN_POINTER,
         .pointer.ptr_to = (Cn_Type *)type,
     });
+}
+
+/**
+ * Type of a char literal, or of the element of a string literal, with `prefix`.
+ *
+ * AI: Generated.
+ */
+CNDEF Cn_Type *cn__analyze_literal_type(Cn_Ast_String_Prefix prefix, bool is_char) {
+    Cn_Type type = {
+        .integer.flags     = CN_TYPE_COMPLETE,
+        .integer.kind      = CN_INTEGER,
+        .integer.size      = cn_parse_literal_unit_size(prefix),
+        .integer.is_signed = false, // char16_t, char32_t and u8 char literal (char8_t) are unsigned.
+    };
+    type.align = type.size;
+
+    switch (prefix) {
+        case CN_AST_STRING_NO_PREFIX:
+            return cn__analyze_intern_type(is_char ? &CN_TYPE_INT : &CN_TYPE_CHAR);
+        case CN_AST_STRING_UTF8:
+            if (!is_char) return cn__analyze_intern_type(&CN_TYPE_CHAR);
+            break;
+        case CN_AST_STRING_WCHAR:
+            type.integer.is_signed = (wchar_t)-1 < 0;
+            break;
+        default:
+            break;
+    }
+
+    return cn__analyze_intern_type(&type);
 }
 
 CNDEF Cn_Type *cn__analyze_make_qualified(Cn_Type_Flags flags, const Cn_Type *type) {
@@ -14733,15 +14874,14 @@ CNDEF Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
             }
         case CN_AST_STRING:
             {   
-                Cn_Type *result;
-                result = cn__analyze_intern_type(&CN_TYPE_CHAR);
-                result = cn__analyze_make_qualified(CN_TYPE_QUALIFIED_CONSTANT, result);
-                result = cn__analyze_make_pointer(result);
-                return primary->type = result;
+                Cn_Ast_String *string = cn_ast_as(String, literal);
+                Cn_Type *element = cn__analyze_literal_type(string->prefix, false);
+                int64_t length = string->str.length / cn_parse_literal_unit_size(string->prefix) + 1;
+                return primary->type = cn__analyze_make_array(element, length);
             }
         case CN_AST_CHAR:
             {   
-                return primary->type = cn__analyze_intern_type(&CN_TYPE_CHAR);
+                return primary->type = cn__analyze_literal_type(cn_ast_as(Char, literal)->prefix, true);
             }
         default:
             cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_EXPRESSION, "Expected primary expression to typecheck.");
@@ -15639,6 +15779,29 @@ CNDEF bool cn_analyze_typecheck_initializer(void *initializer_node, Cn_Type *typ
     if (initializer->expression != NULL) {
         Cn_Type *expression_type = cn_analyze_typecheck_expression(initializer->expression);
         if (expression_type == NULL) goto error;
+
+        // AI: Generated.
+        // String literal initializes an array of compatible element type, 
+        // terminating null unit is dropped if there is no room for it.
+        Cn_Ast_Node *expression = initializer->expression;
+        if (type->kind == CN_ARRAY && expression->kind == CN_AST_PRIMARY && cn_ast_as(Primary, expression)->literal->kind == CN_AST_STRING) {
+            Cn_Type_Array *to   = (Cn_Type_Array *)type;
+            Cn_Type_Array *from = (Cn_Type_Array *)cn_type_unqualified(expression_type);
+
+            if (!cn_type_is_compatible_no_qualifiers(to->element_type, from->element_type)) {
+                Cn_String left_str  = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), type, (Cn_String) {0});
+                Cn_String right_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), expression_type, (Cn_String) {0});
+                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, expression, CN_DC_ILLEGAL_TYPE, "Cannot initialize %.*s with string literal of type %.*s.", CN_STR_UNPACK(left_str), CN_STR_UNPACK(right_str));
+                goto error;
+            }
+
+            if ((type->flags & CN_TYPE_COMPLETE) && to->length < from->length - 1) {
+                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, expression, CN_DC_ILLEGAL_TYPE, "String literal of length %"PRId64" is too long for array of length %"PRId64".", from->length - 1, to->length);
+                goto error;
+            }
+
+            return true;
+        }
 
         // Simple assignment check, same as in assignment expression typechecking.
         if (!cn_type_is_assignable(type, expression_type)) {
@@ -16640,17 +16803,77 @@ CNDEF void cn__emit_flt(Cn_Emitter *e, Cn_Ast_Float *node) {
     cn__emit_format(e, "%a", node->value);
 }
 
+CNDEF void cn__emit_literal_prefix(Cn_Emitter *e, Cn_Ast_String_Prefix prefix) {
+    switch (prefix) {
+        case CN_AST_STRING_NO_PREFIX: break;
+        case CN_AST_STRING_WCHAR:     cn__emit_str_lit(e, "L");  break;
+        case CN_AST_STRING_UTF8:      cn__emit_str_lit(e, "u8"); break;
+        case CN_AST_STRING_UTF16:     cn__emit_str_lit(e, "u");  break;
+        case CN_AST_STRING_UTF32:     cn__emit_str_lit(e, "U");  break;
+    }
+}
+
 CNDEF void cn__emit_character(Cn_Emitter *e, Cn_Ast_Char *node) {
+    cn__emit_literal_prefix(e, node->prefix);
     cn__emit_str_lit(e, "'");
-    for (int i = node->unit_count - 1; i >= 0; i--) {
-        cn__emit_format(e, "\\x%02x", (unsigned)(uint8_t)(node->value >> (i * 8)));
+    if (node->prefix == CN_AST_STRING_NO_PREFIX) {
+        for (int i = node->unit_count - 1; i >= 0; i--) {
+            cn__emit_format(e, "\\x%02x", (unsigned)(uint8_t)(node->value >> (i * 8)));
+        }
+    } else {
+        int unit_size = cn_parse_literal_unit_size(node->prefix);
+        uint64_t mask = unit_size >= 8 ? UINT64_MAX : (1ULL << (unit_size * 8)) - 1;
+        cn__emit_format(e, "\\x%"PRIx64, (uint64_t)node->value & mask);
     }
     cn__emit_str_lit(e, "'");
 }
 
+/**
+ * Emits decoded string units back as a literal: printable ASCII as is,
+ * common escapes by name, everything else as a hex escape of the raw unit.
+ *
+ * AI: Generated.
+ */
 CNDEF void cn__emit_string(Cn_Emitter *e, Cn_Ast_String *node) {
+    int unit_size = cn_parse_literal_unit_size(node->prefix);
+    int64_t unit_count = node->str.length / unit_size;
+    bool after_hex = false;
+
+    cn__emit_literal_prefix(e, node->prefix);
     cn__emit_str_lit(e, "\"");
-    cn__emit_str(e, node->str);
+    for (int64_t i = 0; i < unit_count; i++) {
+        uint32_t unit = 0;
+        switch (unit_size) {
+            case 1: { uint8_t  u; memcpy(&u, node->str.data + i, 1);     unit = u; break; }
+            case 2: { uint16_t u; memcpy(&u, node->str.data + i * 2, 2); unit = u; break; }
+            case 4: { uint32_t u; memcpy(&u, node->str.data + i * 4, 4); unit = u; break; }
+        }
+
+        // Hex escape would swallow a following hex digit, so the literal is split.
+        if (after_hex && unit < 0x80 && isxdigit((int)unit)) cn__emit_str_lit(e, "\"\"");
+        after_hex = false;
+
+        switch (unit) {
+            case '"':  cn__emit_str_lit(e, "\\\""); break;
+            case '\\': cn__emit_str_lit(e, "\\\\"); break;
+            case '\a': cn__emit_str_lit(e, "\\a"); break;
+            case '\b': cn__emit_str_lit(e, "\\b"); break;
+            case '\f': cn__emit_str_lit(e, "\\f"); break;
+            case '\n': cn__emit_str_lit(e, "\\n"); break;
+            case '\r': cn__emit_str_lit(e, "\\r"); break;
+            case '\t': cn__emit_str_lit(e, "\\t"); break;
+            case '\v': cn__emit_str_lit(e, "\\v"); break;
+            default:
+                if (unit >= 0x20 && unit < 0x7F) {
+                    char c = (char)unit;
+                    cn__emit_str(e, CN_STR(1, &c));
+                } else {
+                    cn__emit_format(e, unit_size == 1 ? "\\x%02x" : "\\x%x", unit);
+                    after_hex = true;
+                }
+                break;
+        }
+    }
     cn__emit_str_lit(e, "\"");
 }
 
@@ -18986,28 +19209,82 @@ error:
     return NULL;
 }
 
+CNDEF bool cn__literal_split(Cn_Location *loc, Cn_Source *src, char quote, Cn_Ast_String_Prefix *prefix_out, Cn_String *body_out);
+
 CNDEF Cn_Ast_Char *cn_parse_character(Cn_Lexer *lexer) {
     Cn_Lexer original_state = *lexer;
 
     Cn_Ast_Char node = { .kind = CN_AST_CHAR, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
+
+    Cn_String_Builder sb = cn_sb_make(CN_SB_STACK_STORAGE_CAP);
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_CHAR_VALUE)) {
         cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected char token.");
         goto error;
     }
 
-    bool ok = cn_parse_char_literal(cn_source_to_str(&cn_lexer_token(lexer).src), &node.value, &node.unit_count);
-    if (!ok) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Invalid or unsupported char literal.");
+    Cn_Location *loc = &cn_lexer_token(lexer).loc;
+    Cn_Source   *src = &cn_lexer_token(lexer).src;
+
+    Cn_String body;
+    if (!cn__literal_split(loc, src, '\'', &node.prefix, &body))            goto error;
+    if (!cn_parse_decode_literal(loc, src, body, node.prefix, &sb))         goto error;
+
+    int unit_size = cn_parse_literal_unit_size(node.prefix);
+    int64_t unit_count = sb.length / unit_size;
+
+    if (unit_count == 0) {
+        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, loc, src, CN_DC_INVALID_LITERAL, "Empty character constant.");
         goto error;
     }
 
+    if (node.prefix == CN_AST_STRING_NO_PREFIX) {
+        // Type is int, multi-character constants pack units, first one ending up most significant.
+        if (unit_count > (int64_t)sizeof(int)) {
+            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, loc, src, CN_DC_INVALID_LITERAL, "Character constant too long for its type.");
+            goto error;
+        }
+
+        if (unit_count == 1) {
+            uint8_t unit = (uint8_t)sb.data[0];
+            // Single unit is converted to char first, so it gets sign of char.
+            node.value = CN_TYPE_CHAR.integer.is_signed ? (int64_t)(int8_t)unit : (int64_t)unit;
+        } else {
+            unsigned int packed = 0;
+            for (int64_t i = 0; i < unit_count; i++) {
+                packed = (packed << 8) | (uint8_t)sb.data[i];
+            }
+            node.value = (int)packed;
+        }
+    } else {
+        if (unit_count != 1) {
+            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, loc, src, CN_DC_INVALID_LITERAL, "Character constant with a prefix must be a single code unit, got %"PRId64" units.", unit_count);
+            goto error;
+        }
+
+        switch (unit_size) {
+            case 1: { uint8_t  u; memcpy(&u, sb.data, 1); node.value = u; break; }
+            case 2: { uint16_t u; memcpy(&u, sb.data, 2); node.value = u; break; }
+            case 4: { uint32_t u; memcpy(&u, sb.data, 4); node.value = u; break; }
+        }
+
+        // Only wchar_t can be signed, char16_t, char32_t and char8_t are unsigned.
+        if (node.prefix == CN_AST_STRING_WCHAR && (wchar_t)-1 < 0) {
+            if (unit_size == 2) node.value = (int16_t)node.value;
+            if (unit_size == 4) node.value = (int32_t)node.value;
+        }
+    }
+
+    node.unit_count = (int)unit_count;
+
+    cn_sb_free(&sb);
     cn_lexer_next_token(lexer);
 
     return cn_ast_new(node);
 
 error:
     CN__TRACE_ERROR;
+    cn_sb_free(&sb);
     *lexer = original_state;
     return NULL;
 }
@@ -19024,29 +19301,47 @@ CNDEF Cn_Ast_String *cn_parse_string(Cn_Lexer *lexer) {
         goto error;
     }
 
-    Cn_String str;
-    do {
-        str = cn_source_to_str(&cn_lexer_token(lexer).src);
-        // Strip "" from beginning and end of the string.
-        str.data++;
-        str.length -= 2;
+    Cn_String body;
+    Cn_Ast_String_Prefix prefix;
 
-        if (!cn_str_is_empty(str)) {
-            // TODO: Parse string here.
-            cn_sb_append_str(&sb, str);
+    // First pass finds prefix of the whole literal, every piece is decoded with it, 
+    // e.g. in `"a" U"b"` the "a" also becomes UTF-32.
+    Cn_Lexer pieces_start = *lexer;
+    node.prefix = CN_AST_STRING_NO_PREFIX;
+    do {
+        Cn_Location *loc = &cn_lexer_token(lexer).loc;
+        Cn_Source   *src = &cn_lexer_token(lexer).src;
+        if (!cn__literal_split(loc, src, '"', &prefix, &body)) goto error;
+
+        if (prefix != CN_AST_STRING_NO_PREFIX) {
+            if (node.prefix != CN_AST_STRING_NO_PREFIX && node.prefix != prefix) {
+                cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, loc, src, CN_DC_INVALID_LITERAL, "Concatenation of string literals with different prefixes.");
+                goto error;
+            }
+            node.prefix = prefix;
         }
 
         cn_lexer_next_token(lexer);
     } while (cn_lexer_expect(lexer, CN_TOKEN_STRING));
 
-    node.str = cn_sb_to_str(&sb);
+    *lexer = pieces_start;
+    do {
+        Cn_Location *loc = &cn_lexer_token(lexer).loc;
+        Cn_Source   *src = &cn_lexer_token(lexer).src;
+        if (!cn__literal_split(loc, src, '"', &prefix, &body))         goto error;
+
+        // Escape sequences end with the piece, `"\x41" "F"` is two units.
+        if (!cn_parse_decode_literal(loc, src, body, node.prefix, &sb)) goto error;
+
+        cn_lexer_next_token(lexer);
+    } while (cn_lexer_expect(lexer, CN_TOKEN_STRING));
 
     // AI: Generated.
     // Empty string literal "" has nothing to copy, and arena doesn't allow zero sized allocations.
-    if (node.str.length > 0) {
-        void *d = cn_chained_arena_alloc(&cn__tu_data->permanent_strings_arena, node.str.length);
-        cn_str_copy_to(node.str, d);
-        node.str.data = d;
+    if (sb.length > 0) {
+        void *d = cn_chained_arena_alloc(&cn__tu_data->permanent_strings_arena, sb.length);
+        cn_str_copy_to(cn_sb_to_str(&sb), d);
+        node.str = CN_STR(sb.length, d);
     } else {
         node.str = (Cn_String) {0};
     }
@@ -20527,140 +20822,293 @@ CNDEF bool cn_parse_float_literal(Cn_String str, double *out) {
     return true;
 }
 
-CNDEF bool cn_parse_char_literal(Cn_String str, uint64_t *out, int *unit_count_out) {
-    CN_ASSERT(str.length >= 2 && str.data[0] == '\'' && str.data[str.length - 1] == '\'');
+CNDEF int cn_parse_literal_unit_size(Cn_Ast_String_Prefix prefix) {
+    switch (prefix) {
+        case CN_AST_STRING_NO_PREFIX:
+        case CN_AST_STRING_UTF8:  return 1;
+        case CN_AST_STRING_UTF16: return 2;
+        case CN_AST_STRING_UTF32: return 4;
+        case CN_AST_STRING_WCHAR: return (int)sizeof(wchar_t);
+    }
+    CN_UNREACHABLE("Unknown string prefix.");
+}
 
-    const char *p   = str.data + 1;              // skip opening '
-    const char *end = str.data + str.length - 1; // drop closing '
+/**
+ * Reports error at `length` bytes from `at`, narrowed to that part of `src` when `at` is inside it.
+ */
+CNDEF void cn__literal_error(Cn_Location *loc, Cn_Source *src, const char *at, int64_t length, const char *format, ...) {
+    if (loc == NULL || src == NULL) return;
 
-    if (p >= end) return false; // empty character constant: ''
+    Cn_Source narrowed = *src;
+    const char *src_begin = src->source.data + src->offset;
+    if (at >= src_begin && at + length <= src_begin + src->length) {
+        narrowed.offset = at - src->source.data;
+        narrowed.length = length;
+    }
 
-    uint64_t result = 0;
-    int unit_count = 0;
+    va_list args;
+    va_start(args, format);
+    cn__diagnostic_src(CN_DIAGNOSTIC_ERROR, loc, &narrowed, CN_DC_INVALID_LITERAL, format, args);
+    va_end(args);
+}
+
+/**
+ * Appends one code unit, `unit_size` bytes in host byte order.
+ */
+CNDEF void cn__literal_append_unit(Cn_String_Builder *out, uint32_t unit, int unit_size) {
+    switch (unit_size) {
+        case 1: { uint8_t  u = (uint8_t)unit;  cn_sb_append_str(out, CN_STR(1, &u)); return; }
+        case 2: { uint16_t u = (uint16_t)unit; cn_sb_append_str(out, CN_STR(2, &u)); return; }
+        case 4: { uint32_t u = unit;           cn_sb_append_str(out, CN_STR(4, &u)); return; }
+    }
+    CN_UNREACHABLE("Unsupported literal unit size.");
+}
+
+/**
+ * Appends code point `cp` encoded as UTF-8, UTF-16 or UTF-32, chosen by `unit_size`.
+ */
+CNDEF void cn__literal_append_code_point(Cn_String_Builder *out, uint32_t cp, int unit_size) {
+    if (unit_size == 1) {
+        if (cp < 0x80) {
+            cn__literal_append_unit(out, cp, 1);
+        } else if (cp < 0x800) {
+            cn__literal_append_unit(out, 0xC0 | (cp >> 6), 1);
+            cn__literal_append_unit(out, 0x80 | (cp & 0x3F), 1);
+        } else if (cp < 0x10000) {
+            cn__literal_append_unit(out, 0xE0 | (cp >> 12), 1);
+            cn__literal_append_unit(out, 0x80 | ((cp >> 6) & 0x3F), 1);
+            cn__literal_append_unit(out, 0x80 | (cp & 0x3F), 1);
+        } else {
+            cn__literal_append_unit(out, 0xF0 | (cp >> 18), 1);
+            cn__literal_append_unit(out, 0x80 | ((cp >> 12) & 0x3F), 1);
+            cn__literal_append_unit(out, 0x80 | ((cp >> 6) & 0x3F), 1);
+            cn__literal_append_unit(out, 0x80 | (cp & 0x3F), 1);
+        }
+        return;
+    }
+
+    if (unit_size == 2 && cp >= 0x10000) {
+        // Surrogate pair.
+        cp -= 0x10000;
+        cn__literal_append_unit(out, 0xD800 | (cp >> 10), 2);
+        cn__literal_append_unit(out, 0xDC00 | (cp & 0x3FF), 2);
+        return;
+    }
+
+    cn__literal_append_unit(out, cp, unit_size);
+}
+
+/**
+ * Decodes one UTF-8 encoded code point starting at `p`.
+ *
+ * RETURNS: Number of bytes the code point takes, `0` if the sequence is not valid UTF-8.
+ */
+CNDEF int cn__literal_decode_utf8(const char *p, const char *end, uint32_t *cp_out) {
+    uint8_t c = (uint8_t)p[0];
+    int length;
+    uint32_t cp;
+    uint32_t min;
+
+    if      (c < 0x80)           { *cp_out = c; return 1; }
+    else if ((c & 0xE0) == 0xC0) { length = 2; cp = c & 0x1F; min = 0x80;    }
+    else if ((c & 0xF0) == 0xE0) { length = 3; cp = c & 0x0F; min = 0x800;   }
+    else if ((c & 0xF8) == 0xF0) { length = 4; cp = c & 0x07; min = 0x10000; }
+    else return 0;
+
+    if (end - p < length) return 0;
+
+    for (int i = 1; i < length; i++) {
+        uint8_t cont = (uint8_t)p[i];
+        if ((cont & 0xC0) != 0x80) return 0;
+        cp = (cp << 6) | (cont & 0x3F);
+    }
+
+    // Overlong forms, surrogates and values past Unicode range are not valid UTF-8.
+    if (cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return 0;
+
+    *cp_out = cp;
+    return length;
+}
+
+CNDEF int cn__literal_hex_digit(char h) {
+    if (h >= '0' && h <= '9') return h - '0';
+    if (h >= 'a' && h <= 'f') return h - 'a' + 10;
+    if (h >= 'A' && h <= 'F') return h - 'A' + 10;
+    return -1;
+}
+
+CNDEF bool cn_parse_decode_literal(Cn_Location *loc, Cn_Source *src, Cn_String text, Cn_Ast_String_Prefix encoding, Cn_String_Builder *out) {
+    int unit_size = cn_parse_literal_unit_size(encoding);
+    uint32_t unit_max = unit_size >= 4 ? UINT32_MAX : (1u << (unit_size * 8)) - 1u;
+
+    const char *p   = text.data;
+    const char *end = text.data + text.length;
 
     while (p < end) {
-        uint8_t bytes[4]; // units produced by this step (max 4 for a UTF-8 encoded \U)
-        int nbytes = 0;
+        const char *start = p;
+        uint8_t c = (uint8_t)*p++;
 
-        unsigned char c = (unsigned char)*p++;
-
-        if (c == '\n' || c == '\'') {
-            return false; // unescaped newline or quote inside the literal
+        if (c == '\n') {
+            cn__literal_error(loc, src, start, 1, "Missing terminating quote, literal can't contain a newline.");
+            return false;
         }
 
         if (c != '\\') {
-            // Source and execution charset are both UTF-8, so source bytes pass
-            // through unchanged. A multi-byte character like 'é' becomes 2 units.
-            bytes[nbytes++] = c;
-        } else {
-            if (p == end) return false; // backslash right before the closing quote
-            c = (unsigned char)*p++;
+            if (c < 0x80 || unit_size == 1) {
+                // Narrow literals keep source bytes as they are, source and execution charsets are both UTF-8.
+                cn__literal_append_unit(out, c, unit_size);
+                continue;
+            }
 
-            switch (c) {
-            case '\'': bytes[nbytes++] = '\''; break;
-            case '"':  bytes[nbytes++] = '"';  break;
-            case '?':  bytes[nbytes++] = '?';  break;
-            case '\\': bytes[nbytes++] = '\\'; break;
-            case 'a':  bytes[nbytes++] = '\a'; break;
-            case 'b':  bytes[nbytes++] = '\b'; break;
-            case 'f':  bytes[nbytes++] = '\f'; break;
-            case 'n':  bytes[nbytes++] = '\n'; break;
-            case 'r':  bytes[nbytes++] = '\r'; break;
-            case 't':  bytes[nbytes++] = '\t'; break;
-            case 'v':  bytes[nbytes++] = '\v'; break;
+            uint32_t cp;
+            int length = cn__literal_decode_utf8(start, end, &cp);
+            if (length == 0) {
+                cn__literal_error(loc, src, start, 1, "Invalid UTF-8 sequence in a literal.");
+                return false;
+            }
+
+            p = start + length;
+            cn__literal_append_code_point(out, cp, unit_size);
+            continue;
+        }
+
+        if (p == end) {
+            cn__literal_error(loc, src, start, 1, "Incomplete escape sequence at the end of a literal.");
+            return false;
+        }
+
+        c = (uint8_t)*p++;
+
+        switch (c) {
+            // Line splice.
+            case '\n': break;
+            case '\r': if (p < end && *p == '\n') p++; break;
+
+            case '\'': cn__literal_append_unit(out, '\'', unit_size); break;
+            case '"':  cn__literal_append_unit(out, '"',  unit_size); break;
+            case '?':  cn__literal_append_unit(out, '?',  unit_size); break;
+            case '\\': cn__literal_append_unit(out, '\\', unit_size); break;
+            case 'a':  cn__literal_append_unit(out, '\a', unit_size); break;
+            case 'b':  cn__literal_append_unit(out, '\b', unit_size); break;
+            case 'f':  cn__literal_append_unit(out, '\f', unit_size); break;
+            case 'n':  cn__literal_append_unit(out, '\n', unit_size); break;
+            case 'r':  cn__literal_append_unit(out, '\r', unit_size); break;
+            case 't':  cn__literal_append_unit(out, '\t', unit_size); break;
+            case 'v':  cn__literal_append_unit(out, '\v', unit_size); break;
+
+#ifdef CN_GNU
             case 'e':
-            case 'E':  bytes[nbytes++] = 0x1B; break; // GNU extension: ESC
+            case 'E':  cn__literal_append_unit(out, 0x1B, unit_size); break; // ESC
+#endif
 
             case '0': case '1': case '2': case '3':
             case '4': case '5': case '6': case '7': {
-                // Octal: 1 to 3 digits, the first one already consumed. Raw unit.
+                // Octal: 1 to 3 digits, the first one already consumed.
                 uint32_t v = (uint32_t)(c - '0');
                 for (int i = 1; i < 3 && p < end && *p >= '0' && *p <= '7'; i++) {
                     v = v * 8 + (uint32_t)(*p++ - '0');
                 }
-                if (v > 0xFF) return false; // e.g. '\777' does not fit in a char
-                bytes[nbytes++] = (uint8_t)v;
+
+                if (v > unit_max) {
+                    cn__literal_error(loc, src, start, p - start, "Octal escape sequence out of range.");
+                    return false;
+                }
+
+                cn__literal_append_unit(out, v, unit_size);
             } break;
 
             case 'x': {
-                // Hex: one or more digits, no upper limit on count. Raw unit.
-                uint32_t v = 0;
+                // Hex: one or more digits, no upper limit on count.
+                uint64_t v = 0;
                 int digits = 0;
-                bool overflow = false;
-                while (p < end) {
-                    char h = *p;
-                    uint32_t d;
-                    if      (h >= '0' && h <= '9') d = (uint32_t)(h - '0');
-                    else if (h >= 'a' && h <= 'f') d = (uint32_t)(h - 'a' + 10);
-                    else if (h >= 'A' && h <= 'F') d = (uint32_t)(h - 'A' + 10);
-                    else break;
+                int d;
+                while (p < end && (d = cn__literal_hex_digit(*p)) != -1) {
                     p++;
                     digits++;
-                    if (!overflow) {
-                        v = v * 16 + d;
-                        if (v > 0xFF) overflow = true;
-                    }
+                    if (v <= unit_max) v = v * 16 + (uint64_t)d;
                 }
-                if (digits == 0) return false; // '\x' with no digits
-                if (overflow) return false;    // e.g. '\x100' does not fit in a char
-                bytes[nbytes++] = (uint8_t)v;
+
+                if (digits == 0) {
+                    cn__literal_error(loc, src, start, p - start, "\\x used with no following hex digits.");
+                    return false;
+                }
+
+                if (v > unit_max) {
+                    cn__literal_error(loc, src, start, p - start, "Hex escape sequence out of range.");
+                    return false;
+                }
+
+                cn__literal_append_unit(out, (uint32_t)v, unit_size);
             } break;
 
             case 'u':
             case 'U': {
                 // Universal character name: exactly 4 or 8 hex digits.
-                // Gives a code point, which is then encoded to UTF-8.
                 int ndigits = (c == 'u') ? 4 : 8;
                 uint32_t cp = 0;
                 for (int i = 0; i < ndigits; i++) {
-                    if (p == end) return false; // too few digits
-                    char h = *p++;
-                    uint32_t d;
-                    if      (h >= '0' && h <= '9') d = (uint32_t)(h - '0');
-                    else if (h >= 'a' && h <= 'f') d = (uint32_t)(h - 'a' + 10);
-                    else if (h >= 'A' && h <= 'F') d = (uint32_t)(h - 'A' + 10);
-                    else return false; // too few digits
-                    cp = cp * 16 + d;
+                    int d = p < end ? cn__literal_hex_digit(*p) : -1;
+                    if (d == -1) {
+                        cn__literal_error(loc, src, start, p - start, "Incomplete universal character name, \\%c needs %d hex digits.", c, ndigits);
+                        return false;
+                    }
+                    p++;
+                    cp = cp * 16 + (uint32_t)d;
                 }
 
-                if (cp > 0x10FFFF) return false;                // not a Unicode code point
-                if (cp >= 0xD800 && cp <= 0xDFFF) return false; // surrogate
+                if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+                    cn__literal_error(loc, src, start, p - start, "Universal character name is not a valid Unicode code point.");
+                    return false;
+                }
+
                 if (cp < 0xA0 && cp != 0x24 && cp != 0x40 && cp != 0x60) {
-                    return false; // basic chars must not be spelled as UCNs (except $ @ `)
+                    cn__literal_error(loc, src, start, p - start, "Universal character name can't specify a basic character, only '$', '@' and '`' below U+00A0.");
+                    return false;
                 }
 
-                if (cp < 0x80) {
-                    bytes[nbytes++] = (uint8_t)cp;
-                } else if (cp < 0x800) {
-                    bytes[nbytes++] = (uint8_t)(0xC0 | (cp >> 6));
-                    bytes[nbytes++] = (uint8_t)(0x80 | (cp & 0x3F));
-                } else if (cp < 0x10000) {
-                    bytes[nbytes++] = (uint8_t)(0xE0 | (cp >> 12));
-                    bytes[nbytes++] = (uint8_t)(0x80 | ((cp >> 6) & 0x3F));
-                    bytes[nbytes++] = (uint8_t)(0x80 | (cp & 0x3F));
-                } else {
-                    bytes[nbytes++] = (uint8_t)(0xF0 | (cp >> 18));
-                    bytes[nbytes++] = (uint8_t)(0x80 | ((cp >> 12) & 0x3F));
-                    bytes[nbytes++] = (uint8_t)(0x80 | ((cp >> 6) & 0x3F));
-                    bytes[nbytes++] = (uint8_t)(0x80 | (cp & 0x3F));
-                }
+                cn__literal_append_code_point(out, cp, unit_size);
             } break;
 
             default:
-                return false; // unknown escape (GCC only warns and uses the char itself)
-            }
-        }
-
-        // Pack units in source order: first unit ends up most significant.
-        for (int i = 0; i < nbytes; i++) {
-            if (unit_count == 8) return false; // more units than fit in 64 bits
-            result = (result << 8) | bytes[i];
-            unit_count++;
+                cn__literal_error(loc, src, start, p - start, "Unknown escape sequence.");
+                return false;
         }
     }
 
-    *out = result;
-    *unit_count_out = unit_count;
+    return true;
+}
+
+/**
+ * Splits literal token into its encoding prefix and body between the quotes.
+ *
+ * RETURNS: `true` on success, `false` if the literal is unterminated.
+ */
+CNDEF bool cn__literal_split(Cn_Location *loc, Cn_Source *src, char quote, Cn_Ast_String_Prefix *prefix_out, Cn_String *body_out) {
+    Cn_String text = cn_source_to_str(src);
+
+    Cn_Ast_String_Prefix prefix = CN_AST_STRING_NO_PREFIX;
+    int64_t i = 0;
+    if (text.length > 0) {
+        switch (text.data[0]) {
+            case 'L': prefix = CN_AST_STRING_WCHAR; i = 1; break;
+            case 'U': prefix = CN_AST_STRING_UTF32; i = 1; break;
+            case 'u':
+                if (text.length > 1 && text.data[1] == '8') { prefix = CN_AST_STRING_UTF8;  i = 2; }
+                else                                        { prefix = CN_AST_STRING_UTF16; i = 1; }
+                break;
+        }
+    }
+
+    // Lexer stops at the end of the content for an unterminated literal, 
+    // its token can end past the content then.
+    bool in_bounds = src->offset + src->length <= src->source.length;
+    if (!in_bounds || text.length < i + 2 || text.data[i] != quote || text.data[text.length - 1] != quote) {
+        cn__literal_error(loc, src, text.data, 1, "Missing terminating %c character.", quote);
+        return false;
+    }
+
+    *prefix_out = prefix;
+    *body_out   = CN_STR(text.length - i - 2, text.data + i + 1);
     return true;
 }
 
@@ -21632,6 +22080,7 @@ static Cn_Ast_Member_Info cn__ast_identifier_members[] = {
 
 static Cn_Ast_Member_Info cn__ast_integer_members[] = {
     { "value", offsetof(Cn_Ast_Integer, value), CN_AST_MEMBER_INFO_UINT64 },
+    { "suffix", offsetof(Cn_Ast_Integer, suffix), CN_AST_MEMBER_INFO_INT32 },
 };
 
 static Cn_Ast_Member_Info cn__ast_flt_members[] = {
@@ -21639,12 +22088,14 @@ static Cn_Ast_Member_Info cn__ast_flt_members[] = {
 };
 
 static Cn_Ast_Member_Info cn__ast_character_members[] = {
-    { "value",      offsetof(Cn_Ast_Char, value),      CN_AST_MEMBER_INFO_UINT64 },
+    { "value",      offsetof(Cn_Ast_Char, value),      CN_AST_MEMBER_INFO_UINT64 }, // Bit pattern of the signed value.
     { "unit_count", offsetof(Cn_Ast_Char, unit_count), CN_AST_MEMBER_INFO_INT32 },
+    { "prefix",     offsetof(Cn_Ast_Char, prefix),     CN_AST_MEMBER_INFO_INT32 },
 };
 
 static Cn_Ast_Member_Info cn__ast_string_members[] = {
-    { "str", offsetof(Cn_Ast_String, str), CN_AST_MEMBER_INFO_STRING },
+    { "str",    offsetof(Cn_Ast_String, str),    CN_AST_MEMBER_INFO_STRING },
+    { "prefix", offsetof(Cn_Ast_String, prefix), CN_AST_MEMBER_INFO_INT32 },
 };
 
 static Cn_Ast_Member_Info cn__ast_init_declarator_members[] = {
@@ -22178,6 +22629,13 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
                             Added `_Static_assert` support at file and block scope, with optional message, see `cn_parse_static_assert` and `cn_analyze_static_assert`.
                             Added `__cn_type_equals(expression, type_name)` library builtin, integer constant expression comparing types with `cn_type_equals`.
                                 - From now on `__CNOTES__` macro guard will be used to hide builtins from other static analyzers.
+                            Added encoding prefixes `L`, `u8`, `u`, `U` for char and string literals, see `cn_parse_decode_literal`:
+                                - Replaced `cn_parse_char_literal` with `cn_parse_decode_literal` and `cn_parse_literal_unit_size`.
+                                - `Cn_Ast_Char.value` is now `int64_t` holding value converted to the literal's type, added `prefix`.
+                                - `Cn_Ast_String.str` now holds decoded code units instead of source text, added `prefix`.
+                                - Plain char literal is typed `int`, string literal is typed as array, e.g. `char[N]`.
+                                - String literal can initialize an array of compatible element type.
+                                - Added `CN_DC_INVALID_LITERAL` diagnostic code.
         0.3.0 (2026-11-27)  Revised whole documentation throughout public API:
                                 - All items now contain entries.
                                 - All items now contain `SINCE` tag, marking when entry was added.
