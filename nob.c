@@ -2451,6 +2451,14 @@ int main(int argc, char **argv) {
 
     NOB_GO_REBUILD_URSELF_PLUS(argc, argv, "cnotes.h");
 
+    // Point git at the tracked hooks folder (.githooks), so fresh clones get the pre-commit hook.
+    if (nob_file_exists(".git") == 1 && nob_file_exists(".githooks") == 1) {
+        Nob_Cmd hooks_cmd = {0};
+        nob_cmd_append(&hooks_cmd, "git", "config", "core.hooksPath", ".githooks");
+        nob_cmd_run(&hooks_cmd);
+        nob_cmd_free(hooks_cmd);
+    }
+
     const char *program_name = shift(argv, argc);
     NOB_UNUSED(program_name);
 
