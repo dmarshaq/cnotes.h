@@ -142,6 +142,7 @@
 #include <inttypes.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <float.h>
 
 #ifdef _MSC_VER
 #   include <intrin.h>
@@ -3370,12 +3371,31 @@ typedef struct { CN_AST_BASE;
 } Cn_Ast_Integer;
 
 /**
+ * Floating point literal suffix, it alone decides type of the literal.
+ *
+ * SINCE: 0.4.0
+ */
+typedef enum {
+    CN_AST_FLOAT_NO_SUFFIX   = 0, // double
+    CN_AST_FLOAT_FLOAT       = 1, // 'f'/'F', float
+    CN_AST_FLOAT_LONG_DOUBLE = 2, // 'l'/'L', long double
+} Cn_Ast_Float_Suffix;
+
+/**
  * Floating point literal.
+ *
+ * MEMBER value: 
+ *
+ *      Value of the literal, already rounded to `float` for `f` suffix. 
+ *      For `l` suffix it is kept with `double` precision.
+ *
+ * MEMBER suffix: Suffix of the literal, which decides its type.
  *
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
-    double value;
+    double              value;
+    Cn_Ast_Float_Suffix suffix;
 } Cn_Ast_Float;
 
 /**
@@ -6887,17 +6907,18 @@ CNDEF bool cn_parse_int_literal(Cn_String literal, uint64_t *out, Cn_Ast_Integer
  * Parses float literal.
  *
  * Accepts mantissa with optional exponent and optional `f`, `F`, `l` or `L` suffix.
- * Rounding is not bit exact.
+ * Decimal rounding is not bit exact, hex floats, e.g. `0x1.8p+3`, are rounded to nearest
+ * in precision of the type suffix gives, `long double` is rounded as `double`.
  *
- * RETURNS: `true` on success, `false` on error.
+ * RETURNS: `true` on success, `false` on error, also when the value is out of range of its type.
  *
- * PARAM out [out]: Value of the literal.
+ * PARAM out [out]: Value of the literal, rounded to `float` for `f` suffix.
  *
- * TODO: Hex floats are not handled, they output `NIL`.
+ * PARAM suffix [out]: Suffix of the literal.
  *
  * SINCE: 0.3.0
  */
-CNDEF bool cn_parse_float_literal(Cn_String literal, double *out);
+CNDEF bool cn_parse_float_literal(Cn_String literal, double *out, Cn_Ast_Float_Suffix *suffix);
 
 /**
  * Size in bytes of one code unit of literals with `prefix`.
@@ -9496,61 +9517,58 @@ CNDEF Cn_Token cn__lexer_lex(Cn_Lexer *l) {
     }
 
     if (cn__valid_number_start(l->content.data[l->cursor])) {
-        int digit_count = 0;
-        token.kind = CN_TOKEN_INTEGER_VALUE;
-        
-        digit_count += cn__lexer_get_digits(l, &token);
-        if (cn__lexer_eof(l)) return token;
-
-        if (l->content.data[l->cursor] == '.') {
-            token.kind = CN_TOKEN_FLOAT_VALUE;
-            token.src.length++;
-            l->cursor++;
-        }
-       
-        if (token.kind == CN_TOKEN_FLOAT_VALUE && digit_count == 0) {
-            cn__lexer_backtrack_token(l, &token);
+        // '.' not followed by a digit is a punctuator, e.g. member access or ellipsis.
+        if (l->content.data[l->cursor] == '.' && 
+            (l->cursor + 1 >= l->content.length || !isdigit(l->content.data[l->cursor + 1]))) {
             goto number_lexer_fail;
         }
 
-        digit_count += cn__lexer_get_digits(l, &token);
-        if (cn__lexer_eof(l)) return token;
-        
-        if (l->content.data[l->cursor] == 'e' || l->content.data[l->cursor] == 'E') {
+        token.kind = CN_TOKEN_INTEGER_VALUE;
+
+        bool hex = l->cursor + 1 < l->content.length &&
+                   l->content.data[l->cursor] == '0'  &&
+                   (l->content.data[l->cursor + 1] == 'x' || l->content.data[l->cursor + 1] == 'X');
+
+        // Malformed numbers like `0x` or `1e` are still lexed as one token, parsing them reports the error.
+        char exponent_lower = 'e';
+        if (hex) {
+            token.src.length += 2;
+            l->cursor        += 2;
+            exponent_lower    = 'p';
+            cn__lexer_get_hex_digits(l, &token);
+        } else {
+            cn__lexer_get_digits(l, &token);
+        }
+
+        if (!cn__lexer_eof(l) && l->content.data[l->cursor] == '.') {
             token.kind = CN_TOKEN_FLOAT_VALUE;
             token.src.length++;
             l->cursor++;
 
-            if (cn__lexer_eof(l)) return token;
-            
-            if (l->content.data[l->cursor] == '+' || l->content.data[l->cursor] == '-') {
+            if (hex) cn__lexer_get_hex_digits(l, &token);
+            else     cn__lexer_get_digits(l, &token);
+        }
+
+        if (!cn__lexer_eof(l) && tolower(l->content.data[l->cursor]) == exponent_lower) {
+            token.kind = CN_TOKEN_FLOAT_VALUE;
+            token.src.length++;
+            l->cursor++;
+
+            if (!cn__lexer_eof(l) && (l->content.data[l->cursor] == '+' || l->content.data[l->cursor] == '-')) {
                 token.src.length++;
                 l->cursor++;
             }
-        }
 
-        digit_count += cn__lexer_get_digits(l, &token);
-        if (cn__lexer_eof(l)) return token;
+            // Exponent is decimal even for hex floats.
+            cn__lexer_get_digits(l, &token);
+        }
 
         if (token.kind == CN_TOKEN_FLOAT_VALUE) {
-            if (digit_count == 0) {
-                cn__lexer_backtrack_token(l, &token);
-                goto number_lexer_fail;
-            }
             cn__lexer_get_float_suffix(l, &token);
-
-            return token;
+        } else {
+            cn__lexer_get_integer_suffix(l, &token);
         }
 
-        if (l->content.data[l->cursor - 1] == '0' && digit_count == 1 && (l->content.data[l->cursor] == 'x' || l->content.data[l->cursor] == 'X')) {
-            token.src.length++;
-            l->cursor++;
-            if (cn__lexer_get_hex_digits(l, &token) == 0) {
-                return token;
-            }
-        }
-
-        cn__lexer_get_integer_suffix(l, &token);
         return token;
     }
 number_lexer_fail:
@@ -10043,6 +10061,13 @@ const Cn_Type CN_TYPE_DOUBLE = {
     .flags = CN_TYPE_COMPLETE,
     .size = sizeof(double), 
     .align = sizeof(double), 
+    .kind = CN_FLOAT,
+};
+
+const Cn_Type CN_TYPE_LONG_DOUBLE = { 
+    .flags = CN_TYPE_COMPLETE,
+    .size = sizeof(long double), 
+    .align = sizeof(long double), 
     .kind = CN_FLOAT,
 };
 
@@ -14869,8 +14894,13 @@ CNDEF Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
             }
         case CN_AST_FLOAT:
             {   
-                // @TODO: Evaluate float here, to get the type it hold correctly.
-                return primary->type = cn__analyze_intern_type(&CN_TYPE_FLOAT);
+                // Suffix alone decides the type, value out of range is rejected while parsing.
+                switch (cn_ast_as(Float, literal)->suffix) {
+                    case CN_AST_FLOAT_FLOAT:       return primary->type = cn__analyze_intern_type(&CN_TYPE_FLOAT);
+                    case CN_AST_FLOAT_NO_SUFFIX:   return primary->type = cn__analyze_intern_type(&CN_TYPE_DOUBLE);
+                    case CN_AST_FLOAT_LONG_DOUBLE: return primary->type = cn__analyze_intern_type(&CN_TYPE_LONG_DOUBLE);
+                }
+                CN_UNREACHABLE("Unknown float suffix.");
             }
         case CN_AST_STRING:
             {   
@@ -16801,6 +16831,12 @@ CNDEF void cn__emit_flt(Cn_Emitter *e, Cn_Ast_Float *node) {
     // Later those can be changed based on needs, 
     // of the output.
     cn__emit_format(e, "%a", node->value);
+
+    switch (node->suffix) {
+        case CN_AST_FLOAT_NO_SUFFIX:   break;
+        case CN_AST_FLOAT_FLOAT:       cn__emit_str_lit(e, "f"); break;
+        case CN_AST_FLOAT_LONG_DOUBLE: cn__emit_str_lit(e, "L"); break;
+    }
 }
 
 CNDEF void cn__emit_literal_prefix(Cn_Emitter *e, Cn_Ast_String_Prefix prefix) {
@@ -19193,7 +19229,7 @@ CNDEF Cn_Ast_Float *cn_parse_float(Cn_Lexer *lexer) {
         goto error;
     }
 
-    bool ok = cn_parse_float_literal(cn_source_to_str(&cn_lexer_token(lexer).src), &node.value);
+    bool ok = cn_parse_float_literal(cn_source_to_str(&cn_lexer_token(lexer).src), &node.value, &node.suffix);
     if (!ok) {
         cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Invalid or unsupported float literal.");
         goto error;
@@ -20755,8 +20791,169 @@ CNDEF bool cn_parse_int_literal(Cn_String str, uint64_t *out, Cn_Ast_Integer_Suf
     return true;
 }
 
-CNDEF bool cn_parse_float_literal(Cn_String str, double *out) {
+CNDEF int cn__literal_hex_digit(char h) {
+    if (h >= '0' && h <= '9') return h - '0';
+    if (h >= 'a' && h <= 'f') return h - 'a' + 10;
+    if (h >= 'A' && h <= 'F') return h - 'A' + 10;
+    return -1;
+}
+
+/**
+ * Scales `value` by `2^exponent`. Exact when the result is representable, 
+ * goes to infinity when it is too big.
+ *
+ * AI: Generated.
+ */
+CNDEF double cn__float_scale_by_pow2(double value, int64_t exponent) {
+    const double up   = (double)(1ULL << 60);
+    const double down = 1.0 / (double)(1ULL << 60);
+
+    // Remainder goes first, so steps before the last one stay normal and exact.
+    int64_t remainder = exponent % 60;
+    if (remainder > 0) value *= (double)(1ULL << remainder);
+    if (remainder < 0) value /= (double)(1ULL << -remainder);
+
+    for (int64_t e = exponent - remainder; e != 0 && value != 0.0; e += e > 0 ? -60 : 60) {
+        value *= e > 0 ? up : down;
+    }
+
+    return value;
+}
+
+/**
+ * Parses float suffix from `i` to the end of `str`, at most one of 'f', 'F', 'l', 'L'.
+ *
+ * RETURNS: `true` on success, `false` if there are other characters.
+ */
+CNDEF bool cn__parse_float_suffix(Cn_String str, int64_t i, Cn_Ast_Float_Suffix *suffix) {
+    *suffix = CN_AST_FLOAT_NO_SUFFIX;
+    if (i == str.length) return true;
+    if (i != str.length - 1) return false;
+
+    switch (str.data[i]) {
+        case 'f': case 'F': *suffix = CN_AST_FLOAT_FLOAT;       return true;
+        case 'l': case 'L': *suffix = CN_AST_FLOAT_LONG_DOUBLE; return true;
+    }
+    return false;
+}
+
+/**
+ * Parses hex float `0x<hex digits>[.<hex digits>]p[+-]<decimal digits>[suffix]`, rounded to nearest
+ * in precision of the type suffix gives.
+ *
+ * AI: Generated.
+ */
+CNDEF bool cn__parse_hex_float_literal(Cn_String str, double *out, Cn_Ast_Float_Suffix *suffix) {
+    CN_ASSERT(str.length >= 2 && str.data[0] == '0' && (str.data[1] == 'x' || str.data[1] == 'X'));
+
+    int64_t i = 2;
+    uint64_t mantissa = 0;
+    int64_t exponent = 0;  // Binary exponent the mantissa is scaled by.
+    bool sticky = false;   // Non zero digits that didn't fit into mantissa.
+    bool any_digit = false;
+    bool after_point = false;
+
+    for (; i < str.length; i++) {
+        char c = str.data[i];
+        if (c == '.') {
+            if (after_point) return false;
+            after_point = true;
+            continue;
+        }
+
+        int d = cn__literal_hex_digit(c);
+        if (d == -1) break;
+        any_digit = true;
+
+        if (mantissa >> 60 == 0) {
+            mantissa = mantissa * 16 + (uint64_t)d;
+            if (after_point) exponent -= 4;
+        } else {
+            // Mantissa holds at least 61 significant bits, more than double can keep,
+            // digit only matters for rounding.
+            if (d != 0) sticky = true;
+            if (!after_point) exponent += 4;
+        }
+    }
+
+    if (!any_digit) return false;
+
+    // Exponent is required for hex floats.
+    if (i >= str.length || (str.data[i] != 'p' && str.data[i] != 'P')) return false;
+    i++;
+
+    int exp_sign = 1;
+    if (i < str.length && (str.data[i] == '+' || str.data[i] == '-')) {
+        if (str.data[i] == '-') exp_sign = -1;
+        i++;
+    }
+
+    bool any_exp_digit = false;
+    int64_t exp = 0;
+    while (i < str.length && str.data[i] >= '0' && str.data[i] <= '9') {
+        // Clamped, anything this big is already out of range.
+        if (exp < 100000) exp = exp * 10 + (str.data[i] - '0');
+        any_exp_digit = true;
+        i++;
+    }
+
+    if (!any_exp_digit) return false;
+
+    if (!cn__parse_float_suffix(str, i, suffix)) return false;
+
+    // Significand bits and minimum normal exponent of the result type.
+    bool is_float = *suffix == CN_AST_FLOAT_FLOAT;
+    int64_t significand_bits = is_float ? FLT_MANT_DIG    : DBL_MANT_DIG;
+    int64_t min_exponent     = is_float ? FLT_MIN_EXP - 1 : DBL_MIN_EXP - 1;
+
+    if (mantissa == 0) {
+        *out = 0.0;
+        return true;
+    }
+
+    // Lowest bit is far below double precision, so it works as a sticky bit for rounding.
+    if (sticky) mantissa |= 1;
+
+    exponent += exp_sign * exp;
+
+    // Rounds once, to the precision the result has: all significand bits for normal values, 
+    // less for subnormals. After that mantissa fits and scaling is exact.
+    int64_t bit_length = 0;
+    for (uint64_t m = mantissa; m != 0; m >>= 1) bit_length++;
+
+    int64_t top_exponent = exponent + bit_length - 1;
+    int64_t precision    = top_exponent >= min_exponent ? significand_bits : significand_bits - (min_exponent - top_exponent);
+    int64_t shift        = bit_length - precision;
+
+    if (shift > 64) {
+        // Less than half of the smallest subnormal.
+        mantissa = 0;
+    } else if (shift > 0) {
+        uint64_t kept      = shift == 64 ? 0 : mantissa >> shift;
+        uint64_t remainder = shift == 64 ? mantissa : mantissa & ((1ULL << shift) - 1);
+        uint64_t half      = 1ULL << (shift - 1);
+
+        // Round half to even.
+        if (remainder > half || (remainder == half && (kept & 1))) kept++;
+
+        mantissa  = kept;
+        exponent += shift;
+    }
+
+    double result = cn__float_scale_by_pow2((double)mantissa, exponent);
+    if (result - result != 0.0) return false;      // Overflowed to infinity.
+    if (is_float && result > FLT_MAX) return false; // Out of float range.
+
+    *out = result;
+    return true;
+}
+
+CNDEF bool cn_parse_float_literal(Cn_String str, double *out, Cn_Ast_Float_Suffix *suffix) {
     if (str.length <= 0) return false;
+
+    if (str.length >= 2 && str.data[0] == '0' && (str.data[1] == 'x' || str.data[1] == 'X')) {
+        return cn__parse_hex_float_literal(str, out, suffix);
+    }
  
     int64_t i = 0;
     double result = 0.0;
@@ -20812,10 +21009,13 @@ CNDEF bool cn_parse_float_literal(Cn_String str, double *out) {
             result *= factor;
     }
  
-    // Gather remaining float suffix.
-    for (; i < str.length; i++) {
-        char c = str.data[i];
-        if (c != 'f' && c != 'F' && c != 'l' && c != 'L') return false;
+    if (!cn__parse_float_suffix(str, i, suffix)) return false;
+
+    if (result - result != 0.0) return false; // Overflowed to infinity.
+
+    if (*suffix == CN_AST_FLOAT_FLOAT) {
+        if (result > FLT_MAX) return false;
+        result = (float)result;
     }
  
     *out = result;
@@ -20928,13 +21128,6 @@ CNDEF int cn__literal_decode_utf8(const char *p, const char *end, uint32_t *cp_o
 
     *cp_out = cp;
     return length;
-}
-
-CNDEF int cn__literal_hex_digit(char h) {
-    if (h >= '0' && h <= '9') return h - '0';
-    if (h >= 'a' && h <= 'f') return h - 'a' + 10;
-    if (h >= 'A' && h <= 'F') return h - 'A' + 10;
-    return -1;
 }
 
 CNDEF bool cn_parse_decode_literal(Cn_Location *loc, Cn_Source *src, Cn_String text, Cn_Ast_String_Prefix encoding, Cn_String_Builder *out) {
@@ -22084,7 +22277,8 @@ static Cn_Ast_Member_Info cn__ast_integer_members[] = {
 };
 
 static Cn_Ast_Member_Info cn__ast_flt_members[] = {
-    { "value", offsetof(Cn_Ast_Float, value), CN_AST_MEMBER_INFO_DOUBLE },
+    { "value",  offsetof(Cn_Ast_Float, value),  CN_AST_MEMBER_INFO_DOUBLE },
+    { "suffix", offsetof(Cn_Ast_Float, suffix), CN_AST_MEMBER_INFO_INT32 },
 };
 
 static Cn_Ast_Member_Info cn__ast_character_members[] = {
@@ -22636,6 +22830,12 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
                                 - Plain char literal is typed `int`, string literal is typed as array, e.g. `char[N]`.
                                 - String literal can initialize an array of compatible element type.
                                 - Added `CN_DC_INVALID_LITERAL` diagnostic code.
+                            Added hex float literals, e.g. `0x1.8p+3`, to lexer and `cn_parse_float_literal`, they are rounded to nearest.
+                            Fixed lexing of float literals starting with '.', e.g. `.5`.
+                            Added `Cn_Ast_Float_Suffix` and `suffix` member to `Cn_Ast_Float`, `cn_parse_float_literal` now outputs it:
+                                - Float literals are typed by suffix: `double`, `float` for 'f'/'F', `long double` for 'l'/'L'.
+                                - Values with 'f' suffix are rounded to `float`, literals out of range of their type are rejected.
+                                - Suffix is emitted back after the hex float.
         0.3.0 (2026-11-27)  Revised whole documentation throughout public API:
                                 - All items now contain entries.
                                 - All items now contain `SINCE` tag, marking when entry was added.

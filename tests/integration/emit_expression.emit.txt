@@ -31,7 +31,7 @@ void test_expressions() {
     d = 0x1.91eb851eb851fp+1;
     d = 0x1.2a05f2p+33;
     d = 0x1.47ae147ae147bp-9;
-    f = 0x1.4p+1;
+    f = 0x1.4p+1f;
     ch = '\x61';
     ch = '\x0a';
     ch = '\x27';
