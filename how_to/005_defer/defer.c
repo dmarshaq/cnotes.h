@@ -114,10 +114,7 @@ Cn_Hook_Response defer_hook(Cn_Ast_Node **node_ptr, bool *ast_is_modified, bool 
             );
     CN_ASSERT(type->kind == CN_FUNCTION);
 
-    // Important that we use `cn_type_unqualified` here, technically qualifiers can be added to the
-    // type, so we need to strip them before checking kind, otherwise we might get `CN_QUALIFIED`
-    // kind wrapping around `CN_VOID`.
-    defer_function_returns_void = cn_type_unqualified(type->return_type)->kind == CN_VOID;
+    defer_function_returns_void = type->return_type->kind == CN_VOID;
     defer_rerouted_return       = false;
 
     deferred_stack = cn_array_list_make(Deferred_Entry, 4);

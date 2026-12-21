@@ -129,7 +129,7 @@ Cn_Hook_Response defer_hook(Cn_Ast_Node **node_ptr, bool *ast_is_modified, bool 
             // Now we check that return type is not `CN_VOID`, important that we use `cn_type_unqualified` since technically 
             // qualifiers can be added to the type, so we need strip them before checking kind, 
             // otherwise we might get `CN_QUALIFIED` kind wrapping around `CN_VOID`.
-            if (cn_type_unqualified(type->return_type)->kind != CN_VOID) {
+            if (type->return_type->kind != CN_VOID) {
                 // In order to make declaration using `Cn_Type` struct we can utilize special library method,
                 // That directly creates string with type and declarator name that we need at the end.
                 // Thats one of the ways to do it, another way would be to copy ast nodes that denote the return type

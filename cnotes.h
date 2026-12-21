@@ -272,7 +272,7 @@ CNDEF uint64_t cn_hash_u64(uint64_t value);
  *
  * SINCE: 0.3.0
  */
-CNDEF uint64_t cn_hash_ptr(void *ptr);
+CNDEF uint64_t cn_hash_ptr(const void *ptr);
 
 /**
  * Hashes sequence of `length` bytes using the `FNV-1a` algorithm.
@@ -2130,15 +2130,15 @@ CNDEF bool cn_token_equals(Cn_Token *a, Cn_Token *b);
 typedef enum {
     CN_TYPE_COMPLETE = 0x1,
 
-    CN_TYPE_QUALIFIED_CONSTANT = 0x2,
-    CN_TYPE_QUALIFIED_RESTRICT = 0x4,
-    CN_TYPE_QUALIFIED_VOLATILE = 0x8,
-    CN_TYPE_QUALIFIED_ATOMIC   = 0x10,
+    CN_TYPE_CONST       = 0x2,
+    CN_TYPE_RESTRICT    = 0x4,
+    CN_TYPE_VOLATILE    = 0x8,
+    CN_TYPE_ATOMIC      = 0x10,
 
     CN_TYPE_ARRAY_VARIABLE     = 0x20,
     CN_TYPE_ARRAY_UNSPECIFIED  = 0x40,
 
-    CN_TYPE_STRUCT_HAS_FAM     = 0x20,
+    CN_TYPE_STRUCT_HAS_FAM        = 0x20,
     CN_TYPE_HAS_ANONYMOUS_MEMBERS = 0x40,   // Struct or union, members of anonymous struct or union are flattened into it.
 } Cn_Type_Flags;
 
@@ -2146,8 +2146,53 @@ typedef enum {
  * Type kinds, list of all interned type kinds that are constructed from 
  * abstract syntax tree during analysis.
  *
- * @TODO: Future me, figure out a way to remove CN_QUALIFIED, it is a root of all evil
- * in this type system, even worse then CN_OPAQUE.
+ * Following are all possible type kinds as of right now.
+ * However this list purposefully excludes typedefs and qualfiers as types.
+ *
+ * There is no typedef type. Typedefs are name bindings in C.
+ * Meaning they can vary per scope, shadow each other, and be redefined.
+ * So essentially if you try to see what type typedef is, it will
+ * just returned aliased type.
+ *
+ * There is no qualified type (kinda). Qualifiers can be implemeted as type wrappers.
+ * And in fact previous library versions did exactly that. But such implementation
+ * hurts user expirience of the library to the point where using type
+ * system feels dreadful.
+ *
+ * Consider following case:
+ * ```c
+ * const int c;
+ * int i;
+ * ```
+ * If user were to introspect both types, the user always wants INTEGER first QUALIFIERS second.
+ * If qualifiers are implmented as wrappers, the user will always get the wrapper that needs
+ * to be dealt with first, instead of an actual type. More than that if wrapper is implemented 
+ * as its own type, it can lead to a lot of actual implementation errors in user's code.
+ *
+ * Because if user is not careful with detecting if certain type is QUALIFIED, user
+ * can accidently use size and alignment of a wrong type when using reflection
+ * system. For example (assume `typeof` is a builtin that returns type information):
+ * ```c
+ * const int c;
+ * Cn_Type *type = typeof(c);
+ *
+ * int arr[type->size * 8];
+ * ```
+ * if user doesn't explicitely unwrap Cn_Type, it will use QUALIFIED type 
+ * size and alignment which will be `0`. And even if library will track QUALIFIED
+ * type size and alignment such that it matches underlying type,
+ * it is still error prone, since QUALIFIED type will have its own kind: `CN_QUALIFIED`.
+ *
+ * So if user does branching logic based on type's kind it would have to contain unwrapper
+ * somewhere to deal with qualified types.
+ *
+ * IMPORTANT: Implementing type qualification through wrapping introduces a lot of friction,
+ * a better solution is implementing qualifiers as flags on a type, but each qualified
+ * version of a type is a copy of an unqualified type. More than that all types contain a 
+ * backpointer to the unqualified version of itself (in order to provide ability to get unqualified
+ * type for the user during runtime). Finally the system handles all edge cases regarding type
+ * completion by updating all qualified versions of the type if the original unqualified version
+ * got updated. 
  *
  * SINCE: 0.3.0
  */
@@ -2162,10 +2207,16 @@ typedef enum {
     CN_STRUCT,
     CN_UNION,
     CN_ENUM,
-    CN_QUALIFIED,
     CN_OPAQUE,
     CN_UNKNOWN,
 } Cn_Type_Kind;
+
+/**
+ * Forward declaration for `cn_type` union.
+ *
+ * SINCE: 0.3.0
+ */
+typedef union cn_type Cn_Type;
 
 /**
  * Definition of the base members of any type.
@@ -2177,6 +2228,7 @@ typedef enum {
     Cn_Type_Flags flags;        \
     int64_t size;               \
     int64_t align;              \
+    const Cn_Type *unqualified; \
 
 /**
  * Definition of the base type struct. Used by every other type struct definition.
@@ -2185,13 +2237,6 @@ typedef enum {
  */
 #define CN_TYPE_BASE                    \
     struct { CN_TYPE_BASE_MEMBERS };    \
-
-/**
- * Forward declaration for `cn_type` union.
- *
- * SINCE: 0.3.0
- */
-typedef union cn_type Cn_Type;
 
 /**
  * Definition of integer type.
@@ -2208,7 +2253,7 @@ typedef struct { CN_TYPE_BASE;
  * SINCE: 0.3.0
  */
 typedef struct { CN_TYPE_BASE;
-    Cn_Type *ptr_to;
+    const Cn_Type *ptr_to;
 } Cn_Type_Pointer;
 
 /**
@@ -2220,7 +2265,7 @@ typedef struct { CN_TYPE_BASE;
  * SINCE: 0.3.0
  */
 typedef struct {
-    Cn_Type *type;
+    const Cn_Type *type;
 } Cn_Type_Function_Param;
 
 /**
@@ -2229,7 +2274,7 @@ typedef struct {
  * SINCE: 0.3.0
  */
 typedef struct { CN_TYPE_BASE;
-    Cn_Type *return_type;
+    const Cn_Type *return_type;
 
     int64_t params_length;
     Cn_Type_Function_Param *params;
@@ -2253,10 +2298,10 @@ typedef struct { CN_TYPE_BASE;
  * SINCE: 0.4.0
  */
 typedef struct {
-    Cn_String name;
-    Cn_Type  *type;
-    int64_t   offset;
-    int64_t   alignment;
+    Cn_String       name;
+    const Cn_Type  *type;
+    int64_t         offset;
+    int64_t         alignment;
 } Cn_Type_Member;
 
 /**
@@ -2289,7 +2334,7 @@ typedef struct { CN_TYPE_BASE;
  * SINCE: 0.3.0
  */
 typedef struct { CN_TYPE_BASE;
-    Cn_Type *element_type;
+    const Cn_Type *element_type;
     int64_t length;
 } Cn_Type_Array;
 
@@ -2313,24 +2358,11 @@ typedef struct {
 typedef struct { CN_TYPE_BASE;
     Cn_String tag;
 
-    Cn_Type *member_type;
+    const Cn_Type *member_type;
 
     int64_t members_length;
     Cn_Type_Enum_Member *members;
 } Cn_Type_Enum;
-
-/**
- * Definition of qualified type.
- *
- * In this type universe, qualifiers `const`, `_Atomic`, etc...
- * are stored as type wrappers around base type. The reason this is done is 
- * due to how C type completion for tagged types is set up.
- *
- * SINCE: 0.3.0
- */
-typedef struct { CN_TYPE_BASE;
-    Cn_Type *base_type;
-} Cn_Type_Qualified;
 
 /**
  * Definition of all types union.
@@ -2346,7 +2378,6 @@ union cn_type {
     Cn_Type_Union     union_t;
     Cn_Type_Array     array;
     Cn_Type_Enum      enum_t;
-    Cn_Type_Qualified qualified;
 };
 
 /**
@@ -2386,24 +2417,6 @@ CNDEF Cn_String cn_type_stringify(Cn_String buffer, const Cn_Type *type, Cn_Stri
  * SINCE: 0.3.0
  */
 CNDEF void cn_type_print(const Cn_Type *type);
-
-/**
- * Checks whether `type` is constant.
- *
- * RETURNS: `true` if type is constant, `false` otherwise.
- *
- * SINCE: 0.3.0
- */
-CNDEF bool cn_type_is_constant(const Cn_Type *type);
-
-/**
- * Gets unqualified version of `type`.
- *
- * RETURNS: Unqualified version of the type.
- *
- * SINCE: 0.3.0
- */
-CNDEF Cn_Type *cn_type_unqualified(const Cn_Type *type);
 
 /**
  * Checks whether `type` is integer: ints, bool, enum.
@@ -2476,7 +2489,7 @@ CNDEF bool cn_type_is_compatible_no_qualifiers(const Cn_Type *a, const Cn_Type *
  *
  * SINCE: 0.3.0
  */
-CNDEF Cn_Type *cn_type_greatest_arithmetic_rank(const Cn_Type *a, const Cn_Type *b);
+CNDEF const Cn_Type *cn_type_greatest_arithmetic_rank(const Cn_Type *a, const Cn_Type *b);
 
 /**
  * Gets all qualified flags on `type`.
@@ -2499,7 +2512,7 @@ CNDEF Cn_Type_Flags cn_type_qualified_flags(const Cn_Type *type);
  * SINCE: 0.3.0
  */
 typedef struct {
-    Cn_Type *type;
+    const Cn_Type *type;
     void *data;
 } Cn_Any;
 
@@ -2589,7 +2602,7 @@ CNDEF bool cn_double_to_int64(double d, int64_t *out);
  *
  * SINCE: 0.3.0
  */
-CNDEF Cn_Any cn_any_convert(Cn_Any src, Cn_Type *target, void *buffer);
+CNDEF Cn_Any cn_any_convert(Cn_Any src, const Cn_Type *target, void *buffer);
 
 /**
  * Checks whether `any` is empty, meaning its data and type are both `NULL`.
@@ -3884,7 +3897,7 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type                     *type;
+    const Cn_Type               *type;
     Cn_Ast_Node                 *left;
     Cn_Ast_Binary_Operator_Kind  operator;
     Cn_Ast_Node                 *right;
@@ -3898,7 +3911,7 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type           *type;
+    const Cn_Type     *type;
     Cn_Ast_Node       *expression;
     Cn_Ast_Identifier *member;
 } Cn_Ast_Access;
@@ -3909,9 +3922,9 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type      *type;
-    Cn_Ast_Node  *expression;
-    Cn_Ast_Nodes  arguments;
+    const Cn_Type *type;
+    Cn_Ast_Node   *expression;
+    Cn_Ast_Nodes   arguments;
 } Cn_Ast_Call;
 
 /**
@@ -3920,7 +3933,7 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type                    *type;
+    const Cn_Type              *type;
     Cn_Ast_Unary_Operator_Kind  operator;
     Cn_Ast_Node                *expression;
 } Cn_Ast_Unary;
@@ -3931,7 +3944,7 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type          *type;
+    const Cn_Type    *type;
     Cn_Ast_Type_Name *type_name;
     Cn_Ast_Node      *expression;
 } Cn_Ast_Cast;
@@ -3944,7 +3957,7 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type          *type;
+    const Cn_Type    *type;
     Cn_Ast_Type_Name *type_name;
     Cn_Ast_Nodes      designations;
 } Cn_Ast_Compound;
@@ -3957,8 +3970,8 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type     *type;
-    Cn_Ast_Node *target;
+    const Cn_Type *type;
+    Cn_Ast_Node   *target;
 } Cn_Ast_Sizeof;
 
 /**
@@ -3969,8 +3982,8 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.4.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type     *type;
-    Cn_Ast_Node *target;
+    const Cn_Type *type;
+    Cn_Ast_Node   *target;
 } Cn_Ast_Alignof;
 
 /**
@@ -3982,7 +3995,7 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.4.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type          *type;
+    const Cn_Type    *type;
     Cn_Ast_Type_Name *type_name;
     Cn_Ast_Nodes      designators;
     uint64_t          offset;
@@ -4000,7 +4013,7 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.4.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type          *type;
+    const Cn_Type    *type;
     Cn_Ast_Node      *expression;
     Cn_Ast_Type_Name *type_name;
 } Cn_Ast_Type_Equals;
@@ -4018,7 +4031,7 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.4.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type          *type;
+    const Cn_Type    *type;
     Cn_Ast_Type_Name *type_name1;
     Cn_Ast_Type_Name *type_name2;
 } Cn_Ast_Gnu_Types_Compatible;
@@ -4032,7 +4045,7 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.4.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type          *type;
+    const Cn_Type    *type;
     Cn_Ast_Node      *expression;
     Cn_Ast_Type_Name *type_name;
 } Cn_Ast_Gnu_Va_Arg;
@@ -4044,10 +4057,10 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type     *type;
-    Cn_Ast_Node *condition;
-    Cn_Ast_Node *if_true;
-    Cn_Ast_Node *if_false;
+    const Cn_Type *type;
+    Cn_Ast_Node   *condition;
+    Cn_Ast_Node   *if_true;
+    Cn_Ast_Node   *if_false;
 } Cn_Ast_Ternary;
 
 /**
@@ -4056,7 +4069,7 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type                         *type;
+    const Cn_Type                   *type;
     Cn_Ast_Node                     *left;
     Cn_Ast_Assignment_Operator_Kind  operator;
     Cn_Ast_Node                     *right;
@@ -4068,7 +4081,7 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type                      *type;
+    const Cn_Type                *type;
     Cn_Ast_Node                  *expression;
     Cn_Ast_Postfix_Operator_Kind  operator;
 } Cn_Ast_Postfix;
@@ -4081,8 +4094,8 @@ typedef struct { CN_AST_BASE;
  * SINCE: 0.3.0
  */
 typedef struct { CN_AST_BASE;
-    Cn_Type     *type;
-    Cn_Ast_Node *literal;
+    const Cn_Type *type;
+    Cn_Ast_Node   *literal;
 } Cn_Ast_Primary;
 
 
@@ -4720,7 +4733,7 @@ typedef struct {
     Cn_Binding_Kind kind;           
     Cn_String       name;
     Cn_Ast_Node    *src;
-    Cn_Type        *type;
+    const Cn_Type  *type;
     Cn_Binding_Idx  next_idx;        
     int64_t         scope_idx;                  
     union {
@@ -4764,7 +4777,7 @@ CNDEF Cn_Binding_Idx cn_binding_table_get(Cn_String name, Cn_Binding_Idx **bindi
  *
  * SINCE: 0.3.0
  */
-CNDEF Cn_Binding_Idx cn_binding_declare_function(Cn_String name, void *source, Cn_Ast_Storage_Specifier_Flags storage_flags, Cn_Ast_Function_Specifier_Flags function_flags, Cn_Type *type, Cn_Ast_Nodes *parameter_declarations, bool is_definition);
+CNDEF Cn_Binding_Idx cn_binding_declare_function(Cn_String name, void *source, Cn_Ast_Storage_Specifier_Flags storage_flags, Cn_Ast_Function_Specifier_Flags function_flags, const Cn_Type *type, Cn_Ast_Nodes *parameter_declarations, bool is_definition);
 
 /**
  * Adds new variable binding to the current scope.
@@ -4775,7 +4788,7 @@ CNDEF Cn_Binding_Idx cn_binding_declare_function(Cn_String name, void *source, C
  *
  * SINCE: 0.3.0
  */
-CNDEF Cn_Binding_Idx cn_binding_declare_variable(Cn_String name, void *source, Cn_Ast_Storage_Specifier_Flags storage_flags, Cn_Type *type, bool is_definition);
+CNDEF Cn_Binding_Idx cn_binding_declare_variable(Cn_String name, void *source, Cn_Ast_Storage_Specifier_Flags storage_flags, const Cn_Type *type, bool is_definition);
 
 /**
  * Adds new typedef binding to the current scope.
@@ -4786,7 +4799,7 @@ CNDEF Cn_Binding_Idx cn_binding_declare_variable(Cn_String name, void *source, C
  *
  * SINCE: 0.3.0
  */
-CNDEF Cn_Binding_Idx cn_binding_declare_typedef(Cn_String name, void *source, Cn_Type *type);
+CNDEF Cn_Binding_Idx cn_binding_declare_typedef(Cn_String name, void *source, const Cn_Type *type);
 
 /**
  * Adds new enum constant binding to the current scope.
@@ -4797,7 +4810,7 @@ CNDEF Cn_Binding_Idx cn_binding_declare_typedef(Cn_String name, void *source, Cn
  *
  * SINCE: 0.3.0
  */
-CNDEF Cn_Binding_Idx cn_binding_declare_enum_constant(Cn_String name, void *source, Cn_Type *type, int64_t value);
+CNDEF Cn_Binding_Idx cn_binding_declare_enum_constant(Cn_String name, void *source, const Cn_Type *type, int64_t value);
 
 /**
  * Declares new tag binding in the current scope.
@@ -4931,35 +4944,6 @@ typedef Cn_Hook_Response (Cn_Hook_Tu_Start)(Cn_Ast_Node **null_ptr);
 typedef Cn_Hook_Response (Cn_Hook_Tu_End)(Cn_Ast_Node **null_ptr);
 
 /**
- * Analyze hook that is called whenever declarator was analyzed to type.
- * 
- * IMPORTANT: It is not allowed to perfom AST modifications in here.
- * But modification of the analyzed type are expected.
- *
- * SINCE: 0.3.0
- */
-typedef Cn_Hook_Response (Cn_Hook_Analyze_Declarator)(const Cn_Ast_Node *declarator, Cn_Type **type_ptr);
-
-/**
- * Analyze hook that lays out tag `type` defined by `tag_specifier`: `struct`, `union` or `enum` specifier.
- *
- * Called once types and names of all members are resolved into `type`, while it is still incomplete.
- * Hook lays out the type by filling its `size`, `align` and offsets of struct members, and then marks it
- * with `CN_TYPE_COMPLETE`. Usually done by calling `cn_analyze_layout_default` with custom options.
- *
- * Member at index `i` of the type comes from the `i`-th member declarator of `tag_specifier`, in declaration
- * order, so member specific attributes can be found on those declarators.
- *
- * PARAM type [in out]: 
- *
- *      Laid out and marked with `CN_TYPE_COMPLETE`.
- *      Left incomplete if not handled by the hook.
- *
- * SINCE: 0.3.0
- */
-typedef Cn_Hook_Response (Cn_Hook_Analyze_Layout)(const Cn_Ast_Node *tag_specifier, Cn_Type *type);
-
-/**
  * Struct of dynamic arrays of hooks.
  *
  * SINCE: 0.3.0
@@ -4968,8 +4952,6 @@ typedef struct {
     Cn_Hook_Ast_Parsed         **ast_parsed_hooks;
     Cn_Hook_Tu_Start           **tu_start_hooks;
     Cn_Hook_Tu_End             **tu_end_hooks;  
-    Cn_Hook_Analyze_Declarator **analyze_declarator_hooks;
-    Cn_Hook_Analyze_Layout     **analyze_layout_hooks;
 } Cn_Hooks;
 
 /**
@@ -5009,7 +4991,7 @@ CNDEF bool cn__extension_register(Cn_Extension *extensions[], int64_t length);
  * ============================================
  */
 
-CNDEF Cn_Type *cn__analyze_intern_type(const Cn_Type *type);
+CNDEF const Cn_Type *cn__analyze_intern_type(Cn_Type type);
 
 /**
  * Flags to specify details on how certain analyze functions should work.
@@ -5098,56 +5080,13 @@ typedef struct {
  *      array is simply an additional list of attributes that analyze function will account for
  *      when producing a type. Empty list can be passed here.
  *
- * RETURNS: `Cn_Type *` Resolved type, `NULL` on error.
+ * RETURNS: `const Cn_Type *` Resolved type, `NULL` on error.
  *
  * SINCE: 0.3.0
  */
 #define cn_analyze_to_type(qualifier, type_specifier, ...) cn__analyze_to_type_opt((qualifier), (type_specifier), (Cn_Analyze_To_Type_Opt) { __VA_ARGS__ })
 
-CNDEF Cn_Type *cn__analyze_to_type_opt(Cn_Ast_Qualifier_Flags qualifier, void *type_specifier, Cn_Analyze_To_Type_Opt opt);
-
-/**
- * Optional values of `cn_analyze_layout_default`, zeroed options give natural C layout.
- *
- * MEMBER max_align: 
- *
- *      Caps natural alignment of every member, `0` for no cap, `1` packs the type.
- *
- * MEMBER min_align: 
- *
- *      Minimal alignment of the whole type, `0` for none.
- *
- * MEMBER member_aligns [optional]: 
- *
- *      Array with one entry per member, explicit alignment of the member,
- *      `0` entry keeps natural alignment. Explicit alignment is not capped by `max_align`.
- *
- * SINCE: 0.3.0
- */
-typedef struct {
-    int64_t  max_align;
-    int64_t  min_align;
-    int64_t *member_aligns;
-} Cn_Layout_Opt;
-
-/**
- * Lays out tag `type`, `struct`, `union` or `enum`, whose members are already resolved.
- *
- * Struct members are placed in order, each at an offset aligned to its alignment, union members
- * all start at `0`. Size is padded to the alignment of the type. Enum takes size and alignment
- * of its member type, only `min_align` option applies to it.
- *
- * PARAM type [in out]:
- *
- *      Gets its `size`, `align` and struct member offsets, then is marked with `CN_TYPE_COMPLETE`.
- *
- * NOTE: 
- *
- *      Meant to be called by layout analyze hooks with custom options, see `Cn_Hook_Analyze_Layout`.
- *
- * SINCE: 0.3.0
- */
-CNDEF void cn_analyze_layout_default(Cn_Type *type, Cn_Layout_Opt opt);
+CNDEF const Cn_Type *cn__analyze_to_type_opt(Cn_Ast_Qualifier_Flags qualifier, void *type_specifier, Cn_Analyze_To_Type_Opt opt);
 
 /**
  * Typechecks `expression`, assigning appropriate type to every node.
@@ -5160,7 +5099,7 @@ CNDEF void cn_analyze_layout_default(Cn_Type *type, Cn_Layout_Opt opt);
  *
  * SINCE: 0.3.0
  */
-CNDEF Cn_Type *cn_analyze_typecheck_expression(void *expression);
+CNDEF const Cn_Type *cn_analyze_typecheck_expression(void *expression);
 
 /**
  * Evaluates `expression`, using supplied `buffer` to store data.
@@ -5206,7 +5145,7 @@ CNDEF bool cn_analyze_static_assert(void *assertion);
  *
  * SINCE: 0.3.0
  */
-CNDEF Cn_Type *cn_analyze_typecheck_designations(Cn_Ast_Nodes designations, Cn_Type *type);
+CNDEF const Cn_Type *cn_analyze_typecheck_designations(Cn_Ast_Nodes designations, const Cn_Type *type);
 
 /**
  * Typechecks `initializer` against known `type`, recursively, see `cn_analyze_typecheck_designations`.
@@ -5221,7 +5160,7 @@ CNDEF Cn_Type *cn_analyze_typecheck_designations(Cn_Ast_Nodes designations, Cn_T
  *
  * SINCE: 0.3.0
  */
-CNDEF Cn_Type *cn_analyze_typecheck_initializer(void *initializer, Cn_Type *type);
+CNDEF const Cn_Type *cn_analyze_typecheck_initializer(void *initializer, const Cn_Type *type);
 
 /**
  * ============================================
@@ -7491,7 +7430,7 @@ typedef struct {
     Cn_Binding_Idx     *binding_defined_idx_list;
     Cn_Chained_Arena    type_arena;
     Cn_Chained_Arena    type_children_arena;
-    Cn_Type           **type_ptr_set;
+    const Cn_Type     **type_ptr_set;
     Cn_Type_Member     *type_member_list;
     Cn_Chained_Arena    scoped_strings_arena;
     Cn_Chained_Arena    permanent_strings_arena;
@@ -7724,7 +7663,7 @@ CNDEF uint64_t cn_hash_u64(uint64_t value) {
     return value;
 }
 
-CNDEF uint64_t cn_hash_ptr(void *ptr) {
+CNDEF uint64_t cn_hash_ptr(const void *ptr) {
     return cn_hash_u64((uint64_t)ptr);
 }
 
@@ -10203,58 +10142,61 @@ CNDEF bool cn_type_equals(const Cn_Type *a, const Cn_Type *b) {
     if (a == b) return true;
 
     if (a->kind != b->kind) return false;
+    if (a->kind == CN_STRUCT || a->kind == CN_ENUM || a->kind == CN_UNION) {
+        if (a->unqualified             != b->unqualified)             return false;
+        if (cn_type_qualified_flags(a) != cn_type_qualified_flags(b)) return false;
+        return true;
+    }
+
     if (a->flags != b->flags) return false;
-    if (a->size != b->size || a->align != b->align) return false;
+    if (a->size  != b->size)  return false;
+    if (a->align != b->align) return false;
 
     switch (a->kind) {
-        case CN_INTEGER: {
-            const Cn_Type_Integer *ia = (const Cn_Type_Integer *)a;
-            const Cn_Type_Integer *ib = (const Cn_Type_Integer *)b;
-            if (ia->is_signed != ib->is_signed) return false;
-        } break;
-        case CN_POINTER: {
-            const Cn_Type_Pointer *pa = (const Cn_Type_Pointer *)a;
-            const Cn_Type_Pointer *pb = (const Cn_Type_Pointer *)b;
-            if (pa->ptr_to != pb->ptr_to) return false;
-        } break;
-        case CN_FUNCTION: {
-            const Cn_Type_Function *fa = (const Cn_Type_Function *)a;
-            const Cn_Type_Function *fb = (const Cn_Type_Function *)b;
-            if (fa->return_type != fb->return_type)     return false;
-            if (fa->params_length != fb->params_length) return false;
-            if (fa->is_variadic != fb->is_variadic)     return false;
-            for (int64_t i = 0; i < fa->params_length; i++) {
-                if (fa->params[i].type != fb->params[i].type) return false;
+        case CN_INTEGER: 
+            {
+                const Cn_Type_Integer *ia = &a->integer;
+                const Cn_Type_Integer *ib = &b->integer;
+                if (ia->is_signed != ib->is_signed) return false;
+                break;
             }
-        } break;
-        case CN_ARRAY: {
-            const Cn_Type_Array *aa = (const Cn_Type_Array *)a;
-            const Cn_Type_Array *ab = (const Cn_Type_Array *)b;
-            if (aa->element_type != ab->element_type) return false;
-            if (aa->length != ab->length) return false;
-        } break;
-        case CN_STRUCT: {
-            const Cn_Type_Struct *sa = (const Cn_Type_Struct *)a;
-            const Cn_Type_Struct *sb = (const Cn_Type_Struct *)b;
-            if (!cn_str_equals(&sa->tag, &sb->tag)) return false;
-            if (sa->members_length != sb->members_length) return false;
-            for (int64_t i = 0; i < sa->members_length; i++) {
-                if (sa->members[i].type != sb->members[i].type) return false;
-                if (!cn_str_equals(&sa->members[i].name, &sb->members[i].name)) return false;
+        case CN_POINTER: 
+            {
+                const Cn_Type_Pointer *pa = &a->pointer;
+                const Cn_Type_Pointer *pb = &b->pointer;
+                if (pa->ptr_to != pb->ptr_to) return false;
+                break;
+            } 
+        case CN_FUNCTION: 
+            {
+                const Cn_Type_Function *fa = &a->function;
+                const Cn_Type_Function *fb = &b->function;
+                if (fa->return_type   != fb->return_type)   return false;
+                if (fa->params_length != fb->params_length) return false;
+                if (fa->is_variadic   != fb->is_variadic)   return false;
+                for (int64_t i = 0; i < fa->params_length; i++) {
+                    if (fa->params[i].type != fb->params[i].type) return false;
+                }
+                break;
+            } 
+        case CN_ARRAY: 
+            {
+                const Cn_Type_Array *aa = &a->array;
+                const Cn_Type_Array *ab = &b->array;
+                if (aa->element_type != ab->element_type) return false;
+                if (aa->length       != ab->length)       return false;
+                break;
             }
-        } break;
-        case CN_ENUM:
-            CN_TODO("Implement structural equality for enum type.");
+        case CN_FLOAT:
+        case CN_BOOL:
+        case CN_VOID:
+        case CN_OPAQUE:
+        case CN_UNKNOWN:
             break;
+        case CN_STRUCT:
         case CN_UNION:
-            CN_TODO("Implement structural equality for union type.");
-            break;
-        case CN_QUALIFIED: {
-            const Cn_Type_Qualified *qa = (const Cn_Type_Qualified *)a;
-            const Cn_Type_Qualified *qb = (const Cn_Type_Qualified *)b;
-            if (qa->base_type != qb->base_type) return false;
-        } break;
-        default:
+        case CN_ENUM:
+            CN_UNREACHABLE("Unreachable state in type equality.");
             break;
     }
 
@@ -10263,6 +10205,13 @@ CNDEF bool cn_type_equals(const Cn_Type *a, const Cn_Type *b) {
 
 CNDEF uint64_t cn_type_hash(const Cn_Type *type) {
     uint64_t hash = cn_hash_u64(type->kind);
+
+    if (type->kind == CN_STRUCT || type->kind == CN_ENUM || type->kind == CN_UNION) {
+        hash = cn_hash_mix(hash, cn_hash_ptr(type->unqualified));
+        hash = cn_hash_mix(hash, cn_hash_u64(cn_type_qualified_flags(type)));
+        return hash;
+    }
+
     hash = cn_hash_mix(hash, cn_hash_u64(type->flags));
     hash = cn_hash_mix(hash, cn_hash_u64(type->size));
     hash = cn_hash_mix(hash, cn_hash_u64(type->align));
@@ -10270,19 +10219,19 @@ CNDEF uint64_t cn_type_hash(const Cn_Type *type) {
     switch (type->kind) {
         case CN_INTEGER: 
             {
-                const Cn_Type_Integer *ti = (const Cn_Type_Integer *)type;
+                const Cn_Type_Integer *ti = &type->integer;
                 hash = cn_hash_mix(hash, cn_hash_u64(ti->is_signed));
                 break;
             } 
         case CN_POINTER: 
             {
-                const Cn_Type_Pointer *tp = (const Cn_Type_Pointer *)type;
+                const Cn_Type_Pointer *tp = &type->pointer;
                 hash = cn_hash_mix(hash, cn_hash_ptr(tp->ptr_to));
                 break;
             } 
         case CN_FUNCTION: 
             {
-                const Cn_Type_Function *tf = (const Cn_Type_Function *)type;
+                const Cn_Type_Function *tf = &type->function;
                 hash = cn_hash_mix(hash, cn_hash_ptr(tf->return_type));
                 hash = cn_hash_mix(hash, cn_hash_u64(tf->params_length));
                 hash = cn_hash_mix(hash, cn_hash_u64(tf->is_variadic));
@@ -10293,39 +10242,21 @@ CNDEF uint64_t cn_type_hash(const Cn_Type *type) {
             } 
         case CN_ARRAY: 
             {
-                const Cn_Type_Array *ta = (const Cn_Type_Array *)type;
+                const Cn_Type_Array *ta = &type->array;
                 hash = cn_hash_mix(hash, cn_hash_ptr(ta->element_type));
                 hash = cn_hash_mix(hash, cn_hash_u64(ta->length));
                 break;
             } 
+        case CN_FLOAT:
+        case CN_BOOL:
+        case CN_VOID:
+        case CN_OPAQUE:
+        case CN_UNKNOWN:
+            break;
         case CN_STRUCT: 
-            {
-                const Cn_Type_Struct *ts = (const Cn_Type_Struct *)type;
-                hash = cn_hash_mix(hash, cn_str_hash(&ts->tag));
-                hash = cn_hash_mix(hash, cn_hash_u64(ts->members_length));
-                for (int64_t i = 0; i < ts->members_length; i++) {
-                    hash = cn_hash_mix(hash, cn_hash_ptr(ts->members[i].type));
-                }
-                break;
-            } 
         case CN_ENUM: 
-            {
-                const Cn_Type_Enum *te = (const Cn_Type_Enum *)type;
-                hash = cn_hash_mix(hash, cn_str_hash(&te->tag));
-                break;
-            } 
         case CN_UNION:
-            {
-                CN_TODO("Implement union for enum type.");
-                break;
-            }
-        case CN_QUALIFIED: 
-            {
-                const Cn_Type_Qualified *tq = (const Cn_Type_Qualified *)type;
-                hash = cn_hash_mix(hash, cn_hash_ptr(tq->base_type));
-                break;
-            } 
-        default:
+            CN_UNREACHABLE("Unreachable state in type hash.");
             break;
     }
 
@@ -10333,6 +10264,17 @@ CNDEF uint64_t cn_type_hash(const Cn_Type *type) {
 }
 
 CNDEF void cn__type_stringify(const Cn_Type *type, Cn_String_Builder *left, Cn_String_Builder *right) {
+
+    if (type->kind != CN_POINTER && type->kind != CN_ARRAY) {
+        if (type->flags & CN_TYPE_CONST)
+            cn_sb_append_str(left, CN_STR_LIT("const "));
+        if (type->flags & CN_TYPE_VOLATILE)
+            cn_sb_append_str(left, CN_STR_LIT("volatile "));
+        if (type->flags & CN_TYPE_RESTRICT)
+            cn_sb_append_str(left, CN_STR_LIT("restrict "));
+        if (type->flags & CN_TYPE_ATOMIC)
+            cn_sb_append_str(left, CN_STR_LIT("_Atomic "));
+    }
 
     switch (type->kind) {
         case CN_OPAQUE:
@@ -10388,9 +10330,9 @@ CNDEF void cn__type_stringify(const Cn_Type *type, Cn_String_Builder *left, Cn_S
 
         case CN_POINTER: {
             const Cn_Type_Pointer *tp = (const Cn_Type_Pointer *)type;
-            Cn_Type *inner = tp->ptr_to;
+            const Cn_Type *inner = tp->ptr_to;
             bool needs_parens = inner->kind == CN_ARRAY || inner->kind == CN_FUNCTION;
-            bool needs_space = cn_type_unqualified(inner)->kind != CN_POINTER && inner->kind != CN_FUNCTION;
+            bool needs_space = inner->kind != CN_POINTER && inner->kind != CN_FUNCTION;
 
             if (needs_parens) {
                 Cn_String_Builder inner_right = cn_sb_make(32);
@@ -10412,6 +10354,17 @@ CNDEF void cn__type_stringify(const Cn_Type *type, Cn_String_Builder *left, Cn_S
 
                 cn_sb_append_str(left, CN_STR_LIT("*"));
             }
+
+            if (cn_type_qualified_flags(type) != 0) 
+                cn_sb_append_char(left, ' ');
+            if (type->flags & CN_TYPE_CONST)
+                cn_sb_append_str(left, CN_STR_LIT("const "));
+            if (type->flags & CN_TYPE_VOLATILE)
+                cn_sb_append_str(left, CN_STR_LIT("volatile "));
+            if (type->flags & CN_TYPE_RESTRICT)
+                cn_sb_append_str(left, CN_STR_LIT("restrict "));
+            if (type->flags & CN_TYPE_ATOMIC)
+                cn_sb_append_str(left, CN_STR_LIT("_Atomic "));
 
             return;
         }
@@ -10475,29 +10428,6 @@ CNDEF void cn__type_stringify(const Cn_Type *type, Cn_String_Builder *left, Cn_S
             cn_sb_prepend_str(right, cn_sb_to_str(&params));
 
             cn_sb_free(&params);
-            return;
-        }
-
-        case CN_QUALIFIED: {
-            const Cn_Type_Qualified *tq = (const Cn_Type_Qualified *)type;
-            if (tq->base_type->kind == CN_POINTER) {
-                cn__type_stringify(tq->base_type, left, right);
-                cn_sb_append_char(left, ' ');
-            }
-
-            if (type->flags & CN_TYPE_QUALIFIED_CONSTANT)
-                cn_sb_append_str(left, CN_STR_LIT("const "));
-            if (type->flags & CN_TYPE_QUALIFIED_VOLATILE)
-                cn_sb_append_str(left, CN_STR_LIT("volatile "));
-            if (type->flags & CN_TYPE_QUALIFIED_RESTRICT)
-                cn_sb_append_str(left, CN_STR_LIT("restrict "));
-            if (type->flags & CN_TYPE_QUALIFIED_ATOMIC)
-                cn_sb_append_str(left, CN_STR_LIT("_Atomic "));
-
-            if (tq->base_type->kind != CN_POINTER) {
-                cn__type_stringify(tq->base_type, left, right);
-            }
-
             return;
         }
     }
@@ -10568,19 +10498,6 @@ CNDEF void cn_type_print(const Cn_Type *t) {
     fprintf(stderr, "%.*s", CN_STR_UNPACK(str));
 }
 
-CNDEF bool cn_type_is_constant(const Cn_Type *type) {
-    return type->kind == CN_QUALIFIED && (type->flags & CN_TYPE_QUALIFIED_CONSTANT);
-}
-
-CNDEF Cn_Type *cn_type_unqualified(const Cn_Type *type) {
-    Cn_Type *t = (Cn_Type *)type;
-    while (t->kind == CN_QUALIFIED) {
-        t = ((Cn_Type_Qualified *)t)->base_type;
-    }
-
-    return t;
-}
-
 CNDEF bool cn_type_is_integer(const Cn_Type *type) {
     // _Bool is unsigned integer type in C. 
     return type->kind == CN_INTEGER || 
@@ -10599,9 +10516,6 @@ CNDEF bool cn_type_is_scalar(const Cn_Type *type) {
 
 
 CNDEF bool cn_type_is_assignable(const Cn_Type *to, const Cn_Type *from) {
-    to    = cn_type_unqualified(to);
-    from  = cn_type_unqualified(from);
-
     if (to == from) return true;
 
     // If either type is opaque, then trust those are assignable.
@@ -10621,7 +10535,7 @@ CNDEF bool cn_type_is_assignable(const Cn_Type *to, const Cn_Type *from) {
             const Cn_Type_Pointer *to_ptr = (const Cn_Type_Pointer *)to;
             const Cn_Type_Pointer *from_ptr = (const Cn_Type_Pointer *)from;
             // Void pointers can be assigned in either direction without explicit casting.
-            if (cn_type_unqualified(to_ptr->ptr_to)->kind == CN_VOID || cn_type_unqualified(from_ptr->ptr_to)->kind == CN_VOID) return true;
+            if (to_ptr->ptr_to->kind == CN_VOID || from_ptr->ptr_to->kind == CN_VOID) return true;
 
             return cn_type_is_compatible_no_qualifiers(to_ptr->ptr_to, from_ptr->ptr_to);
         }
@@ -10632,7 +10546,7 @@ CNDEF bool cn_type_is_assignable(const Cn_Type *to, const Cn_Type *from) {
             const Cn_Type_Array *from_arr = (const Cn_Type_Array *)from;
 
             // Any array to void pointer can be assigned without explicit casting.
-            if (cn_type_unqualified(to_ptr->ptr_to)->kind == CN_VOID) return true;
+            if (to_ptr->ptr_to->kind == CN_VOID) return true;
 
             return cn_type_is_compatible_no_qualifiers(to_ptr->ptr_to, from_arr->element_type);
         }
@@ -10641,7 +10555,7 @@ CNDEF bool cn_type_is_assignable(const Cn_Type *to, const Cn_Type *from) {
         if (from->kind == CN_FUNCTION) {
             const Cn_Type_Pointer *to_ptr = (const Cn_Type_Pointer *)to;
 
-            if (cn_type_unqualified(to_ptr->ptr_to)->kind == CN_VOID) return true;
+            if (to_ptr->ptr_to->kind == CN_VOID) return true;
 
             return cn_type_is_compatible_no_qualifiers(to_ptr->ptr_to, from);
         }
@@ -10664,10 +10578,6 @@ CNDEF bool cn__type_is_compatible_param(const Cn_Type *a, const Cn_Type *b) {
     // and functions to pointers to the functions.
     // But I wonder if actually enforcing stricter rules that are only written in `cn_type_is_compatible` 
     // is actually better. Or making array and pointer be compatible by default...
-
-    a = cn_type_unqualified(a);
-    b = cn_type_unqualified(b);
-
     // Adjusting to the pointed-to type, so 'int a[]' and 'int *a' compare equal.
     bool a_is_ptr = a->kind == CN_POINTER || a->kind == CN_ARRAY || a->kind == CN_FUNCTION;
     bool b_is_ptr = b->kind == CN_POINTER || b->kind == CN_ARRAY || b->kind == CN_FUNCTION;
@@ -10686,13 +10596,9 @@ CNDEF bool cn_type_is_compatible(const Cn_Type *a, const Cn_Type *b) {
     // If either type is opaque, then trust those are compatible.
     if (a->kind == CN_OPAQUE || b->kind == CN_OPAQUE) return true;
 
-    // Qualifiers must match exactly, then compare unqualified types.
-    if (a->kind == CN_QUALIFIED || b->kind == CN_QUALIFIED) {
-        if (cn_type_qualified_flags(a) != cn_type_qualified_flags(b)) return false;
-        return cn_type_is_compatible(cn_type_unqualified(a), cn_type_unqualified(b));
-    }
-
     if (a->kind != b->kind) return false;
+    if (cn_type_qualified_flags(a) != cn_type_qualified_flags(b)) return false;
+
 
     switch (a->kind) {
         case CN_POINTER:
@@ -10737,44 +10643,33 @@ CNDEF bool cn_type_is_compatible(const Cn_Type *a, const Cn_Type *b) {
 }
 
 CNDEF bool cn_type_is_compatible_no_qualifiers(const Cn_Type *a, const Cn_Type *b) {
-    return cn_type_is_compatible(cn_type_unqualified(a), cn_type_unqualified(b));
+    return cn_type_is_compatible(a->unqualified, b->unqualified);
 }
 
-CNDEF Cn_Type *cn_type_greatest_arithmetic_rank(const Cn_Type *a, const Cn_Type *b) {
+CNDEF const Cn_Type *cn_type_greatest_arithmetic_rank(const Cn_Type *a, const Cn_Type *b) {
     // Opaque rank is unknown, so result is trusted to be opaque.
-    if (a->kind == CN_OPAQUE) return (Cn_Type *)a;
-    if (b->kind == CN_OPAQUE) return (Cn_Type *)b;
+    if (a->kind == CN_OPAQUE) return a;
+    if (b->kind == CN_OPAQUE) return b;
 
     // Float cases:
     if (a->kind == CN_FLOAT && (b->kind == CN_INTEGER || a->size >= b->size)) {
-        return (Cn_Type *)a;
+        return a;
     }
     if (b->kind == CN_FLOAT && (a->kind == CN_INTEGER || b->size >= a->size)) {
-        return (Cn_Type *)b;
+        return b;
     }
 
     // Int uneven ranks:
     if (a->size != b->size) {
-        return (Cn_Type *)(a->size > b->size ? a : b);
+        return a->size > b->size ? a : b;
     }
 
     // Int even rank: prefer unsigned
-    return (Cn_Type *)(!((const Cn_Type_Integer *)a)->is_signed ? a : b);
+    return !a->integer.is_signed ? a : b;
 }
 
 CNDEF Cn_Type_Flags cn_type_qualified_flags(const Cn_Type *type) {
-    Cn_Type_Flags flags = 0;
-    Cn_Type_Flags mask = CN_TYPE_QUALIFIED_CONSTANT | 
-                         CN_TYPE_QUALIFIED_RESTRICT | 
-                         CN_TYPE_QUALIFIED_VOLATILE |
-                         CN_TYPE_QUALIFIED_ATOMIC;
-
-    while (type->kind == CN_QUALIFIED) {
-        flags |= (type->flags & mask);
-        type = type->qualified.base_type;
-    }
-
-    return flags;
+    return type->flags & (CN_TYPE_CONST | CN_TYPE_RESTRICT | CN_TYPE_VOLATILE | CN_TYPE_ATOMIC);
 }
 
 /**
@@ -10783,10 +10678,10 @@ CNDEF Cn_Type_Flags cn_type_qualified_flags(const Cn_Type *type) {
  * ============================================
  */
 CNDEF int64_t cn_any_read_int(Cn_Any any) {
-    Cn_Type *type = cn_type_unqualified(any.type);
+    const Cn_Type *type = any.type->unqualified;
  
     int64_t size = type->size;
-    bool is_signed = (type->kind == CN_INTEGER) && ((Cn_Type_Integer *)type)->is_signed;
+    bool is_signed = (type->kind == CN_INTEGER) && type->integer.is_signed;
 
     switch (size) {
         case 1:
@@ -10839,7 +10734,7 @@ CNDEF int64_t cn_any_read_int(Cn_Any any) {
 }
 
 CNDEF double cn_any_read_float(Cn_Any any) {
-    Cn_Type *type = cn_type_unqualified(any.type);
+    const Cn_Type *type = any.type->unqualified;
 
     if (type->size == (int64_t)sizeof(float)) {
         float x; 
@@ -10853,7 +10748,7 @@ CNDEF double cn_any_read_float(Cn_Any any) {
 }
 
 CNDEF Cn_Any cn_any_write_int(Cn_Any any, int64_t value) {
-    Cn_Type *type = cn_type_unqualified(any.type);
+    const Cn_Type *type = any.type->unqualified;
 
     int64_t size = type->size;
     switch (size) {
@@ -10891,7 +10786,7 @@ CNDEF Cn_Any cn_any_write_int(Cn_Any any, int64_t value) {
 }
 
 CNDEF Cn_Any cn_any_write_float(Cn_Any any, double value) {
-    Cn_Type *type = cn_type_unqualified(any.type);
+    const Cn_Type *type = any.type->unqualified;
 
     if (type->size == (int64_t)sizeof(float)) {
         float x = (float)value; 
@@ -10906,7 +10801,7 @@ CNDEF Cn_Any cn_any_write_float(Cn_Any any, double value) {
 CNDEF bool cn_any_is_zero(Cn_Any any) {
     if (cn_any_is_empty(any)) return false;
 
-    Cn_Type *type = cn_type_unqualified(any.type);
+    const Cn_Type *type = any.type->unqualified;
     
     if (type->kind == CN_FLOAT) return cn_any_read_float(any) == 0.0;
 
@@ -10914,7 +10809,8 @@ CNDEF bool cn_any_is_zero(Cn_Any any) {
 }
 
 CNDEF double cn_any_as_double(Cn_Any any) {
-    Cn_Type *type = cn_type_unqualified(any.type);
+    const Cn_Type *type = any.type->unqualified;
+
     if (type->kind == CN_FLOAT) return cn_any_read_float(any);
  
     int64_t raw = cn_any_read_int(any);
@@ -10932,11 +10828,11 @@ CNDEF bool cn_double_to_int64(double d, int64_t *out) {
     return true;
 }
 
-CNDEF Cn_Any cn_any_convert(Cn_Any src, Cn_Type *target, void *buffer) {
+CNDEF Cn_Any cn_any_convert(Cn_Any src, const Cn_Type *target, void *buffer) {
     if (src.type == NULL || target == NULL) return (Cn_Any) {0};
  
-    Cn_Type *target_t = cn_type_unqualified(target);
-    Cn_Type *src_t    = cn_type_unqualified(src.type);
+    const Cn_Type *target_t = target->unqualified;
+    const Cn_Type *src_t    = src.type->unqualified;
  
     if (!cn_type_is_scalar(target_t)) return (Cn_Any) {0};
     if (target_t->kind == CN_POINTER) return (Cn_Any) {0};
@@ -11106,10 +11002,10 @@ CNDEF Cn_String cn__scope_save_string(Cn_String str) {
 
 CNDEF Cn_Type_Flags cn_ast_qualifier_flags_to_type(Cn_Ast_Qualifier_Flags flags) {
     Cn_Type_Flags f = 0;
-    f |= (flags & CN_AST_TYPE_QUALIFIER_CONST) ? CN_TYPE_QUALIFIED_CONSTANT : 0;
+    f |= (flags & CN_AST_TYPE_QUALIFIER_CONST) ? CN_TYPE_CONST : 0;
     // f |= (flags & CN_AST_TYPE_QUALIFIER_ATOMIC) ? CN_TYPE_QUALIFIED_ATOMIC : 0;
-    f |= (flags & CN_AST_TYPE_QUALIFIER_RESTRICT) ? CN_TYPE_QUALIFIED_RESTRICT : 0;
-    f |= (flags & CN_AST_TYPE_QUALIFIER_VOLATILE) ? CN_TYPE_QUALIFIED_VOLATILE : 0;
+    f |= (flags & CN_AST_TYPE_QUALIFIER_RESTRICT) ? CN_TYPE_RESTRICT : 0;
+    f |= (flags & CN_AST_TYPE_QUALIFIER_VOLATILE) ? CN_TYPE_VOLATILE : 0;
     return f;
 }
 
@@ -11896,7 +11792,11 @@ CNDEF void cn_diagnostic_node(Cn_Diagnostic_Level level, void * idx, Cn_Diagnost
  */
 
 CNDEF Cn_Binding_Idx cn_binding_table_put(Cn_Binding binding, Cn_Binding_Idx **binding_table) {
-    cn_array_list_append(&cn__tu_data->binding_list, binding);
+    if (binding.kind == CN_BINDING_LABEL)
+        cn_array_list_append(&cn__tu_data->label_binding_list, binding);
+    else
+        cn_array_list_append(&cn__tu_data->binding_list, binding);
+
     cn_hash_table_put(binding_table, cn_array_list_length(&cn__tu_data->binding_list) - 1, &binding.name);
     return cn_array_list_length(&cn__tu_data->binding_list) - 1;
 }
@@ -11934,7 +11834,7 @@ CNDEF bool cn__binding_conflict(Cn_Binding *a, Cn_Binding *b) {
     return false;
 }
 
-CNDEF Cn_Binding_Idx cn_binding_declare_function(Cn_String name, void * source, Cn_Ast_Storage_Specifier_Flags storage_flags, Cn_Ast_Function_Specifier_Flags function_flags, Cn_Type *type, Cn_Ast_Nodes *parameter_declarations, bool is_definition) {
+CNDEF Cn_Binding_Idx cn_binding_declare_function(Cn_String name, void *source, Cn_Ast_Storage_Specifier_Flags storage_flags, Cn_Ast_Function_Specifier_Flags function_flags, const Cn_Type *type, Cn_Ast_Nodes *parameter_declarations, bool is_definition) {
     CN_ASSERT(cn_array_list_length(&cn__tu_data->scope_stack) > 0);
 
     Cn_Binding binding = {
@@ -11994,7 +11894,7 @@ CNDEF Cn_Binding_Idx cn_binding_declare_function(Cn_String name, void * source, 
     return cn_binding_table_put(binding, &cn__tu_data->symbol_binding_table);
 }
 
-CNDEF Cn_Binding_Idx cn_binding_declare_variable(Cn_String name, void * source, Cn_Ast_Storage_Specifier_Flags storage_flags, Cn_Type *type, bool is_definition) {
+CNDEF Cn_Binding_Idx cn_binding_declare_variable(Cn_String name, void * source, Cn_Ast_Storage_Specifier_Flags storage_flags, const Cn_Type *type, bool is_definition) {
     CN_ASSERT(cn_array_list_length(&cn__tu_data->scope_stack) > 0);
 
     // Checking if binding has valid type.
@@ -12047,7 +11947,7 @@ CNDEF Cn_Binding_Idx cn_binding_declare_variable(Cn_String name, void * source, 
     return cn_binding_table_put(binding, &cn__tu_data->symbol_binding_table);
 }
 
-CNDEF Cn_Binding_Idx cn_binding_declare_typedef(Cn_String name, void *source, Cn_Type *type) {
+CNDEF Cn_Binding_Idx cn_binding_declare_typedef(Cn_String name, void *source, const Cn_Type *type) {
     CN_ASSERT(cn_array_list_length(&cn__tu_data->scope_stack) > 0);
 
     Cn_Binding binding = { 
@@ -12080,7 +11980,7 @@ CNDEF Cn_Binding_Idx cn_binding_declare_typedef(Cn_String name, void *source, Cn
     return cn_binding_table_put(binding, &cn__tu_data->symbol_binding_table);
 }
 
-CNDEF Cn_Binding_Idx cn_binding_declare_enum_constant(Cn_String name, void * source, Cn_Type *type, int64_t value) {
+CNDEF Cn_Binding_Idx cn_binding_declare_enum_constant(Cn_String name, void *source, const Cn_Type *type, int64_t value) {
     CN_ASSERT(cn_array_list_length(&cn__tu_data->scope_stack) > 0);
 
     Cn_Binding binding = { 
@@ -12140,10 +12040,14 @@ CNDEF Cn_Binding_Idx cn_binding_declare_tag(Cn_String tag, Cn_Ast_Node *source, 
                 }
 
                 // Returning existing same scope binding.
+                current->src = source;
                 return current_idx;
             }
 
-            if (!shadow_outer_binding) return current_idx;
+            if (!shadow_outer_binding) {
+                current->src = source;
+                return current_idx;
+            }
         }
 
         // Saving tag permanently, because it will remembered in type universe, 
@@ -12160,8 +12064,12 @@ CNDEF Cn_Binding_Idx cn_binding_declare_tag(Cn_String tag, Cn_Ast_Node *source, 
     // new binding is declared with new type.
     Cn_Type *type = cn_chained_arena_alloc(&cn__tu_data->type_arena, sizeof(Cn_Type));
 
-    type->kind  = kind;
-    type->flags = 0;        // Every newly declared tag is incomplete by default.
+    type->kind        = kind;
+    type->flags       = 0;      // Every newly declared tag is incomplete by default.
+    type->unqualified = type;   // Newly created type without any qualifiers gets
+                                // backpoints to itself.
+    (void)cn_hash_set_put(&cn__tu_data->type_ptr_set, type);
+
     switch (kind) {
         case CN_STRUCT: type->struct_t.tag = tag;  break;
         case CN_UNION:  type->union_t.tag  = tag;  break;
@@ -12226,7 +12134,7 @@ CNDEF Cn_Binding_Idx cn_binding_declare_label(Cn_String name, void * source) {
 CNDEF Cn_Binding_Idx cn_binding_declare_builtin(Cn_String name, void *source) {
     CN_ASSERT(!cn_str_is_empty(name));
 
-    Cn_Type *opaque = cn__analyze_intern_type(&CN_TYPE_OPAQUE);
+    const Cn_Type *opaque = cn__analyze_intern_type(CN_TYPE_OPAQUE);
 
     Cn_Binding binding = { 
         .kind = CN_BINDING_BUILTIN,
@@ -12289,15 +12197,6 @@ Cn_Hooks cn_hooks = {0};
     }\
 
 
-CNDEF bool cn__hook_analyze_layout(Cn_Ast_Node *tag_specifier, Cn_Type *type) {
-    for (int64_t i = 0; i < cn_array_list_length(&cn_hooks.analyze_layout_hooks); i++) {
-        if (cn_hooks.analyze_layout_hooks[i](tag_specifier, type) & CN_HOOK_RESPONSE_ERROR) return false;
-        if (type->flags & CN_TYPE_COMPLETE) return true;
-    }
-
-    return true;
-}
-
 CNDEF bool cn__extension_register(Cn_Extension *extensions[], int64_t length) {
     static bool enabled = false;
     if (!enabled) {
@@ -12305,8 +12204,6 @@ CNDEF bool cn__extension_register(Cn_Extension *extensions[], int64_t length) {
         cn_hooks.ast_parsed_hooks           = cn_array_list_make(Cn_Hook_Ast_Parsed *, 8);
         cn_hooks.tu_start_hooks             = cn_array_list_make(Cn_Hook_Tu_Start *, 8);
         cn_hooks.tu_end_hooks               = cn_array_list_make(Cn_Hook_Tu_End *, 8);
-        cn_hooks.analyze_declarator_hooks   = cn_array_list_make(Cn_Hook_Analyze_Declarator *, 8);
-        cn_hooks.analyze_layout_hooks       = cn_array_list_make(Cn_Hook_Analyze_Layout *, 8);
 
         for (int64_t i = 0; i < length; i++) {
             if (extensions[i] != NULL) {
@@ -12325,71 +12222,123 @@ CNDEF bool cn__extension_register(Cn_Extension *extensions[], int64_t length) {
  * ============================================
  */
 
-
 /**
- * Interns `type` into the type universe of the current translation unit.
+ * Interns `type` into the type universe.
  *
- * Structurally equal types are stored only once, so interned types can be compared by pointer.
+ * Interned type here must be unqualified, and non-tagged type.
+ * Because qualified types are handled through `cn__analyze_make_qualified`.
+ * Which mutates given unqualified type. Tagged types are handled
+ * through bindings.
  *
- * RETURNS: Interned type that is structurally equal to `type`, newly stored if it wasn't there yet.
- *
- * IMPORTANT: Every type created outside the library, for example by analyze hooks,
- * must be interned before it is used, so it is deduplicated and properly rolled back.
+ * RETURNS: Interned type, newly stored if it wasn't created before.
  */
-CNDEF Cn_Type *cn__analyze_intern_type(const Cn_Type *type) {
-    CN_ASSERT(type->kind != CN_STRUCT);
-    CN_ASSERT(type->kind != CN_UNION);
-    CN_ASSERT(type->kind != CN_ENUM);
+CNDEF const Cn_Type *cn__analyze_intern_type(Cn_Type type) {
+    CN_ASSERT(type.kind != CN_STRUCT);
+    CN_ASSERT(type.kind != CN_UNION);
+    CN_ASSERT(type.kind != CN_ENUM);
+    CN_ASSERT(cn_type_qualified_flags(&type) == 0);
 
-    if (!cn_hash_set_contains(&cn__tu_data->type_ptr_set, (Cn_Type *)type)) {
-        // Arena allocate memory for type.
-        Cn_Type *result = cn_chained_arena_alloc(&cn__tu_data->type_arena, sizeof(Cn_Type));
-        *result = *type;
-
-        return cn_hash_set_put(&cn__tu_data->type_ptr_set, result);
-    } else {
-        // Acts as a get, since type is already in there, 
-        // the put will return actual item stored in the hash set.
-        return cn_hash_set_put(&cn__tu_data->type_ptr_set, (Cn_Type *)type);
+    // Handling unqualified types.
+    if (!cn_hash_set_contains(&cn__tu_data->type_ptr_set, &type)) {
+        Cn_Type *new_type = cn_chained_arena_alloc(&cn__tu_data->type_arena, sizeof(Cn_Type));
+        type.unqualified = new_type; // Since we are adding new unqualified type, 
+                                     // we make it backpoint to itself.
+        *new_type = type;
+        return cn_hash_set_put(&cn__tu_data->type_ptr_set, new_type);
     }
+    
+    // Returning version that exists.
+    return cn_hash_set_put(&cn__tu_data->type_ptr_set, &type);
 }
 
-CNDEF Cn_Type *cn__analyze_make_array(const Cn_Type *type, int64_t length) {
-    CN_ASSERT(length > 0);
-    return cn__analyze_intern_type(&(Cn_Type) {
+
+CNDEF const Cn_Type *cn__analyze_make_array(const Cn_Type *type, int64_t length) {
+    CN_ASSERT(length >= 0);
+    return cn__analyze_intern_type((Cn_Type) {
         .array.flags        = CN_TYPE_COMPLETE,
         .array.size         = type->size * length,
         .array.align        = type->align,
         .array.kind         = CN_ARRAY,
         .array.length       = length,
-        .array.element_type = (Cn_Type *)type,
+        .array.element_type = type,
     });
 }
 
-CNDEF Cn_Type *cn__analyze_make_pointer(const Cn_Type *type) {
-    return cn__analyze_intern_type(&(Cn_Type) {
+CNDEF const Cn_Type *cn__analyze_make_pointer(const Cn_Type *type) {
+    return cn__analyze_intern_type((Cn_Type) {
         .pointer.flags  = CN_TYPE_COMPLETE,
         .pointer.size   = sizeof(void *),
         .pointer.align  = sizeof(void *),
         .pointer.kind   = CN_POINTER,
-        .pointer.ptr_to = (Cn_Type *)type,
+        .pointer.ptr_to = type,
     });
 }
 
-CNDEF Cn_Type *cn__analyze_make_qualified(Cn_Type_Flags flags, const Cn_Type *type) {
-    return cn__analyze_intern_type(&(Cn_Type) {
-        .qualified.kind      = CN_QUALIFIED,
-        .qualified.flags     = flags | CN_TYPE_COMPLETE,
-        .qualified.base_type = (Cn_Type *)type,
-        .qualified.size      = type->size,
-        .qualified.align     = type->align,
-    });
+CNDEF const Cn_Type *cn__analyze_make_qualified(Cn_Type_Flags flags, const Cn_Type *t) {
+    // Functions can't be qualified, qualifiers are ignored.
+    if (t->kind == CN_FUNCTION) return t;
+
+    // Arrays can't be qualified, qualifiers apply to the element type instead.
+    // Array is copied, so incomplete and variable length arrays keep their flags.
+    if (t->kind == CN_ARRAY) {
+        Cn_Type array = *t;
+        array.array.element_type = cn__analyze_make_qualified(flags, t->array.element_type);
+        return cn__analyze_intern_type(array);
+    }
+
+    const Cn_Type *unqualified = t->unqualified;
+    flags &= (CN_TYPE_CONST | CN_TYPE_RESTRICT | CN_TYPE_VOLATILE | CN_TYPE_ATOMIC);
+    flags |= cn_type_qualified_flags(t);
+
+    Cn_Type type = *unqualified;
+    type.flags  |= flags;
+
+    // If qualified version doesn't exist, adding it.
+    if (!cn_hash_set_contains(&cn__tu_data->type_ptr_set, &type)) {
+        Cn_Type *new_type = cn_chained_arena_alloc(&cn__tu_data->type_arena, sizeof(Cn_Type));
+        *new_type = type;
+        
+        return cn_hash_set_put(&cn__tu_data->type_ptr_set, new_type);
+    }
+
+    // Returning version that exists.
+    return cn_hash_set_put(&cn__tu_data->type_ptr_set, &type);
+}
+
+/**
+ * Updates all qualified variants of a type to be exactly like a type.
+ *
+ * IMPORTANT: This function assumes every type to have the same hash after update.
+ * Meaning if you use this on structural types, it will fail.
+ *
+ * It is only used on tagged types who's hash is determined by it's
+ * qualified flags and memory location.
+ */
+CNDEF void cn__analyze_update_qualified_family(const Cn_Type *t) {
+    const Cn_Type *unqualified = t->unqualified;
+
+    Cn_Type probe = *unqualified;
+
+    // Assuming there are 4 qualified flags, meaning 4 bits max.
+    // So a total of 15 combinations excluding 0b0000 case.
+    Cn_Type_Flags flags;
+    Cn_Type_Flags mask = CN_TYPE_CONST | CN_TYPE_RESTRICT | CN_TYPE_VOLATILE | CN_TYPE_ATOMIC;
+    for (int i = 1; i < 16; i++) {
+        flags = i << 1; // Qualified flags start at 0x2.
+        probe.flags &= ~mask; // Clearing 4 bits.
+        probe.flags |= flags;
+
+        if (cn_hash_set_contains(&cn__tu_data->type_ptr_set, &probe)) {
+            Cn_Type *existing = (Cn_Type *)cn_hash_set_put(&cn__tu_data->type_ptr_set, &probe);
+            *existing = probe;
+        }
+    }
 }
 
 /**
  * Type of a char literal, or of the element of a string literal, with `prefix`.
  */
-CNDEF Cn_Type *cn__analyze_literal_type(Cn_Ast_String_Prefix prefix, bool is_char) {
+CNDEF const Cn_Type *cn__analyze_literal_type(Cn_Ast_String_Prefix prefix, bool is_char) {
     Cn_Type type = {
         .integer.flags     = CN_TYPE_COMPLETE,
         .integer.kind      = CN_INTEGER,
@@ -12400,9 +12349,9 @@ CNDEF Cn_Type *cn__analyze_literal_type(Cn_Ast_String_Prefix prefix, bool is_cha
 
     switch (prefix) {
         case CN_AST_STRING_NO_PREFIX:
-            return cn__analyze_intern_type(is_char ? &CN_TYPE_INT : &CN_TYPE_CHAR);
+            return cn__analyze_intern_type(is_char ? CN_TYPE_INT : CN_TYPE_CHAR);
         case CN_AST_STRING_UTF8:
-            if (!is_char) return cn__analyze_intern_type(&CN_TYPE_CHAR);
+            if (!is_char) return cn__analyze_intern_type(CN_TYPE_CHAR);
             break;
         case CN_AST_STRING_WCHAR:
             type.integer.is_signed = (wchar_t)-1 < 0;
@@ -12411,21 +12360,7 @@ CNDEF Cn_Type *cn__analyze_literal_type(Cn_Ast_String_Prefix prefix, bool is_cha
             break;
     }
 
-    return cn__analyze_intern_type(&type);
-}
-
-/**
- * Helper function, opaque type is trusted by every typecheck, to be whatever makes the checked
- * construct valid. Typecheck only errors if non-opaque operands make it invalid on their own.
- *
- * RETURNS: `true` if `type` is opaque, ignoring qualifiers.
- *
- * AI: Generated.
- *
- * @TODO: Remove this, once refactored.
- */
-CNDEF bool cn__analyze_is_opaque(Cn_Type *type) {
-    return cn_type_unqualified(type)->kind == CN_OPAQUE;
+    return cn__analyze_intern_type(type);
 }
 
 CNDEF bool cn__analyze_declaration_opt(void *declaration_specifiers, Cn_Analyze_Declaration_Opt opt) {
@@ -12447,7 +12382,7 @@ CNDEF bool cn__analyze_declaration_opt(void *declaration_specifiers, Cn_Analyze_
     }
 
     // Getting type.
-    Cn_Type *type = cn_analyze_to_type(
+    const Cn_Type *type = cn_analyze_to_type(
             decl_spec->qualifiers, 
             decl_spec->type_specifier, 
             .declarator = decl,
@@ -12507,8 +12442,7 @@ CNDEF bool cn__analyze_declaration_opt(void *declaration_specifiers, Cn_Analyze_
 
         // Incomplete array takes its length from the initializer, so the initializer 
         // is typechecked before declaring, the variable is not visible inside of it.
-        Cn_Type *unqualified = cn_type_unqualified(type);
-        bool completes_array = opt.initializer != NULL && unqualified->kind == CN_ARRAY && !(unqualified->flags & CN_TYPE_COMPLETE);
+        bool completes_array = opt.initializer != NULL && type->kind == CN_ARRAY && !(type->flags & CN_TYPE_COMPLETE);
         if (completes_array) {
             type = cn_analyze_typecheck_initializer(opt.initializer, type);
             if (type == NULL) return false;
@@ -12536,7 +12470,7 @@ CNDEF bool cn__analyze_declaration_opt(void *declaration_specifiers, Cn_Analyze_
 CNDEF bool cn_analyze_function_definition(void * declaration_specifiers, void * declarator, Cn_Binding_Idx *function_binding_idx) {
     Cn_Ast_Declaration_Specifiers *decl_spec = declaration_specifiers;
 
-    Cn_Type *type = cn_analyze_to_type(
+    const Cn_Type *type = cn_analyze_to_type(
             decl_spec->qualifiers, 
             decl_spec->type_specifier, 
             .declarator = declarator
@@ -12583,7 +12517,7 @@ CNDEF bool cn_analyze_function_definition(void * declaration_specifiers, void * 
  *
  * RETURNS: The interned primitive type, or `NULL` on error.
  */
-CNDEF Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
+CNDEF const Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
     Cn_Ast_Type_Specifier_Primitive *prim = cn_ast_as(Type_Specifier_Primitive, ts);
     Cn_Type type = {0};
 
@@ -12691,14 +12625,14 @@ CNDEF Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
                 prim->sign = CN_AST_TYPE_SIGN_NONE;
             }
 
-            return cn__analyze_intern_type(&CN_TYPE_VOID);
+            return cn__analyze_intern_type(CN_TYPE_VOID);
 
         case CN_AST_TYPE_NONE:
             CN_UNREACHABLE("Invalid primitive type kind.");
             break;
     }
 
-    return cn__analyze_intern_type(&type);
+    return cn__analyze_intern_type(type);
 }
  
 /**
@@ -12706,7 +12640,7 @@ CNDEF Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
  *
  * RETURNS: The bound type.
  */
-CNDEF Cn_Type *cn__analyze_type_from_typedef(Cn_Ast_Node *ts) {
+CNDEF const Cn_Type *cn__analyze_type_from_typedef(Cn_Ast_Node *ts) {
     Cn_Ast_Type_Specifier_Typedef *tdef = cn_ast_as(Type_Specifier_Typedef, ts);
     
     Cn_Binding_Idx binding_idx = cn_binding_table_get(tdef->typedef_name, &cn__tu_data->symbol_binding_table);
@@ -12719,9 +12653,9 @@ CNDEF Cn_Type *cn__analyze_type_from_typedef(Cn_Ast_Node *ts) {
  *
  * RETURNS: Resolved type, `NULL` on error.
  */
-CNDEF Cn_Type *cn__gnu_analyze_typeof(Cn_Ast_Node *type_specifier) {
+CNDEF const Cn_Type *cn__gnu_analyze_typeof(Cn_Ast_Node *type_specifier) {
     Cn_Ast_Gnu_Typeof *typeof_spec = cn_ast_as(Gnu_Typeof, type_specifier);
-    Cn_Type *result;
+    const Cn_Type *result;
 
     if (typeof_spec->target->kind == CN_AST_TYPE_NAME) {
         Cn_Ast_Type_Name *tn = cn_ast_as(Type_Name, typeof_spec->target);
@@ -12892,12 +12826,11 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
                 continue;
             } 
 
-            Cn_Type *type = cn_analyze_to_type(member_decl->specifier_qualifier->qualifiers, member_decl->specifier_qualifier->type_specifier);
+            const Cn_Type *type = cn_analyze_to_type(member_decl->specifier_qualifier->qualifiers, member_decl->specifier_qualifier->type_specifier);
             if (type == NULL) goto error;
             
 #ifdef CN_GNU
             // Checking if that is struct type, and if it contains fam, if so marking this struct to contain fam too.
-            type = cn_type_unqualified(type);
             if (type->kind == CN_STRUCT && type->flags & CN_TYPE_STRUCT_HAS_FAM) {
                 fam = true;
             }
@@ -12927,12 +12860,10 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
             member.type = cn_analyze_to_type(member_decl->specifier_qualifier->qualifiers, member_decl->specifier_qualifier->type_specifier, .declarator = declarator->declarator);
             if (member.type == NULL) goto error;
 
-            Cn_Type *unqualified_member_type = cn_type_unqualified(member.type);
- 
-            int64_t type_align = unqualified_member_type->align;
-            int64_t type_size  = unqualified_member_type->size;
+            int64_t type_align = member.type->align;
+            int64_t type_size  = member.type->size;
 
-            if (!(unqualified_member_type->flags & CN_TYPE_COMPLETE)) {
+            if (!(member.type->flags & CN_TYPE_COMPLETE)) {
 
                 // FAM case:
                 // 1. There should be at least one more member.
@@ -12945,10 +12876,10 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
                 // Rule 1 and 3 are checked right here.
                 // type_align and type_size are both set to the FAM's underlying type.
                 // meaning its underlying type must be complete.
-                if (unqualified_member_type->kind == CN_ARRAY) {
-                    Cn_Type *unqual_element_t = cn_type_unqualified(unqualified_member_type->array.element_type);
+                if (member.type->kind == CN_ARRAY) {
+                    const Cn_Type *element_t = member.type->array.element_type;
 
-                    if (!(unqual_element_t->flags & CN_TYPE_COMPLETE)) {
+                    if (!(element_t->flags & CN_TYPE_COMPLETE)) {
                         cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INCOMPLETE_TYPE, "Cannot have incomplete flexible array member element type in struct definition.");
                         goto error;
                     }
@@ -12963,7 +12894,7 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
                         goto error;
                     }
 
-                    type_align = unqual_element_t->align;
+                    type_align = element_t->align;
                     type_size  = 0;
 
                     fam = true;
@@ -13059,7 +12990,7 @@ error:
  *
  * RETURNS: The (possibly newly completed) struct type, or NULL on error.
  */
-CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_declaration, bool no_declarators) {
+CNDEF const Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_declaration, bool no_declarators) {
     Cn_Ast_Struct_Specifier *struct_spec = cn_ast_as(Struct_Specifier, ts);
     Cn_String tag = struct_spec->identifier == NULL 
         ? CN_STR_EMPTY 
@@ -13090,7 +13021,7 @@ CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_declarat
     // bindings and move binding list.
     // Type is stored in type arena, so its pointer stays valid.
     Cn_Binding *binding = cn_binding_get(binding_idx);
-    Cn_Type *type       = binding->type;
+    const Cn_Type *type = binding->type;
 
     if (contains_definition) {
         if (type->flags & CN_TYPE_COMPLETE) {
@@ -13136,6 +13067,15 @@ CNDEF Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_declarat
 
         if (has_fam)       struct_type->flags |= CN_TYPE_STRUCT_HAS_FAM;
         if (has_anonymous) struct_type->flags |= CN_TYPE_HAS_ANONYMOUS_MEMBERS;
+
+        // In the case where some variable was 
+        // forward declared with `const struct S *s;`
+        // and `struct S` is completed, this will
+        // propogate completion over the whole
+        // qualified family. All pointers
+        // will remain the same, underlying types
+        // will be updated.
+        cn__analyze_update_qualified_family(type);
     }
 
     return type;
@@ -13157,7 +13097,7 @@ error:
  *
  * RETURNS: The (possibly newly completed) union type, or NULL on error.
  */
-CNDEF Cn_Type *cn__analyze_type_from_union(Cn_Ast_Node *ts, bool is_in_declaration, bool no_declarators) {
+CNDEF const Cn_Type *cn__analyze_type_from_union(Cn_Ast_Node *ts, bool is_in_declaration, bool no_declarators) {
     Cn_Ast_Union_Specifier *union_spec = cn_ast_as(Union_Specifier, ts);
     Cn_String tag = union_spec->identifier == NULL 
         ? CN_STR_EMPTY 
@@ -13179,7 +13119,7 @@ CNDEF Cn_Type *cn__analyze_type_from_union(Cn_Ast_Node *ts, bool is_in_declarati
     // IMPORTANT: Binding itself is not kept, member analysis 
     // can add bindings and move binding list.
     Cn_Binding *binding = cn_binding_get(binding_idx);
-    Cn_Type *type       = binding->type;
+    const Cn_Type *type = binding->type;
 
     if (contains_definition) {
         if (type->flags & CN_TYPE_COMPLETE) {
@@ -13223,6 +13163,8 @@ CNDEF Cn_Type *cn__analyze_type_from_union(Cn_Ast_Node *ts, bool is_in_declarati
         union_type->flags          |= CN_TYPE_COMPLETE;
         if (has_anonymous) union_type->flags |= CN_TYPE_HAS_ANONYMOUS_MEMBERS;
 
+        // Propogates type completion to qualified variants.
+        cn__analyze_update_qualified_family(type);
     }
  
     return type;
@@ -13244,7 +13186,7 @@ error:
  *
  * RETURNS: The (possibly newly completed) enum type, or NULL on error.
  */
-CNDEF Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_declaration, bool no_declarators) {
+CNDEF const Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_declaration, bool no_declarators) {
     Cn_Ast_Enum_Specifier *enum_spec = cn_ast_as(Enum_Specifier, ts);
     Cn_String tag = enum_spec->identifier == NULL 
         ? CN_STR_EMPTY 
@@ -13273,7 +13215,7 @@ CNDEF Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_declaratio
  
     // IMPORTANT: Binding itself is not kept, enumerators add bindings and can move binding list.
     Cn_Binding *binding = cn_binding_get(binding_idx);
-    Cn_Type    *type    = binding->type;
+    const Cn_Type *type = binding->type;
 
     Cn_Type_Enum *enum_type = (Cn_Type_Enum *)type;
 
@@ -13282,7 +13224,7 @@ CNDEF Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_declaratio
     // This by itself doesn't complete, enum,
     // enum type is completed once definition is specified.
     {
-        Cn_Type *new_member_type;
+        const Cn_Type *new_member_type;
         if (enum_spec->specifier_qualifier != NULL) {
             Cn_Ast_Specifier_Qualifier *sq = enum_spec->specifier_qualifier;
 
@@ -13296,7 +13238,7 @@ CNDEF Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_declaratio
             }
 
         } else {
-            new_member_type = cn__analyze_intern_type(&CN_TYPE_INT);
+            new_member_type = cn__analyze_intern_type(CN_TYPE_INT);
         }
 
         // Underlying enum type should be the same across all its declarations.
@@ -13312,6 +13254,11 @@ CNDEF Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_declaratio
             goto error;
         }
 
+        // I think this doesn't require propogation to the qualified variants.
+        // Simply because all enum declaration must have the same member type.
+        // So if certain qualified variants don't have the same fields of
+        // size, align and member_type thats an error that check above
+        // should be detecting.
         enum_type->member_type = new_member_type;
         enum_type->size        = enum_type->member_type->size;
         enum_type->align       = enum_type->member_type->align;
@@ -13338,11 +13285,11 @@ CNDEF Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_declaratio
             if (enumerator->expression != NULL) {
                 uint8_t buffer[CN_TYPE_SCALAR_MAX_SIZE];
                 
-                Cn_Type *expr_type = cn_analyze_typecheck_expression(enumerator->expression);
+                const Cn_Type *expr_type = cn_analyze_typecheck_expression(enumerator->expression);
                 if (expr_type == NULL) goto error;
 
                 // Enumerators cant be qualified, dropping any qualifiers.
-                expr_type = cn_type_unqualified(expr_type);
+                expr_type = expr_type->unqualified;
 
                 if (!cn_type_is_integer(expr_type)) {
                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, enumerator->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Expected integer result from constant expression in enumerator.");
@@ -13389,6 +13336,9 @@ CNDEF Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_declaratio
         
         // Completing enum type.
         enum_type->flags |= CN_TYPE_COMPLETE;
+
+        // Propogating completion to the qualified versions of a type.
+        cn__analyze_update_qualified_family(type);
     }
  
     return type;
@@ -13403,9 +13353,9 @@ error:
  *
  * RETURNS: The unqualified base type, or NULL on error.
  */
-CNDEF Cn_Type *cn__analyze_base_type_from_specifier(Cn_Ast_Node *type_specifier, bool is_in_declaration, bool no_declarators) {
+CNDEF const Cn_Type *cn__analyze_base_type_from_specifier(Cn_Ast_Node *type_specifier, bool is_in_declaration, bool no_declarators) {
     Cn_Ast_Node *ts = type_specifier;
-    Cn_Type *result;
+    const Cn_Type *result;
 
     switch (ts->kind) {
         case CN_AST_TYPE_SPECIFIER_PRIMITIVE:
@@ -13447,7 +13397,7 @@ error:
  *
  * RETURNS: The pointer wrapped type.
  */
-CNDEF Cn_Type *cn__analyze_type_apply_pointers(Cn_Type *result, Cn_Ast_Pointer *pointer) {
+CNDEF const Cn_Type *cn__analyze_type_apply_pointers(const Cn_Type *result, Cn_Ast_Pointer *pointer) {
     while (pointer != NULL) {
         Cn_Ast_Pointer *ptr = pointer;
  
@@ -13469,7 +13419,7 @@ CNDEF Cn_Type *cn__analyze_type_apply_pointers(Cn_Type *result, Cn_Ast_Pointer *
  *
  * RETURNS: The array-wrapped type, or NULL on error.
  */
-CNDEF Cn_Type *cn__analyze_type_apply_array(Cn_Type *result, Cn_Ast_Node *dd, bool apply_parameter_adjustment) {
+CNDEF const Cn_Type *cn__analyze_type_apply_array(const Cn_Type *result, Cn_Ast_Node *dd, bool apply_parameter_adjustment) {
     Cn_Ast_Direct_Declarator_Array *arr = cn_ast_as(Direct_Declarator_Array, dd);
     
     // Casting down to pointer type if adjusting parameter.
@@ -13500,7 +13450,7 @@ CNDEF Cn_Type *cn__analyze_type_apply_array(Cn_Type *result, Cn_Ast_Node *dd, bo
     // therefore we have incomplete array: '[]' case.
     if (arr->expression == NULL) {
         type.array.flags &= ~CN_TYPE_COMPLETE;
-        return cn__analyze_intern_type(&type);
+        return cn__analyze_intern_type(type);
     }
  
     // Evaluate the constant length expression.
@@ -13513,7 +13463,7 @@ CNDEF Cn_Type *cn__analyze_type_apply_array(Cn_Type *result, Cn_Ast_Node *dd, bo
         // NOTE: Since we return here we don't do is integer type check.
         // So this code also trusts the runtime will have interger type.
         type.array.flags |= CN_TYPE_ARRAY_VARIABLE;
-        return cn__analyze_intern_type(&type);
+        return cn__analyze_intern_type(type);
     }
  
     if (!cn_type_is_integer(any.type)) {
@@ -13538,7 +13488,7 @@ CNDEF Cn_Type *cn__analyze_type_apply_array(Cn_Type *result, Cn_Ast_Node *dd, bo
     type.array.length = length;
     type.array.size   = length * result->size;
  
-    return cn__analyze_intern_type(&type);
+    return cn__analyze_intern_type(type);
  
 error:
     CN__TRACE_ERROR;
@@ -13551,7 +13501,7 @@ error:
  *
  * RETURNS: The function wrapped type, or NULL on error.
  */
-CNDEF Cn_Type *cn__analyze_type_apply_function(Cn_Type *result, Cn_Ast_Node *dd, bool apply_parameter_adjustment) {
+CNDEF const Cn_Type *cn__analyze_type_apply_function(const Cn_Type *result, Cn_Ast_Node *dd, bool apply_parameter_adjustment) {
     Cn_Ast_Direct_Declarator_Function *fn = cn_ast_as(Direct_Declarator_Function, dd);
 
     Cn_Type type = {0};
@@ -13597,7 +13547,7 @@ CNDEF Cn_Type *cn__analyze_type_apply_function(Cn_Type *result, Cn_Ast_Node *dd,
             if (!ok) goto error;
 
 
-            Cn_Type *param_type = cn_analyze_to_type(decl_spec->qualifiers, decl_spec->type_specifier, .declarator = p->declarator, .flags = CN_ANALYZE_APPLY_PARAMETER_ADJUSTMENT);
+            const Cn_Type *param_type = cn_analyze_to_type(decl_spec->qualifiers, decl_spec->type_specifier, .declarator = p->declarator, .flags = CN_ANALYZE_APPLY_PARAMETER_ADJUSTMENT);
  
             type.function.params[i] = (Cn_Type_Function_Param) {
                 .type = param_type,
@@ -13609,7 +13559,7 @@ CNDEF Cn_Type *cn__analyze_type_apply_function(Cn_Type *result, Cn_Ast_Node *dd,
         
     }
 
-    result = cn__analyze_intern_type(&type);
+    result = cn__analyze_intern_type(type);
     
     // Casting up to pointer type if adjusting parameter.
     if (apply_parameter_adjustment && (fn->direct_declarator == NULL || fn->direct_declarator->kind == CN_AST_IDENTIFIER)) {
@@ -13630,7 +13580,7 @@ error:
  *
  * RETURNS: The fully wrapped type, or NULL on error.
  */
-CNDEF Cn_Type *cn__analyze_type_apply_declarator(Cn_Type *result, Cn_Ast_Node *declarator, Cn_Analyze_Flags flags) {
+CNDEF const Cn_Type *cn__analyze_type_apply_declarator(const Cn_Type *result, Cn_Ast_Node *declarator, Cn_Analyze_Flags flags) {
     Cn_Ast_Node *declarator_chain = declarator;
 
     while (declarator_chain != NULL) {
@@ -13683,11 +13633,11 @@ error:
     return NULL;
 }
  
-CNDEF Cn_Type *cn__analyze_to_type_opt(Cn_Ast_Qualifier_Flags qualifier, void *type_specifier, Cn_Analyze_To_Type_Opt opt) {
+CNDEF const Cn_Type *cn__analyze_to_type_opt(Cn_Ast_Qualifier_Flags qualifier, void *type_specifier, Cn_Analyze_To_Type_Opt opt) {
     CN_ASSERT(type_specifier != NULL);
 
     // Base type named by the specifier.
-    Cn_Type *result = cn__analyze_base_type_from_specifier(type_specifier, opt.flags & CN_ANALYZE_IS_DECLARATION, opt.declarator == NULL);
+    const Cn_Type *result = cn__analyze_base_type_from_specifier(type_specifier, opt.flags & CN_ANALYZE_IS_DECLARATION, opt.declarator == NULL);
     if (result == NULL) goto error;
 
 #ifdef CN_GNU
@@ -13703,7 +13653,7 @@ CNDEF Cn_Type *cn__analyze_to_type_opt(Cn_Ast_Qualifier_Flags qualifier, void *t
     // So until the library implements its own vector type those headers will sadly be incompatible.
     Cn_Ast_Attribute *attr_vec_size = cn_get_attribute(opt.attribute_specifiers, CN_STR_LIT("vector_size"));
     if (attr_vec_size != NULL) {
-        result = cn__analyze_intern_type(&CN_TYPE_OPAQUE);
+        result = cn__analyze_intern_type(CN_TYPE_OPAQUE);
     }
 #endif // CN_GNU
  
@@ -13723,33 +13673,33 @@ error:
     return NULL;
 }
 
-CNDEF Cn_Type *cn__analyze_decay_to_pointer(Cn_Type *type) { 
+CNDEF const Cn_Type *cn__analyze_decay_to_pointer(const Cn_Type *type) { 
     if (type->kind == CN_ARRAY)     return cn__analyze_make_pointer(type->array.element_type);
     if (type->kind == CN_FUNCTION)  return cn__analyze_make_pointer(type);
     return type;
 }
 
-CNDEF Cn_Type *cn__analyze_integer_promote(Cn_Type *type) {
+CNDEF const Cn_Type *cn__analyze_integer_promote(const Cn_Type *type) {
     // Integer types of rank lower than int (and _Bool) promote to int.
     if (type->kind == CN_BOOL) {
-        return cn__analyze_intern_type(&CN_TYPE_INT);
+        return cn__analyze_intern_type(CN_TYPE_INT);
     }
 
     if (type->kind == CN_INTEGER && type->size < (int64_t)sizeof(int)) {
-        return cn__analyze_intern_type(&CN_TYPE_INT);
+        return cn__analyze_intern_type(CN_TYPE_INT);
     }
 
     return type;
 }
 
-CNDEF Cn_Type *cn__analyze_usual_arithmetic_conversion(Cn_Type *a, Cn_Type *b) {
+CNDEF const Cn_Type *cn__analyze_usual_arithmetic_conversion(const Cn_Type *a, const Cn_Type *b) {
     // Promote each operand, then pick the greater rank.
     a = cn__analyze_integer_promote(a);
     b = cn__analyze_integer_promote(b);
     return cn_type_greatest_arithmetic_rank(a, b);
 }
 
-CNDEF void cn__analyze_error_illegal_binary(Cn_Ast_Node *node, Cn_Type *left, Cn_Type *right, const char *op_desc) {
+CNDEF void cn__analyze_error_illegal_binary(Cn_Ast_Node *node, const Cn_Type *left, const Cn_Type *right, const char *op_desc) {
     Cn_String left_str  = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), left, (Cn_String) {0});
     Cn_String right_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), right, (Cn_String) {0});
     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Illegal %s between %.*s and %.*s types.", op_desc, CN_STR_UNPACK(left_str), CN_STR_UNPACK(right_str));
@@ -13804,7 +13754,7 @@ CNDEF bool cn__analyze_is_lvalue(Cn_Ast_Node *expression) {
  * Expects expression to be typechecked.
  */
 CNDEF bool cn__analyze_is_modifiable_lvalue(Cn_Ast_Node *expression) {
-    Cn_Type *type = NULL;
+    const Cn_Type *type = NULL;
 
     switch (expression->kind) {
         case CN_AST_PRIMARY:
@@ -13813,7 +13763,7 @@ CNDEF bool cn__analyze_is_modifiable_lvalue(Cn_Ast_Node *expression) {
                 // integer/float/string literals don't.
                 type = cn_ast_as(Primary, expression)->type;
 
-                if (cn_type_is_constant(type)) return false;
+                if (type->flags & CN_TYPE_CONST) return false;
 
                 return true;
             }
@@ -13825,7 +13775,7 @@ CNDEF bool cn__analyze_is_modifiable_lvalue(Cn_Ast_Node *expression) {
             // *p type must be non constant.
             if (cn_ast_as(Unary, expression)->operator == CN_AST_UNARY_OP_DEREF) {
                 type = cn_ast_as(Unary, expression)->type;
-                if (cn_type_is_constant(type)) return false;
+                if (type->flags & CN_TYPE_CONST) return false;
 
                 return true;
             }
@@ -13838,18 +13788,17 @@ CNDEF bool cn__analyze_is_modifiable_lvalue(Cn_Ast_Node *expression) {
             // p->m type must not be constant.
             // s.m type must not be constant.
             type = cn_ast_as(Access, expression)->type;
-            if (cn_type_is_constant(type)) return false;
+            if (type->flags & CN_TYPE_CONST) return false;
 
             if (!(expression->flags & CN_AST_ACCESS_IS_POINTER)) {
                 return cn__analyze_is_modifiable_lvalue(cn_ast_as(Access, expression)->expression);
             } 
 
-            Cn_Type *p = cn_get_expression_type(cn_ast_as(Access, expression)->expression);
-            p = cn_type_unqualified(p);
+            const Cn_Type *p = cn_get_expression_type(cn_ast_as(Access, expression)->expression);
             // AI: Generated.
             if (p->kind == CN_OPAQUE)  return true;
             if (p->kind != CN_POINTER) return false;
-            if (cn_type_is_constant(((Cn_Type_Pointer *)p)->ptr_to)) return false;
+            if (p->pointer.ptr_to->flags & CN_TYPE_CONST) return false;
 
             return true;
 
@@ -13858,7 +13807,7 @@ CNDEF bool cn__analyze_is_modifiable_lvalue(Cn_Ast_Node *expression) {
             // a[b] must not be constant.
             if (cn_ast_as(Binary, expression)->operator == CN_AST_BINARY_OP_ARRAY_SUB) {
                 type = cn_ast_as(Binary, expression)->type;
-                if (cn_type_is_constant(type)) return false;
+                if (type->flags & CN_TYPE_CONST) return false;
 
                 return true;
             }
@@ -13870,20 +13819,20 @@ CNDEF bool cn__analyze_is_modifiable_lvalue(Cn_Ast_Node *expression) {
     }
 }
 
-CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_BINARY);
 
     Cn_Ast_Binary *binary = cn_ast_as(Binary, node);
 
-    Cn_Type *left = cn_analyze_typecheck_expression(binary->left);
+    const Cn_Type *left = cn_analyze_typecheck_expression(binary->left);
     if (left == NULL) goto error;
 
-    Cn_Type *right = cn_analyze_typecheck_expression(binary->right);
+    const Cn_Type *right = cn_analyze_typecheck_expression(binary->right);
     if (right == NULL) goto error;
 
     // Dropping qualifiers for binary typechecing.
-    left  = cn_type_unqualified(left);
-    right = cn_type_unqualified(right);
+    left  = left->unqualified;
+    right = right->unqualified;
 
     // Decaying to pointers if types are arrays, only will decay array to pointer type.
     left  = cn__analyze_decay_to_pointer(left);
@@ -13896,8 +13845,8 @@ CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
                     return binary->type = cn_type_greatest_arithmetic_rank(left, right);
 
                 if (left->kind == CN_POINTER || right->kind == CN_POINTER) {
-                    Cn_Type *ptr_type   = left->kind == CN_POINTER ? left  : right;
-                    Cn_Type *other_type = left->kind == CN_POINTER ? right : left;
+                    const Cn_Type *ptr_type   = left->kind == CN_POINTER ? left  : right;
+                    const Cn_Type *other_type = left->kind == CN_POINTER ? right : left;
                     
                     if (!cn_type_is_integer(other_type)) {
                         cn__analyze_error_illegal_binary(node, left, right, "pointer addition");
@@ -13923,7 +13872,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
                         return binary->type = right;
 
                     if (right->kind == CN_POINTER) 
-                        return binary->type = cn__analyze_intern_type(&CN_TYPE_PTRDIFF);
+                        return binary->type = cn__analyze_intern_type(CN_TYPE_PTRDIFF);
 
                     if (cn_type_is_integer(right))
                         return binary->type = left;
@@ -13936,7 +13885,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
                 // If left is opaque and right is ptr then only non error result
                 // is if left happens to be ptr too, so trusting that we return ptrdiff.
                 if (left->kind == CN_OPAQUE && right->kind == CN_POINTER) {
-                    return binary->type = cn__analyze_intern_type(&CN_TYPE_PTRDIFF);
+                    return binary->type = cn__analyze_intern_type(CN_TYPE_PTRDIFF);
                 }
 
                 cn__analyze_error_illegal_binary(node, left, right, "subtraction");
@@ -14020,7 +13969,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
                     cn__analyze_error_illegal_binary(node, left, right, "relational comparison");
                     goto error;
                 }
-                return binary->type = cn__analyze_intern_type(&CN_TYPE_INT);
+                return binary->type = cn__analyze_intern_type(CN_TYPE_INT);
             }
 
         // Logical: scalar operands, no arithmetic conversions, result is int.
@@ -14028,7 +13977,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
         case CN_AST_BINARY_OP_OR: 
             {
                 if (cn_type_is_scalar(left) && cn_type_is_scalar(right)) {
-                    return binary->type = cn__analyze_intern_type(&CN_TYPE_INT);
+                    return binary->type = cn__analyze_intern_type(CN_TYPE_INT);
                 }
                 cn__analyze_error_illegal_binary(node, left, right, "logical operation");
                 goto error;
@@ -14050,37 +13999,32 @@ error:
     return NULL;
 }
 
-CNDEF Cn_Type *cn__analyze_typecheck_access(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_access(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_ACCESS);
 
     Cn_Ast_Access *access = cn_ast_as(Access, node);
 
-    Cn_Type *base = cn_analyze_typecheck_expression(access->expression);
+    const Cn_Type *base = cn_analyze_typecheck_expression(access->expression);
     if (base == NULL) goto error;
 
     // Removing qualifiers from base type here, won't need them.
-    base = cn_type_unqualified(base);
-
     base = cn__analyze_decay_to_pointer(base);
 
     // Opaque base is trusted to have the member, its type is unknown.
     if (base->kind == CN_OPAQUE) return access->type = base;
 
-    Cn_Type *struct_or_union_type;
+    const Cn_Type *struct_or_union_type;
     if (access->flags & CN_AST_ACCESS_IS_POINTER) {
         // '->' : operand must be a pointer to a struct/union.
         if (base->kind != CN_POINTER) {
             cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "'->' requires a pointer operand.");
             goto error;
         }
-        struct_or_union_type = ((Cn_Type_Pointer *)base)->ptr_to;
+        struct_or_union_type = base->pointer.ptr_to;
     } else {
         // '.' : operand must be a struct/union directly.
         struct_or_union_type = base;
     }
-
-    // Stripping qualifiers because, we won't need them in following checks.
-    struct_or_union_type = cn_type_unqualified(struct_or_union_type);
 
     // Pointer to opaque, same as opaque base.
     if (struct_or_union_type->kind == CN_OPAQUE) return access->type = struct_or_union_type;
@@ -14101,14 +14045,16 @@ CNDEF Cn_Type *cn__analyze_typecheck_access(Cn_Ast_Node *node) {
         Cn_Type_Struct *ts = (Cn_Type_Struct *)struct_or_union_type;
         for (int64_t i = 0; i < ts->members_length; i++) {
             if (cn_str_equals(&ts->members[i].name, &ident->name)) {
-                return access->type = ts->members[i].type;
+                const Cn_Type *result = cn__analyze_make_qualified(cn_type_qualified_flags(struct_or_union_type), ts->members[i].type);
+                return access->type = result;
             }
         }
     } else {
         Cn_Type_Union *tu = (Cn_Type_Union *)struct_or_union_type;
         for (int64_t i = 0; i < tu->members_length; i++) {
             if (cn_str_equals(&tu->members[i].name, &ident->name)) {
-                return access->type = tu->members[i].type;
+                const Cn_Type *result = cn__analyze_make_qualified(cn_type_qualified_flags(struct_or_union_type), tu->members[i].type);
+                return access->type = result;
             }
         }
     }
@@ -14121,15 +14067,15 @@ error:
     return NULL;
 }
 
-CNDEF Cn_Type *cn__analyze_typecheck_call(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_call(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_CALL);
 
     Cn_Ast_Call *call = cn_ast_as(Call, node);
 
-    Cn_Type *callee = cn_analyze_typecheck_expression(call->expression);
+    const Cn_Type *callee = cn_analyze_typecheck_expression(call->expression);
     if (callee == NULL) goto error;
 
-    callee = cn_type_unqualified(callee);
+    callee = callee->unqualified;
     callee = cn__analyze_decay_to_pointer(callee);
 
     // Opaque is trusted, arguments can't be checked against parameters.
@@ -14148,8 +14094,8 @@ func_opaque:
     }
 
     // A function itself or a pointer to function may be called. Getting function type itself.
-    Cn_Type *fn = ((Cn_Type_Pointer *)callee)->ptr_to;
-    fn = cn_type_unqualified(fn);
+    const Cn_Type *fn = callee->pointer.ptr_to;
+    fn = fn->unqualified;
 
     if (fn->kind != CN_FUNCTION) {
         cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Called object is not a function pointer.");
@@ -14159,7 +14105,7 @@ func_opaque:
     if (fn->kind == CN_OPAQUE) goto func_opaque;
 
 
-    Cn_Type_Function *func_type = (Cn_Type_Function *)fn;
+    const Cn_Type_Function *func_type = &fn->function;
 
     // Checking argument count against parameter count, 
     // if variadic, expecting at least certain count of arguments.
@@ -14178,15 +14124,15 @@ func_opaque:
     for (int64_t i = 0; i < call->arguments.length; i++) {
         Cn_Ast_Node *arg = call->arguments.ptrs[i];
 
-        Cn_Type *arg_type = cn_analyze_typecheck_expression(arg);
+        const Cn_Type *arg_type = cn_analyze_typecheck_expression(arg);
         if (arg_type == NULL) goto error;
 
-        arg_type = cn_type_unqualified(arg_type);
+        arg_type = arg_type->unqualified;
         arg_type = cn__analyze_decay_to_pointer(arg_type);
 
         // If parameter is not part of variadic list, typechecking with function param type, otherwise ignoring.
         if (!func_type->is_variadic || i < func_type->params_length) {
-            Cn_Type *param_type = func_type->params[i].type;
+            const Cn_Type *param_type = func_type->params[i].type;
 
             if (!cn_type_is_assignable(param_type, arg_type)) {
                 // Additionally to checking type assignable checking edge case of `NULL` pointer assignment 
@@ -14209,19 +14155,19 @@ error:
 
 }
 
-CNDEF Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_UNARY);
     Cn_Ast_Unary *unary = cn_ast_as(Unary, node);
 
     Cn_Ast_Node *operand_node = unary->expression;
 
-    Cn_Type *operand = cn_analyze_typecheck_expression(operand_node);
+    const Cn_Type *operand = cn_analyze_typecheck_expression(operand_node);
     if (operand == NULL) goto error;
 
     // Stripping qualifiers.
     // Modifiable lvalue check accepts typechecked node anyway
     // so we don't need to preserve qualifiers here.
-    operand = cn_type_unqualified(operand);
+    operand = operand->unqualified;
 
     // All unary operators decay operand to pointer except addrof.
     if (unary->operator != CN_AST_UNARY_OP_ADDROF) {
@@ -14276,7 +14222,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
                     goto error;
                 }
 
-                return unary->type = cn__analyze_intern_type(&CN_TYPE_INT);
+                return unary->type = cn__analyze_intern_type(CN_TYPE_INT);
             }
 
         // *x : pointer operand; result is the pointed-to type (an lvalue).
@@ -14290,7 +14236,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
                     goto error;
                 }
 
-                Cn_Type *ptr_to = ((Cn_Type_Pointer *)operand)->ptr_to;
+                const Cn_Type *ptr_to = operand->pointer.ptr_to;
                 if (ptr_to->kind == CN_VOID) {
                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot dereference a void * type.");
                     goto error;
@@ -14324,7 +14270,7 @@ error:
     return NULL;
 }
 
-CNDEF Cn_Type *cn__analyze_typecheck_cast(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_cast(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_CAST);
     Cn_Ast_Cast *cast = cn_ast_as(Cast, node);
 
@@ -14333,7 +14279,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_cast(Cn_Ast_Node *node) {
     Cn_Ast_Specifier_Qualifier *spec_qual = cn_ast_as(Specifier_Qualifier, type_name->specifier_qualifier);
 
     // Resolve the target type from type_name.
-    Cn_Type *target = cn_analyze_to_type(
+    const Cn_Type *target = cn_analyze_to_type(
             spec_qual->qualifiers, 
             spec_qual->type_specifier, 
             .declarator = cn_ast_as(Type_Name, type_name)->abstract_declarator,
@@ -14343,12 +14289,12 @@ CNDEF Cn_Type *cn__analyze_typecheck_cast(Cn_Ast_Node *node) {
             );
     if (target == NULL) goto error;
 
-    Cn_Type *operand = cn_analyze_typecheck_expression(cast->expression);
+    const Cn_Type *operand = cn_analyze_typecheck_expression(cast->expression);
     if (operand == NULL) goto error;
 
     // Dropping qualifiers, as they are not needed for casting.
-    target = cn_type_unqualified(target);
-    operand = cn_type_unqualified(operand);
+    target  = target->unqualified;
+    operand = operand->unqualified;
     
     // Decaying to pointer if pure function or array.
     operand = cn__analyze_decay_to_pointer(operand);
@@ -14389,9 +14335,9 @@ error:
 }
 
 // Forward declaration, defined with the rest of initializer typechecking.
-CNDEF Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes designations, Cn_Type *type);
+CNDEF const Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes designations, const Cn_Type *type);
 
-CNDEF Cn_Type *cn__analyze_typecheck_compound(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_compound(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_COMPOUND);
     
     Cn_Ast_Compound *compound = cn_ast_as(Compound, node);
@@ -14400,7 +14346,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_compound(Cn_Ast_Node *node) {
     Cn_Ast_Type_Name            *type_name = compound->type_name;
     Cn_Ast_Specifier_Qualifier  *spec_qual = type_name->specifier_qualifier;
 
-    Cn_Type *target = cn_analyze_to_type(
+    const Cn_Type *target = cn_analyze_to_type(
             spec_qual->qualifiers, 
             spec_qual->type_specifier, 
             .declarator = type_name->abstract_declarator
@@ -14409,8 +14355,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_compound(Cn_Ast_Node *node) {
 
     // Incomplete array is completed by the initializer, e.g. `(int[]){ 1, 2 }`.
     // Any other incomplete type is error.
-    Cn_Type *unqualified = cn_type_unqualified(target);
-    if (!(unqualified->flags & CN_TYPE_COMPLETE) && unqualified->kind != CN_ARRAY) {
+    if (!(target->flags & CN_TYPE_COMPLETE) && target->kind != CN_ARRAY) {
         Cn_String t_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), target, (Cn_String) {0});
         cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, cn_ast_as(Compound, node)->type_name, CN_DC_ILLEGAL_TYPE, "Cannot have incomplete target type `%.*s` in compound literal.", CN_STR_UNPACK(t_str));
          goto error;
@@ -14427,13 +14372,13 @@ error:
 
 }
 
-CNDEF Cn_Type *cn__analyze_typecheck_sizeof_alignof(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_sizeof_alignof(Cn_Ast_Node *node) {
     // Assumes Cn_Ast_Sizeof and Cn_Ast_Alignof have the same layout.
     CN_ASSERT(node->kind == CN_AST_SIZEOF || node->kind == CN_AST_ALIGNOF);
 
     Cn_Ast_Node *child = (cn_ast_as(Sizeof, node)->target);
 
-    Cn_Type *operand;
+    const Cn_Type *operand;
     if (child->kind == CN_AST_TYPE_NAME) {
         // Case: sizeof typename.
         Cn_Ast_Specifier_Qualifier *spec_qual = (cn_ast_as(Type_Name, child)->specifier_qualifier);
@@ -14464,7 +14409,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_sizeof_alignof(Cn_Ast_Node *node) {
         goto error;
     }
 
-    return cn_ast_as(Sizeof, node)->type = cn__analyze_intern_type(&CN_TYPE_SIZE);
+    return cn_ast_as(Sizeof, node)->type = cn__analyze_intern_type(CN_TYPE_SIZE);
 
 error:
     CN__TRACE_ERROR;
@@ -14472,22 +14417,22 @@ error:
 }
 
 // Forward declaration, defined with the rest of initializer typechecking.
-CNDEF Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designator, Cn_Type *type, int64_t *ordinal);
+CNDEF const Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designator, const Cn_Type *type, int64_t *ordinal);
 
-CNDEF Cn_Type *cn__analyze_typecheck_offsetof(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_offsetof(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_OFFSETOF);
     Cn_Ast_Offsetof *offsetof = cn_ast_as(Offsetof, node);
 
     // Operand is not evaluated, only its type is needed.
     Cn_Ast_Specifier_Qualifier *spec_qual = offsetof->type_name->specifier_qualifier;
-    Cn_Type *operand = cn_analyze_to_type(
+    const Cn_Type *operand = cn_analyze_to_type(
             spec_qual->qualifiers, 
             spec_qual->type_specifier, 
             .declarator = offsetof->type_name->abstract_declarator
             );
     if (operand == NULL) goto error;
 
-    operand = cn_type_unqualified(operand);
+    operand = operand->unqualified;
     
     if (operand->kind != CN_STRUCT && operand->kind != CN_UNION) {
         Cn_String operand_str = CN_STR_BUFFER_EMPTY(128);
@@ -14505,7 +14450,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_offsetof(Cn_Ast_Node *node) {
     // Walking designators, accumulating offset of each accessed member or element.
     // First designator is always identifier, guaranteed by parser.
     int64_t offset = 0;
-    Cn_Type *type = operand;
+    const Cn_Type *type = operand;
     for (int64_t i = 0; i < offsetof->designators.length; i++) {
         Cn_Ast_Designator *designator = cn_ast_as(Designator, offsetof->designators.ptrs[i]);
 
@@ -14517,7 +14462,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_offsetof(Cn_Ast_Node *node) {
 
         // Reports unknown members, out of bound indices and designators that don't match the type.
         int64_t ordinal = 0;
-        Cn_Type *designated = cn__analyze_typecheck_designator(designator, type, &ordinal);
+        const Cn_Type *designated = cn__analyze_typecheck_designator(designator, type, &ordinal);
         if (designated == NULL) goto error;
 
         switch (type->kind) {
@@ -14527,12 +14472,12 @@ CNDEF Cn_Type *cn__analyze_typecheck_offsetof(Cn_Ast_Node *node) {
             default: CN_UNREACHABLE("Unreachable switch case in offsetof designator traversal.");
         }
 
-        type = cn_type_unqualified(designated);
+        type = designated->unqualified;
     }
 
     offsetof->offset = offset;
 
-    return offsetof->type = cn__analyze_intern_type(&CN_TYPE_SIZE);
+    return offsetof->type = cn__analyze_intern_type(CN_TYPE_SIZE);
 
 error:
     CN__TRACE_ERROR;
@@ -14543,19 +14488,19 @@ error:
 /**
  * Resolves type named by `type_name`.
  */
-CNDEF Cn_Type *cn__analyze_type_name(Cn_Ast_Type_Name *type_name) {
+CNDEF const Cn_Type *cn__analyze_type_name(Cn_Ast_Type_Name *type_name) {
     Cn_Ast_Specifier_Qualifier *spec_qual = type_name->specifier_qualifier;
     return cn_analyze_to_type(spec_qual->qualifiers, spec_qual->type_specifier, .declarator = type_name->abstract_declarator);
 }
 
-CNDEF Cn_Type *cn__analyze_typecheck_gnu_types_compatible(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_gnu_types_compatible(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_GNU_TYPES_COMPATIBLE);
     Cn_Ast_Gnu_Types_Compatible *types_compatible = cn_ast_as(Gnu_Types_Compatible, node);
 
-    Cn_Type *type1 = cn__analyze_type_name(types_compatible->type_name1);
+    const Cn_Type *type1 = cn__analyze_type_name(types_compatible->type_name1);
     if (type1 == NULL) goto error;
 
-    Cn_Type *type2 = cn__analyze_type_name(types_compatible->type_name2);
+    const Cn_Type *type2 = cn__analyze_type_name(types_compatible->type_name2);
     if (type2 == NULL) goto error;
 
     if (cn_type_is_compatible_no_qualifiers(type1, type2)) {
@@ -14564,25 +14509,24 @@ CNDEF Cn_Type *cn__analyze_typecheck_gnu_types_compatible(Cn_Ast_Node *node) {
         node->flags &= ~CN_AST_GNU_TYPES_COMPATIBLE_IS_TRUE;
     }
 
-    return types_compatible->type = cn__analyze_intern_type(&CN_TYPE_INT);
+    return types_compatible->type = cn__analyze_intern_type(CN_TYPE_INT);
 
 error:
     CN__TRACE_ERROR;
     return NULL;
 }
 
-CNDEF Cn_Type *cn__analyze_typecheck_gnu_va_arg(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_gnu_va_arg(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_GNU_VA_ARG);
     Cn_Ast_Gnu_Va_Arg *va_arg = cn_ast_as(Gnu_Va_Arg, node);
 
     // Expression is trusted to be va_list, which is opaque anyway.
     if (cn_analyze_typecheck_expression(va_arg->expression) == NULL) goto error;
 
-    Cn_Type *type = cn__analyze_type_name(va_arg->type_name);
+    const Cn_Type *type = cn__analyze_type_name(va_arg->type_name);
     if (type == NULL) goto error;
 
-    Cn_Type *unqualified = cn_type_unqualified(type);
-    if (unqualified->kind == CN_FUNCTION || (unqualified->kind != CN_OPAQUE && !(unqualified->flags & CN_TYPE_COMPLETE))) {
+    if (type->kind == CN_FUNCTION || (type->kind != CN_OPAQUE && !(type->flags & CN_TYPE_COMPLETE))) {
         Cn_String type_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), type, (Cn_String) {0});
         cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, va_arg->type_name, CN_DC_INCOMPLETE_TYPE, "Cannot take '__builtin_va_arg' of type '%.*s', it must be a complete object type.", CN_STR_UNPACK(type_str));
         goto error;
@@ -14596,16 +14540,16 @@ error:
 }
 #endif // CN_GNU
 
-CNDEF Cn_Type *cn__analyze_typecheck_type_equals(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_type_equals(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_TYPE_EQUALS);
     Cn_Ast_Type_Equals *type_equals = cn_ast_as(Type_Equals, node);
 
     // Operand is not evaluated, only its type is needed.
-    Cn_Type *operand = cn_analyze_typecheck_expression(type_equals->expression);
+    const Cn_Type *operand = cn_analyze_typecheck_expression(type_equals->expression);
     if (operand == NULL) goto error;
 
     Cn_Ast_Specifier_Qualifier *spec_qual = type_equals->type_name->specifier_qualifier;
-    Cn_Type *target = cn_analyze_to_type(
+    const Cn_Type *target = cn_analyze_to_type(
             spec_qual->qualifiers, 
             spec_qual->type_specifier, 
             .declarator = type_equals->type_name->abstract_declarator
@@ -14618,7 +14562,6 @@ CNDEF Cn_Type *cn__analyze_typecheck_type_equals(Cn_Ast_Node *node) {
     cn_type_stringify(expression_buf, operand,  (Cn_String) {0});
     cn_type_stringify(target_buf,     target,   (Cn_String) {0});
 
-    
 
     if (cn_type_equals(operand, target)) {
         node->flags |= CN_AST_TYPE_EQUALS_IS_TRUE;
@@ -14628,23 +14571,23 @@ CNDEF Cn_Type *cn__analyze_typecheck_type_equals(Cn_Ast_Node *node) {
         cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, type_equals->type_name, 0, "type equals: target: '%.*s'.", CN_STR_UNPACK(target_buf));
     }
 
-    return type_equals->type = cn__analyze_intern_type(&CN_TYPE_INT);
+    return type_equals->type = cn__analyze_intern_type(CN_TYPE_INT);
 
 error:
     CN__TRACE_ERROR;
     return NULL;
 }
 
-CNDEF Cn_Type *cn__analyze_typecheck_ternary(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_ternary(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_TERNARY);
 
     Cn_Ast_Ternary *ternary = cn_ast_as(Ternary, node);
 
-    Cn_Type *cond = cn_analyze_typecheck_expression(ternary->condition);
+    const Cn_Type *cond = cn_analyze_typecheck_expression(ternary->condition);
     if (cond == NULL) goto error;
 
     // Qualifiers need to be dropped.
-    cond = cn_type_unqualified(cond);
+    cond = cond->unqualified;
 
     // Condition must be scalar.
     if (!cn_type_is_scalar(cond)) {
@@ -14652,15 +14595,15 @@ CNDEF Cn_Type *cn__analyze_typecheck_ternary(Cn_Ast_Node *node) {
         goto error;
     }
 
-    Cn_Type *a = cn_analyze_typecheck_expression(ternary->if_true);
+    const Cn_Type *a = cn_analyze_typecheck_expression(ternary->if_true);
     if (a == NULL) goto error;
 
-    Cn_Type *b = cn_analyze_typecheck_expression(ternary->if_false);
+    const Cn_Type *b = cn_analyze_typecheck_expression(ternary->if_false);
     if (b == NULL) goto error;
 
     // Dropping qualifiers on operands.
-    a = cn_type_unqualified(a);
-    b = cn_type_unqualified(a);
+    a = a->unqualified;
+    b = b->unqualified;
     
     // Decaying to pointer if pure function or array.
     a = cn__analyze_decay_to_pointer(a);
@@ -14695,19 +14638,23 @@ CNDEF Cn_Type *cn__analyze_typecheck_ternary(Cn_Ast_Node *node) {
     if (b->kind == CN_POINTER && cn__analyze_is_null_pointer_constant(ia)) return ternary->type = b;
 
     if (a->kind == CN_POINTER && b->kind == CN_POINTER) {
-        Cn_Type *a_ptr_to = a->pointer.ptr_to;
-        Cn_Type *b_ptr_to = b->pointer.ptr_to;
+        const Cn_Type *a_ptr_to = a->pointer.ptr_to;
+        const Cn_Type *b_ptr_to = b->pointer.ptr_to;
 
-        // If either side points to void, the result is pointer-to-void.
-        if (a_ptr_to->kind == CN_VOID) return ternary->type = a;
-        if (b_ptr_to->kind == CN_VOID) return ternary->type = b;
+        Cn_Type_Flags qualified_flags = 0;
+        qualified_flags |= cn_type_qualified_flags(a_ptr_to);
+        qualified_flags |= cn_type_qualified_flags(b_ptr_to);
+
+        // If either side points to void, the result is pointer to void,
+        // with qualifiers of both pointed-to types (C17 6.5.15p6).
+        if (a_ptr_to->kind == CN_VOID || b_ptr_to->kind == CN_VOID) {
+            const Cn_Type *void_type = a_ptr_to->kind == CN_VOID ? a_ptr_to : b_ptr_to;
+            return ternary->type = cn__analyze_make_pointer(cn__analyze_make_qualified(qualified_flags, void_type));
+        }
 
         // Compatible pointed-to types -> that pointer type.
         if (cn_type_is_compatible_no_qualifiers(a_ptr_to, b_ptr_to)) {
-            Cn_Type_Flags qualified_flags = 0;
-            qualified_flags |= cn_type_qualified_flags(a_ptr_to);
-            qualified_flags |= cn_type_qualified_flags(b_ptr_to);
-            return ternary->type = cn__analyze_make_qualified(qualified_flags, cn_type_unqualified(a_ptr_to));
+            return ternary->type = cn__analyze_make_pointer(cn__analyze_make_qualified(qualified_flags, a_ptr_to->unqualified));
         }
     }
 
@@ -14722,15 +14669,15 @@ error:
     return NULL;
 }
 
-CNDEF Cn_Type *cn__analyze_typecheck_assignment(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_assignment(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_ASSIGN);
 
     Cn_Ast_Assign *assign = cn_ast_as(Assign, node);
 
-    Cn_Type *left = cn_analyze_typecheck_expression(assign->left);
+    const Cn_Type *left = cn_analyze_typecheck_expression(assign->left);
     if (left == NULL) goto error;
 
-    Cn_Type *right = cn_analyze_typecheck_expression(assign->right);
+    const Cn_Type *right = cn_analyze_typecheck_expression(assign->right);
     if (right == NULL) goto error;
 
     // Left must be a modifiable lvalue for every assignment form.
@@ -14740,8 +14687,8 @@ CNDEF Cn_Type *cn__analyze_typecheck_assignment(Cn_Ast_Node *node) {
     }
     
     // Droping qualifiers, since we already checked the lvalue.
-    left = cn_type_unqualified(left);
-    right = cn_type_unqualified(right);
+    left  = left->unqualified;
+    right = right->unqualified;
 
     switch (cn_ast_as(Assign, node)->operator) {
         // Simple assignment: right must be assignable to left, with NULL constant to pointer case handled too.
@@ -14805,11 +14752,11 @@ error:
     return NULL;
 }
 
-CNDEF Cn_Type *cn__analyze_typecheck_postfix(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_postfix(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_POSTFIX);
 
     Cn_Ast_Node *operand_node = cn_ast_as(Postfix, node)->expression;
-    Cn_Type *operand = cn_analyze_typecheck_expression(operand_node);
+    const Cn_Type *operand = cn_analyze_typecheck_expression(operand_node);
     if (operand == NULL) goto error;
 
     switch (cn_ast_as(Postfix, node)->operator) {
@@ -14840,7 +14787,7 @@ error:
     return NULL;
 }
 
-CNDEF Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
+CNDEF const Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
     CN_ASSERT(node->kind == CN_AST_PRIMARY);
 
     Cn_Ast_Primary *primary = cn_ast_as(Primary, node); 
@@ -14869,9 +14816,9 @@ CNDEF Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
                         
                         
                         Cn_String function_name = cn__tu_data->scope_stack[cn__tu_data->function_scope_idx].function_name;
-                        Cn_Type *type;
-                        type = cn__analyze_intern_type(&CN_TYPE_CHAR);
-                        type = cn__analyze_make_qualified(CN_TYPE_QUALIFIED_CONSTANT, type);
+                        const Cn_Type *type;
+                        type = cn__analyze_intern_type(CN_TYPE_CHAR);
+                        type = cn__analyze_make_qualified(CN_TYPE_CONST, type);
                         type = cn__analyze_make_array(type, function_name.length + 1);
 
                         idx = cn_binding_declare_variable(name, literal, 0, type, true);
@@ -14942,22 +14889,22 @@ CNDEF Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
                 integer_t.align = integer_t.size;
                 integer_t.flags |= CN_TYPE_COMPLETE;
 
-                return primary->type = cn__analyze_intern_type(&integer_t);
+                return primary->type = cn__analyze_intern_type(integer_t);
             }
         case CN_AST_FLOAT:
             {   
                 // Suffix alone decides the type, value out of range is rejected while parsing.
                 switch (cn_ast_as(Float, literal)->suffix) {
-                    case CN_AST_FLOAT_FLOAT:       return primary->type = cn__analyze_intern_type(&CN_TYPE_FLOAT);
-                    case CN_AST_FLOAT_NO_SUFFIX:   return primary->type = cn__analyze_intern_type(&CN_TYPE_DOUBLE);
-                    case CN_AST_FLOAT_LONG_DOUBLE: return primary->type = cn__analyze_intern_type(&CN_TYPE_LONG_DOUBLE);
+                    case CN_AST_FLOAT_FLOAT:       return primary->type = cn__analyze_intern_type(CN_TYPE_FLOAT);
+                    case CN_AST_FLOAT_NO_SUFFIX:   return primary->type = cn__analyze_intern_type(CN_TYPE_DOUBLE);
+                    case CN_AST_FLOAT_LONG_DOUBLE: return primary->type = cn__analyze_intern_type(CN_TYPE_LONG_DOUBLE);
                 }
                 CN_UNREACHABLE("Unknown float suffix.");
             }
         case CN_AST_STRING:
             {   
                 Cn_Ast_String *string = cn_ast_as(String, literal);
-                Cn_Type *element = cn__analyze_literal_type(string->prefix, false);
+                const Cn_Type *element = cn__analyze_literal_type(string->prefix, false);
                 int64_t length = string->str.length / cn_parse_literal_unit_size(string->prefix) + 1;
                 return primary->type = cn__analyze_make_array(element, length);
             }
@@ -14976,11 +14923,11 @@ error:
 }
 
 
-CNDEF Cn_Type *cn_analyze_typecheck_expression(void *expression) {
+CNDEF const Cn_Type *cn_analyze_typecheck_expression(void *expression) {
     CN_ASSERT(expression != NULL);
     Cn_Ast_Node *node = expression;
 
-    Cn_Type *result = NULL;
+    const Cn_Type *result = NULL;
 
     switch(node->kind) {
         case CN_AST_BINARY:                 result = cn__analyze_typecheck_binary(node);                break;
@@ -15024,7 +14971,7 @@ error:
 }
 
 CNDEF Cn_Any cn__analyze_evaluate_binary(Cn_Ast_Node *node, void *buffer) {
-    Cn_Type *rtype = cn_ast_as(Binary, node)->type;
+    const Cn_Type *rtype = cn_ast_as(Binary, node)->type;
     if (rtype == NULL) return (Cn_Any) {0};
  
     Cn_Ast_Binary_Operator_Kind op = cn_ast_as(Binary, node)->operator;
@@ -15108,8 +15055,8 @@ CNDEF Cn_Any cn__analyze_evaluate_binary(Cn_Ast_Node *node, void *buffer) {
     Cn_Any r = cn_analyze_evaluate_expression(right, rbuf);
     if (cn_any_is_empty(r)) return (Cn_Any) {0};
  
-    Cn_Type *lt = cn_type_unqualified(l.type);
-    Cn_Type *rt = cn_type_unqualified(r.type);
+    const Cn_Type *lt = l.type->unqualified;
+    const Cn_Type *rt = r.type->unqualified;
  
     // Pointer arithmetic or pointer differences have no known address.
     if (lt->kind == CN_POINTER || rt->kind == CN_POINTER) return (Cn_Any) {0};
@@ -15140,7 +15087,7 @@ CNDEF Cn_Any cn__analyze_evaluate_binary(Cn_Ast_Node *node, void *buffer) {
                 } else {
                     int64_t a = cn_any_read_int(l), b = cn_any_read_int(r);
 
-                    Cn_Type *common = cn__analyze_usual_arithmetic_conversion(lt, rt);
+                    const Cn_Type *common = cn__analyze_usual_arithmetic_conversion(lt, rt);
                     // Case: unsigned.
                     if ((common->kind == CN_INTEGER) && !((Cn_Type_Integer *)common)->is_signed) {
                         uint64_t ua = (uint64_t)a, ub = (uint64_t)b;
@@ -15173,7 +15120,7 @@ CNDEF Cn_Any cn__analyze_evaluate_binary(Cn_Ast_Node *node, void *buffer) {
     }
  
     // Strip qualifiers on return type.
-    Cn_Type *urtype = cn_type_unqualified(rtype);
+    const Cn_Type *urtype = rtype->unqualified;
  
     // Floating arithmetic.
     if (urtype->kind == CN_FLOAT) {
@@ -15223,7 +15170,7 @@ CNDEF Cn_Any cn__analyze_evaluate_binary(Cn_Ast_Node *node, void *buffer) {
             case CN_AST_BINARY_OP_MODULO:
                 {
                     if (b == 0) {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_INVALID_CONSTANT_EXPRESSION, "Integer modulo '\%' by 0.");
+                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_INVALID_CONSTANT_EXPRESSION, "Integer modulo '%%' by 0.");
                         return (Cn_Any) {0};
                     }
                     if (is_signed) res = (a == INT64_MIN && b == -1) ? 0 : (a % b);
@@ -15294,7 +15241,7 @@ CNDEF Cn_Any cn__analyze_evaluate_unary(Cn_Ast_Node *node, void *buffer) {
         return cn_analyze_evaluate_expression(operand, buffer);
     }
 
-    Cn_Type *rtype = cn_ast_as(Unary, node)->type;
+    const Cn_Type *rtype = cn_ast_as(Unary, node)->type;
     if (rtype == NULL) return (Cn_Any) {0};
  
     Cn_Any result = { 
@@ -15310,7 +15257,7 @@ CNDEF Cn_Any cn__analyze_evaluate_unary(Cn_Ast_Node *node, void *buffer) {
 
         case CN_AST_UNARY_OP_NEGATIVE: 
             {
-                if (cn_type_unqualified(rtype)->kind == CN_FLOAT) 
+                if (rtype->kind == CN_FLOAT) 
                     cn_any_write_float(result, -cn_any_read_float(operand_value));
                 else
                     cn_any_write_int(result, -cn_any_read_int(operand_value));
@@ -15329,10 +15276,10 @@ CNDEF Cn_Any cn__analyze_evaluate_unary(Cn_Ast_Node *node, void *buffer) {
 }
 
 CNDEF Cn_Any cn__analyze_evaluate_compound(Cn_Ast_Node *node, void *buffer) {
-    Cn_Type *target = cn_ast_as(Cast, node)->type;
+    const Cn_Type *target = cn_ast_as(Cast, node)->type;
     if (target == NULL) return (Cn_Any) {0};
  
-    Cn_Type *ut = cn_type_unqualified(target);
+    const Cn_Type *ut = target->unqualified;
 
     switch (ut->kind) {
         case CN_INTEGER:
@@ -15349,7 +15296,6 @@ CNDEF Cn_Any cn__analyze_evaluate_compound(Cn_Ast_Node *node, void *buffer) {
             CN_TODO("Enum compound expression evaluation.");
             return (Cn_Any) {0};
 
-        case CN_QUALIFIED:
         case CN_OPAQUE:
         case CN_UNKNOWN:
         case CN_FUNCTION:
@@ -15369,10 +15315,10 @@ CNDEF Cn_Any cn__analyze_evaluate_compound(Cn_Ast_Node *node, void *buffer) {
 }
 
 CNDEF Cn_Any cn__analyze_evaluate_cast(Cn_Ast_Node *node, void *buffer) {
-    Cn_Type *target = cn_ast_as(Cast, node)->type;
+    const Cn_Type *target = cn_ast_as(Cast, node)->type;
     if (target == NULL) return (Cn_Any) {0};
  
-    Cn_Type *ut = cn_type_unqualified(target);
+    const Cn_Type *ut = target->unqualified;
 
     // Cast to void yields no value; cast to pointer has no known address.
     if (ut->kind == CN_VOID || ut->kind == CN_POINTER) return (Cn_Any) {0};
@@ -15386,14 +15332,14 @@ CNDEF Cn_Any cn__analyze_evaluate_cast(Cn_Ast_Node *node, void *buffer) {
 
 CNDEF Cn_Any cn__analyze_evaluate_sizeof_alignof(Cn_Ast_Node *node, void *buffer) {
     // Assumes Cn_Ast_Alignof and Cn_Ast_Sizeof have the same layout.
-    Cn_Type *rtype = cn_ast_as(Sizeof, node)->type; // size_t
+    const Cn_Type *rtype = cn_ast_as(Sizeof, node)->type; // size_t
     if (rtype == NULL) return (Cn_Any) {0};
 
     Cn_Ast_Node *child = (cn_ast_as(Sizeof, node)->target);
 
     // @TODO: Future me, this is just repetition of the code from 
     // typechecker, ideally that should be optimized?
-    Cn_Type *operand_type;
+    const Cn_Type *operand_type;
     if (child->kind == CN_AST_TYPE_NAME) {
         Cn_Ast_Specifier_Qualifier *sq = (Cn_Ast_Specifier_Qualifier *)cn_ast_upcast((cn_ast_as(Type_Name, child)->specifier_qualifier));
         operand_type = cn_analyze_to_type(
@@ -15407,7 +15353,7 @@ CNDEF Cn_Any cn__analyze_evaluate_sizeof_alignof(Cn_Ast_Node *node, void *buffer
     }
 
     if (operand_type == NULL) return (Cn_Any) {0};
-    operand_type = cn_type_unqualified(operand_type);
+    operand_type = operand_type->unqualified;
 
     // Size of opaque is unknown, so it is not a constant.
     if (operand_type->kind == CN_OPAQUE) return (Cn_Any) {0};
@@ -15429,7 +15375,7 @@ CNDEF Cn_Any cn__analyze_evaluate_sizeof_alignof(Cn_Ast_Node *node, void *buffer
 }
 
 CNDEF Cn_Any cn__analyze_evaluate_offsetof(Cn_Ast_Node *node, void *buffer) {
-    Cn_Type *rtype = cn_ast_as(Offsetof, node)->type; // size_t
+    const Cn_Type *rtype = cn_ast_as(Offsetof, node)->type; // size_t
     if (rtype == NULL) return (Cn_Any) {0};
 
     Cn_Any result = {
@@ -15441,7 +15387,7 @@ CNDEF Cn_Any cn__analyze_evaluate_offsetof(Cn_Ast_Node *node, void *buffer) {
 }
 
 CNDEF Cn_Any cn__analyze_evaluate_type_equals(Cn_Ast_Node *node, void *buffer) {
-    Cn_Type *rtype = cn_ast_as(Type_Equals, node)->type; // int
+    const Cn_Type *rtype = cn_ast_as(Type_Equals, node)->type; // int
     if (rtype == NULL) return (Cn_Any) {0};
 
     Cn_Any result = {
@@ -15454,7 +15400,7 @@ CNDEF Cn_Any cn__analyze_evaluate_type_equals(Cn_Ast_Node *node, void *buffer) {
 
 #ifdef CN_GNU
 CNDEF Cn_Any cn__analyze_evaluate_gnu_types_compatible(Cn_Ast_Node *node, void *buffer) {
-    Cn_Type *rtype = cn_ast_as(Gnu_Types_Compatible, node)->type; // int
+    const Cn_Type *rtype = cn_ast_as(Gnu_Types_Compatible, node)->type; // int
     if (rtype == NULL) return (Cn_Any) {0};
 
     Cn_Any result = {
@@ -15467,10 +15413,10 @@ CNDEF Cn_Any cn__analyze_evaluate_gnu_types_compatible(Cn_Ast_Node *node, void *
 #endif // CN_GNU
 
 CNDEF Cn_Any cn__analyze_evaluate_ternary(Cn_Ast_Node *node, void *buffer) {
-    Cn_Type *rtype = cn_ast_as(Ternary, node)->type;
+    const Cn_Type *rtype = cn_ast_as(Ternary, node)->type;
     if (rtype == NULL) return (Cn_Any) {0};
 
-    Cn_Type *urtype = cn_type_unqualified(rtype);
+    const Cn_Type *urtype = rtype->unqualified;
 
     // Only scalar conditionals evaluated.
     if (!cn_type_is_scalar(urtype) || urtype->kind == CN_POINTER) return (Cn_Any) {0};
@@ -15632,10 +15578,10 @@ CNDEF bool cn_analyze_static_assert(void *assertion) {
     Cn_Ast_Static_Assert *node = assertion;
     CN_ASSERT(node->kind == CN_AST_STATIC_ASSERT);
 
-    Cn_Type *type = cn_analyze_typecheck_expression(node->expression);
+    const Cn_Type *type = cn_analyze_typecheck_expression(node->expression);
     if (type == NULL) goto error;
 
-    if (cn_type_unqualified(type)->kind != CN_INTEGER) {
+    if (type->kind != CN_INTEGER) {
         cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Expected integer result from constant expression in static assertion.");
         goto error;
     }
@@ -15668,9 +15614,9 @@ error:
  *
  * RETURNS: NULL if error occured.
  */
-CNDEF Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designator, Cn_Type *type, int64_t *ordinal) {
-    
-    type = cn_type_unqualified(type);
+CNDEF const Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designator, const Cn_Type *type, int64_t *ordinal) {
+    type = type->unqualified;
+
     // Shouldn't really happen, but still worth to check, if user decides to call this function.
     if (!(type->flags & CN_TYPE_COMPLETE)) {
         Cn_String type_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), type, (Cn_String) {0});
@@ -15687,7 +15633,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designator, C
                 }
 
                 
-                Cn_Type *expression_type = cn_analyze_typecheck_expression(designator->expression);
+                const Cn_Type *expression_type = cn_analyze_typecheck_expression(designator->expression);
                 if (expression_type == NULL) goto error;
                 
                 uint8_t buffer[CN_TYPE_SCALAR_MAX_SIZE];
@@ -15807,9 +15753,9 @@ error:
  * AI: Generated.
  */
 typedef struct {
-    Cn_Type *type;      // Unqualified aggregate type, or scalar type of a braced scalar initializer.
-    int64_t  index;     // Index of the next subobject to initialize.
-    bool     lenient;   // Positional subobjects are not checked, see `cn__init_is_lenient`.
+    const Cn_Type *type;      // Unqualified aggregate type, or scalar type of a braced scalar initializer.
+    int64_t        index;     // Index of the next subobject to initialize.
+    bool           lenient;   // Positional subobjects are not checked, see `cn__init_is_lenient`.
 } Cn__Init_Frame;
 
 #define CN__INIT_MAX_DEPTH 64
@@ -15819,11 +15765,11 @@ typedef struct {
  * subobject structure, positional initialization of it is trusted, like opaque type.
  * Designators are still checked by member name.
  */
-CNDEF bool cn__init_is_lenient(Cn_Type *type) {
+CNDEF bool cn__init_is_lenient(const Cn_Type *type) {
     return (type->kind == CN_STRUCT || type->kind == CN_UNION) && (type->flags & CN_TYPE_HAS_ANONYMOUS_MEMBERS);
 }
 
-CNDEF bool cn__init_is_aggregate(Cn_Type *type) {
+CNDEF bool cn__init_is_aggregate(const Cn_Type *type) {
     return type->kind == CN_ARRAY || type->kind == CN_STRUCT || type->kind == CN_UNION;
 }
 
@@ -15838,7 +15784,7 @@ CNDEF bool cn__init_is_string_literal(Cn_Ast_Node *expression) {
 CNDEF bool cn__init_frame_exhausted(Cn__Init_Frame *frame) {
     if (frame->lenient) return false;
 
-    Cn_Type *type = frame->type;
+    const Cn_Type *type = frame->type;
     switch (type->kind) {
         case CN_ARRAY:
             if (!(type->flags & CN_TYPE_COMPLETE)) return false;
@@ -15863,10 +15809,10 @@ CNDEF bool cn__init_frame_exhausted(Cn__Init_Frame *frame) {
 /**
  * RETURNS: Type of the subobject `frame` cursor points at.
  */
-CNDEF Cn_Type *cn__init_frame_child(Cn__Init_Frame *frame) {
-    if (frame->lenient) return cn__analyze_intern_type(&CN_TYPE_OPAQUE);
+CNDEF const Cn_Type *cn__init_frame_child(Cn__Init_Frame *frame) {
+    if (frame->lenient) return cn__analyze_intern_type(CN_TYPE_OPAQUE);
 
-    Cn_Type *type = frame->type;
+    const Cn_Type *type = frame->type;
     switch (type->kind) {
         case CN_ARRAY:  return type->array.element_type;
         case CN_STRUCT: return type->struct_t.members[frame->index].type;
@@ -15886,22 +15832,21 @@ CNDEF void cn__init_frame_advance(Cn__Init_Frame *frame) {
     }
 }
 
-CNDEF Cn__Init_Frame cn__init_frame_make(Cn_Type *type) {
-    type = cn_type_unqualified(type);
-    return (Cn__Init_Frame) { .type = type, .index = 0, .lenient = cn__init_is_lenient(type) };
+CNDEF Cn__Init_Frame cn__init_frame_make(const Cn_Type *type) {
+    return (Cn__Init_Frame) { .type = type->unqualified, .index = 0, .lenient = cn__init_is_lenient(type->unqualified) };
 }
 
 /**
  * Evaluates array designator index `expression` of an incomplete array, which has no upper bound.
  */
 CNDEF bool cn__init_evaluate_unbounded_index(Cn_Ast_Node *expression, int64_t *out) {
-    Cn_Type *type = cn_analyze_typecheck_expression(expression);
+    const Cn_Type *type = cn_analyze_typecheck_expression(expression);
     if (type == NULL) return false;
 
     uint8_t buffer[CN_TYPE_SCALAR_MAX_SIZE];
     Cn_Any any = cn_analyze_evaluate_expression(expression, buffer);
 
-    if (cn_any_is_empty(any) || cn_type_unqualified(any.type)->kind != CN_INTEGER) {
+    if (cn_any_is_empty(any) || any.type->kind != CN_INTEGER) {
         cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Array designator must be an integer constant expression.");
         return false;
     }
@@ -15921,14 +15866,14 @@ CNDEF bool cn__init_evaluate_unbounded_index(Cn_Ast_Node *expression, int64_t *o
  *
  * PARAM length_out [out, optional]: Length of the array a string literal initializes, otherwise untouched.
  */
-CNDEF bool cn__init_check_expression(Cn_Ast_Node *expression, Cn_Type *expression_type, Cn_Type *type, int64_t *length_out) {
-    type = cn_type_unqualified(type);
+CNDEF bool cn__init_check_expression(Cn_Ast_Node *expression, const Cn_Type *expression_type, const Cn_Type *type, int64_t *length_out) {
+    type = type->unqualified;
 
     // String literal initializes an array of compatible element type, 
     // terminating null unit is dropped if there is no room for it.
     if (type->kind == CN_ARRAY && cn__init_is_string_literal(expression)) {
-        Cn_Type_Array *to   = (Cn_Type_Array *)type;
-        Cn_Type_Array *from = (Cn_Type_Array *)cn_type_unqualified(expression_type);
+        const Cn_Type_Array *to   = &type->array;
+        const Cn_Type_Array *from = &expression_type->array;
 
         if (!cn_type_is_compatible_no_qualifiers(to->element_type, from->element_type)) {
             Cn_String left_str  = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), type, (Cn_String) {0});
@@ -15960,8 +15905,8 @@ CNDEF bool cn__init_check_expression(Cn_Ast_Node *expression, Cn_Type *expressio
  * RETURNS: `true` if expression initializes aggregate `type` as a whole, instead of
  * its first subobject through brace elision.
  */
-CNDEF bool cn__init_expression_is_whole(Cn_Ast_Node *expression, Cn_Type *expression_type, Cn_Type *type) {
-    Cn_Type *from = cn_type_unqualified(expression_type);
+CNDEF bool cn__init_expression_is_whole(Cn_Ast_Node *expression, const Cn_Type *expression_type, const Cn_Type *type) {
+    const Cn_Type *from = expression_type->unqualified;
 
     if (from->kind == CN_OPAQUE) return true;
 
@@ -15978,16 +15923,9 @@ CNDEF bool cn__init_expression_is_whole(Cn_Ast_Node *expression, Cn_Type *expres
  * Builds complete array type with `length` elements of incomplete `array` type.
  * Keeps qualifiers when `original` is a qualified incomplete array.
  */
-CNDEF Cn_Type *cn__init_complete_array(Cn_Type *original, Cn_Type *array, int64_t length) {
-    Cn_Type type = *array;
-    type.array.flags |= CN_TYPE_COMPLETE;
-    type.array.length = length;
-    type.array.size   = length * array->array.element_type->size;
-
-    Cn_Type *result = cn__analyze_intern_type(&type);
-    if (original->kind == CN_QUALIFIED) {
-        result = cn__analyze_make_qualified(original->flags & ~CN_TYPE_COMPLETE, result);
-    }
+CNDEF const Cn_Type *cn__init_complete_array(const Cn_Type *original, const Cn_Type *array, int64_t length) {
+    const Cn_Type *result = cn__analyze_make_array(array->array.element_type, length);
+    result = cn__analyze_make_qualified(cn_type_qualified_flags(original), result);
 
     return result;
 }
@@ -15999,9 +15937,9 @@ CNDEF Cn_Type *cn__init_complete_array(Cn_Type *original, Cn_Type *array, int64_
  *
  * RETURNS: Type of the initialized object, completed if `type` is an incomplete array, `NULL` on error.
  */
-CNDEF Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes designations, Cn_Type *type) {
-    Cn_Type *original = type;
-    type = cn_type_unqualified(type);
+CNDEF const Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes designations, const Cn_Type *type) {
+    const Cn_Type *original = type;
+    type = type->unqualified;
 
     bool incomplete_array = type->kind == CN_ARRAY && !(type->flags & CN_TYPE_COMPLETE);
 
@@ -16021,7 +15959,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes designation
         Cn_Ast_Designation *designation = cn_ast_as(Designation, designations.ptrs[0]);
         Cn_Ast_Node *expression = designation->initializer->expression;
         if (designation->designators.length == 0 && expression != NULL && cn__init_is_string_literal(expression)) {
-            Cn_Type *expression_type = cn_analyze_typecheck_expression(expression);
+            const Cn_Type *expression_type = cn_analyze_typecheck_expression(expression);
             if (expression_type == NULL) goto error;
 
             if (cn__init_expression_is_whole(expression, expression_type, type)) {
@@ -16041,7 +15979,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes designation
 
     for (int64_t i = 0; i < designations.length; i++) {
         Cn_Ast_Designation *designation = cn_ast_as(Designation, designations.ptrs[i]);
-        Cn_Type *target;
+        const Cn_Type *target;
 
         if (designation->designators.length > 0) {
             // Designation starts from the object of this list, and sets the cursor to the designated subobject.
@@ -16081,7 +16019,7 @@ CNDEF Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes designation
                     if (target == NULL) goto error;
                 }
 
-                if (frame->type->kind == CN_STRUCT && !(cn_type_unqualified(target)->flags & CN_TYPE_COMPLETE)) {
+                if (frame->type->kind == CN_STRUCT && !(target->flags & CN_TYPE_COMPLETE)) {
                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator, CN_DC_INVALID_FAM, "Initialization of flexible array member is not supported.");
                     goto error;
                 }
@@ -16118,12 +16056,12 @@ CNDEF Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes designation
             if (cn__analyze_typecheck_list(initializer, initializer->designations, target) == NULL) goto error;
         } else {
             Cn_Ast_Node *expression = initializer->expression;
-            Cn_Type *expression_type = cn_analyze_typecheck_expression(expression);
+            const Cn_Type *expression_type = cn_analyze_typecheck_expression(expression);
             if (expression_type == NULL) goto error;
 
             // Brace elision: expression that can't initialize aggregate as a whole, initializes its first subobject.
             for (;;) {
-                Cn_Type *unqualified = cn_type_unqualified(target);
+                const Cn_Type *unqualified = target->unqualified;
                 if (!cn__init_is_aggregate(unqualified) || cn__init_expression_is_whole(expression, expression_type, unqualified)) break;
 
                 if (depth == CN__INIT_MAX_DEPTH) {
@@ -16162,26 +16100,26 @@ error:
     return NULL;
 }
 
-CNDEF Cn_Type *cn_analyze_typecheck_designations(Cn_Ast_Nodes designations, Cn_Type *type) {
+CNDEF const Cn_Type *cn_analyze_typecheck_designations(Cn_Ast_Nodes designations, const Cn_Type *type) {
     CN_ASSERT(designations.length > 0);
     return cn__analyze_typecheck_list(designations.ptrs[0], designations, type);
 }
 
-CNDEF Cn_Type *cn_analyze_typecheck_initializer(void *initializer_node, Cn_Type *type) {
+CNDEF const Cn_Type *cn_analyze_typecheck_initializer(void *initializer_node, const Cn_Type *type) {
     Cn_Ast_Initializer *initializer = initializer_node;
 
     if (initializer->expression == NULL) {
         return cn__analyze_typecheck_list(initializer, initializer->designations, type);
     }
 
-    Cn_Type *expression_type = cn_analyze_typecheck_expression(initializer->expression);
+    const Cn_Type *expression_type = cn_analyze_typecheck_expression(initializer->expression);
     if (expression_type == NULL) goto error;
 
     int64_t length = -1;
     if (!cn__init_check_expression(initializer->expression, expression_type, type, &length)) goto error;
 
     // `char s[] = "abc"` takes length of the string literal.
-    Cn_Type *unqualified = cn_type_unqualified(type);
+    const Cn_Type *unqualified = type->unqualified;
     if (unqualified->kind == CN_ARRAY && !(unqualified->flags & CN_TYPE_COMPLETE) && length >= 0) {
         return cn__init_complete_array(type, unqualified, length);
     }
@@ -17547,7 +17485,7 @@ CNDEF Cn_Ast_Translation_Unit *cn_parse_translation_unit(Cn_Lexer *lexer) {
     // Inject compiler builtins that appear in preprocessed .i files but are
     // never declared by any source.
     {
-        Cn_Type *opaque = cn__analyze_intern_type((Cn_Type *)&CN_TYPE_OPAQUE);
+        const Cn_Type *opaque = cn__analyze_intern_type(CN_TYPE_OPAQUE);
 
         cn_binding_declare_typedef(CN_STR_LIT("__builtin_va_list"),              NULL, opaque);
     }
@@ -18573,7 +18511,7 @@ CNDEF Cn_Ast_Node *cn_parse_expression_statement(Cn_Lexer *lexer) {
         if (node.expression == NULL) goto error;
 
         // Typechecking expresion.
-        Cn_Type *type = cn_analyze_typecheck_expression(node.expression);
+        const Cn_Type *type = cn_analyze_typecheck_expression(node.expression);
         if (type == NULL) goto error;
 
         if (!cn_parse_expect(lexer, CN_TOKEN_SEMICOLON)) goto error;
@@ -19538,7 +19476,7 @@ CNDEF Cn_Ast_Node *cn_parse_direct_declarator(Cn_Lexer *lexer, bool *is_abstract
                 node.expression = expression;
 
                 // Type checking expression.
-                Cn_Type *type = cn_analyze_typecheck_expression(expression);
+                const Cn_Type *type = cn_analyze_typecheck_expression(expression);
                 if (type == NULL) goto error;
             }
 
@@ -22194,28 +22132,29 @@ CNDEF void cn__tu_rollback(Cn_Tu_Saved *state) {
             CN_ASSERT(binding->kind == CN_BINDING_TAG);
             
             // Undefining binding.
+            Cn_Type *type = (Cn_Type *)binding->type;
             switch (binding->type->kind) {
                 case CN_STRUCT:
-                    binding->type->struct_t.flags          = 0;
-                    binding->type->struct_t.members_length = 0;
-                    binding->type->struct_t.members        = NULL;
-                    binding->type->struct_t.align          = 0;
-                    binding->type->struct_t.size           = 0;
+                    type->struct_t.flags          = 0;
+                    type->struct_t.members_length = 0;
+                    type->struct_t.members        = NULL;
+                    type->struct_t.align          = 0;
+                    type->struct_t.size           = 0;
                     break;
                 case CN_UNION:
-                    binding->type->union_t.flags          = 0;
-                    binding->type->union_t.members_length = 0;
-                    binding->type->union_t.members        = NULL;
-                    binding->type->union_t.align          = 0;
-                    binding->type->union_t.size           = 0;
+                    type->union_t.flags          = 0;
+                    type->union_t.members_length = 0;
+                    type->union_t.members        = NULL;
+                    type->union_t.align          = 0;
+                    type->union_t.size           = 0;
                     break;
                 case CN_ENUM:
-                    binding->type->enum_t.flags          = 0;
-                    binding->type->enum_t.member_type    = NULL;
-                    binding->type->enum_t.members_length = 0;
-                    binding->type->enum_t.members        = NULL;
-                    binding->type->enum_t.align          = 0;
-                    binding->type->enum_t.size           = 0;
+                    type->enum_t.flags          = 0;
+                    type->enum_t.member_type    = NULL;
+                    type->enum_t.members_length = 0;
+                    type->enum_t.members        = NULL;
+                    type->enum_t.align          = 0;
+                    type->enum_t.size           = 0;
                     break;
                 default:
                     break;
@@ -22255,7 +22194,7 @@ CNDEF bool cn__tu_data_init(Cn_Tu_Data *data) {
     data->ast_arena = cn_chained_arena_make(CN_AST_ARENA_BLOCK_CAP);
     data->output_arena = cn_chained_arena_make(4096);
     data->type_arena = cn_chained_arena_make(CN_AST_TYPE_ARENA_BLOCK_CAP);
-    data->type_ptr_set = cn_hash_set_make(Cn_Type *, CN_AST_TYPE_PTR_SET_INITIAL_CAP, (Cn_Hash_Function *)cn_ast_type_ptr_hash, (Cn_Equals_Function *)cn_ast_type_ptr_equals);
+    data->type_ptr_set = cn_hash_set_make(const Cn_Type *, CN_AST_TYPE_PTR_SET_INITIAL_CAP, (Cn_Hash_Function *)cn_ast_type_ptr_hash, (Cn_Equals_Function *)cn_ast_type_ptr_equals);
     data->type_children_arena = cn_chained_arena_make(CN_AST_TYPE_CHILDREN_ARENA_BLOCK_CAP);
     data->type_member_list = cn_array_list_make(Cn_Type_Member, CN_AST_TYPE_MEMBER_LIST_INITIAL_CAP);
 
@@ -22269,7 +22208,15 @@ CNDEF bool cn__tu_data_init(Cn_Tu_Data *data) {
 
     data->tag_binding_table = cn_hash_table_make(Cn_String, Cn_Binding_Idx, CN_AST_TAG_BINDING_TABLE_INITIAL_CAP, (Cn_Hash_Function *)cn_str_hash, (Cn_Equals_Function *)cn_str_equals);
     data->symbol_binding_table = cn_hash_table_make(Cn_String, Cn_Binding_Idx, CN_AST_SYMBOL_BINDING_TABLE_INITIAL_CAP,(Cn_Hash_Function *)cn_str_hash, (Cn_Equals_Function *)cn_str_equals);
+
     data->label_binding_list = cn_array_list_make(Cn_Binding, CN_AST_LABEL_BINDING_LIST_INITIAL_CAP);
+    // Inserting first element as NIL.
+    {
+        Cn_Binding nil = {0};
+        cn_array_list_append(&data->label_binding_list, nil);
+        if (data->binding_list == NULL) return -1;
+    }
+
     data->label_binding_table = cn_hash_table_make(Cn_String, Cn_Binding_Idx, CN_AST_LABEL_BINDING_TABLE_INITIAL_CAP,(Cn_Hash_Function *)cn_str_hash, (Cn_Equals_Function *)cn_str_equals);
     data->binding_defined_idx_list = cn_array_list_make(Cn_Binding_Idx, 16);
     data->scoped_strings_arena = cn_chained_arena_make(CN_AST_SCOPED_STRINGS_ARENA_BLOCK_CAP);
