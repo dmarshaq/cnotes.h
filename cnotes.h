@@ -12064,8 +12064,9 @@ CNDEF Cn_Binding_Idx cn_binding_declare_tag(Cn_String tag, Cn_Ast_Node *source, 
     // new binding is declared with new type.
     Cn_Type *type = cn_chained_arena_alloc(&cn__tu_data->type_arena, sizeof(Cn_Type));
 
+    *type = (Cn_Type) {0};  // Newly created type is zeroed out and incomplete by default.
+
     type->kind        = kind;
-    type->flags       = 0;      // Every newly declared tag is incomplete by default.
     type->unqualified = type;   // Newly created type without any qualifiers gets
                                 // backpoints to itself.
     (void)cn_hash_set_put(&cn__tu_data->type_ptr_set, type);
