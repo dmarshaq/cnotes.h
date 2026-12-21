@@ -2454,6 +2454,12 @@ CNDEF bool cn_type_is_scalar(const Cn_Type *type);
 /**
  * Checks whether value of type `from` can be assigned to value of type `to`.
  *
+ * Top level qualifiers of both types are ignored. Pointed-to type of `to` must have
+ * all qualifiers of the pointed-to type of `from`.
+ *
+ * NOTE: Doesn't check whether assigned object is modifiable, or whether assigned
+ * expression is a null pointer constant, since both depend on the expression.
+ *
  * RETURNS: `true` if assignment is allowed, `false` otherwise.
  *
  * SINCE: 0.3.0
@@ -10516,53 +10522,39 @@ CNDEF bool cn_type_is_scalar(const Cn_Type *type) {
 
 
 CNDEF bool cn_type_is_assignable(const Cn_Type *to, const Cn_Type *from) {
+    // Top level qualifiers don't matter, value is copied.
+    to   = to->unqualified;
+    from = from->unqualified;
+
     if (to == from) return true;
 
     // If either type is opaque, then trust those are assignable.
-    if (to->kind == CN_OPAQUE || from->kind == CN_OPAQUE)
-        return true;
-
-    // Any pointer can be assigned to bool.
-    if (to->kind == CN_BOOL && from->kind == CN_POINTER) return true;
+    if (to->kind == CN_OPAQUE || from->kind == CN_OPAQUE) return true;
 
     if (cn_type_is_arithmetic(to) && cn_type_is_arithmetic(from)) return true;
 
-    // If to is pointer.
-    if (to->kind == CN_POINTER) {
-
-        // If from is pointer.
-        if (from->kind == CN_POINTER) {
-            const Cn_Type_Pointer *to_ptr = (const Cn_Type_Pointer *)to;
-            const Cn_Type_Pointer *from_ptr = (const Cn_Type_Pointer *)from;
-            // Void pointers can be assigned in either direction without explicit casting.
-            if (to_ptr->ptr_to->kind == CN_VOID || from_ptr->ptr_to->kind == CN_VOID) return true;
-
-            return cn_type_is_compatible_no_qualifiers(to_ptr->ptr_to, from_ptr->ptr_to);
-        }
-
-        // If from is an array of same base type. 
-        if (from->kind == CN_ARRAY) {
-            const Cn_Type_Pointer *to_ptr = (const Cn_Type_Pointer *)to;
-            const Cn_Type_Array *from_arr = (const Cn_Type_Array *)from;
-
-            // Any array to void pointer can be assigned without explicit casting.
-            if (to_ptr->ptr_to->kind == CN_VOID) return true;
-
-            return cn_type_is_compatible_no_qualifiers(to_ptr->ptr_to, from_arr->element_type);
-        }
-
-        // If from is a function, then it decays to the pointer to the function type.
-        if (from->kind == CN_FUNCTION) {
-            const Cn_Type_Pointer *to_ptr = (const Cn_Type_Pointer *)to;
-
-            if (to_ptr->ptr_to->kind == CN_VOID) return true;
-
-            return cn_type_is_compatible_no_qualifiers(to_ptr->ptr_to, from);
-        }
+    // Arrays and functions decay to pointers.
+    const Cn_Type *from_to;
+    switch (from->kind) {
+        case CN_POINTER:  from_to = from->pointer.ptr_to;      break;
+        case CN_ARRAY:    from_to = from->array.element_type;  break;
+        case CN_FUNCTION: from_to = from;                      break;
+        default:          return false;
     }
 
+    // Any pointer can be assigned to bool.
+    if (to->kind == CN_BOOL) return true;
+    if (to->kind != CN_POINTER) return false;
 
-    return false;
+    const Cn_Type *to_to = to->pointer.ptr_to;
+
+    // Pointed-to type must have all qualifiers of the one assigned from (C17 6.5.16.1p1).
+    if (cn_type_qualified_flags(from_to) & ~cn_type_qualified_flags(to_to)) return false;
+
+    // Void pointers can be assigned in either direction without explicit casting.
+    if (to_to->kind == CN_VOID || from_to->kind == CN_VOID) return true;
+
+    return cn_type_is_compatible_no_qualifiers(to_to, from_to);
 }
 
 
@@ -10625,12 +10617,6 @@ CNDEF bool cn_type_is_compatible(const Cn_Type *a, const Cn_Type *b) {
             return true;
         }
 
-        // Tagged types share identity, so recursion never descends into members,
-        // which also keeps self-referential structs from looping.
-        // If you ask: "why not compare tag names here?" we can and it would be correct.
-        // But if tag names are equal that implies that a == b is true above.
-        // Because tag types are uniquenly stored by, well, tags. 
-        // So doing string comparising here is redundant.
         case CN_STRUCT:
         case CN_UNION:
         case CN_ENUM:
@@ -12040,12 +12026,12 @@ CNDEF Cn_Binding_Idx cn_binding_declare_tag(Cn_String tag, Cn_Ast_Node *source, 
                 }
 
                 // Returning existing same scope binding.
-                current->src = source;
+                // current->src = source;
                 return current_idx;
             }
 
             if (!shadow_outer_binding) {
-                current->src = source;
+                // current->src = source;
                 return current_idx;
             }
         }
@@ -12064,8 +12050,9 @@ CNDEF Cn_Binding_Idx cn_binding_declare_tag(Cn_String tag, Cn_Ast_Node *source, 
     // new binding is declared with new type.
     Cn_Type *type = cn_chained_arena_alloc(&cn__tu_data->type_arena, sizeof(Cn_Type));
 
+    *type = (Cn_Type) {0};  // Newly created type is zeroed out and incomplete by default.
+
     type->kind        = kind;
-    type->flags       = 0;      // Every newly declared tag is incomplete by default.
     type->unqualified = type;   // Newly created type without any qualifiers gets
                                 // backpoints to itself.
     (void)cn_hash_set_put(&cn__tu_data->type_ptr_set, type);
@@ -13020,7 +13007,8 @@ CNDEF const Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_de
     // IMPORTANT: Binding itself is not kept, member analysis can add 
     // bindings and move binding list.
     // Type is stored in type arena, so its pointer stays valid.
-    Cn_Binding *binding = cn_binding_get(binding_idx);
+    Cn_Binding *binding;
+    binding = cn_binding_get(binding_idx);
     const Cn_Type *type = binding->type;
 
     if (contains_definition) {
@@ -13076,6 +13064,10 @@ CNDEF const Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_de
         // will remain the same, underlying types
         // will be updated.
         cn__analyze_update_qualified_family(type);
+
+
+        binding = cn_binding_get(binding_idx);
+        binding->src = ts;
     }
 
     return type;
@@ -13165,6 +13157,9 @@ CNDEF const Cn_Type *cn__analyze_type_from_union(Cn_Ast_Node *ts, bool is_in_dec
 
         // Propogates type completion to qualified variants.
         cn__analyze_update_qualified_family(type);
+
+        binding = cn_binding_get(binding_idx);
+        binding->src = ts;
     }
  
     return type;
@@ -13339,6 +13334,9 @@ CNDEF const Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_decl
 
         // Propogating completion to the qualified versions of a type.
         cn__analyze_update_qualified_family(type);
+
+        binding = cn_binding_get(binding_idx);
+        binding->src = ts;
     }
  
     return type;
@@ -14207,7 +14205,7 @@ CNDEF const Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
         // ~x : integer operand; result is integer-promoted.
         case CN_AST_UNARY_OP_BIT_NOT: 
             {
-                if (operand->kind != CN_INTEGER && operand->kind != CN_OPAQUE) {
+                if (!cn_type_is_integer(operand)) {
                     cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Operand of '~' must be of integer type.");
                     goto error;
                 }
@@ -14735,7 +14733,7 @@ CNDEF const Cn_Type *cn__analyze_typecheck_assignment(Cn_Ast_Node *node) {
         case CN_AST_ASSIGNMENT_OP_BIT_OR: 
             {
                 // AI: Generated (opaque cases).
-                if ((left->kind == CN_INTEGER || left->kind == CN_OPAQUE) && (right->kind == CN_INTEGER || right->kind == CN_OPAQUE)) return left;
+                if (cn_type_is_integer(left) && cn_type_is_integer(right)) return left;
                 cn__analyze_error_illegal_binary(node, left, right, "integer assignment");
                 goto error;
             }
