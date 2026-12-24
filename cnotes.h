@@ -2764,8 +2764,8 @@ CNDEF Cn_Type_Flags cn_ast_qualifier_flags_to_type(Cn_Ast_Qualifier_Flags flags)
  * SINCE: 0.3.0
  */
 typedef enum {
-    CN_AST_FUNCTION_SPECIFIER_INLINE = 0x1,
-    // TEMPORARY: CN_AST_FUNCTION_SPECIFIER_NORETURN  = 0x2,
+    CN_AST_FUNCTION_SPECIFIER_INLINE    = 0x1,
+    CN_AST_FUNCTION_SPECIFIER_NORETURN  = 0x2,
 } Cn_Ast_Function_Specifier_Flags;
 
 /**
@@ -9671,8 +9671,8 @@ const Cn_Token_Literal CN_KEYWORD_TOKENS[] = {
     { CN_TOKEN_CN_TYPE_EQUALS,  CN_STR_BUFFER("__cn_type_equals") },
 
     // TEMPORARY: Post C99.
-    // { CN_TOKEN_NORETURN,        CN_STR_BUFFER("_Noreturn") },
-    // { CN_TOKEN_ATOMIC,          CN_STR_BUFFER("_Atomic") },
+    { CN_TOKEN_NORETURN,        CN_STR_BUFFER("_Noreturn") },
+    { CN_TOKEN_ATOMIC,          CN_STR_BUFFER("_Atomic") },
 
 #ifdef CN_GNU
     // GNU keywords.
@@ -18295,7 +18295,7 @@ CNDEF void cn__emit_qualifiers(Cn_Emitter *e, Cn_Ast_Qualifier_Flags qualifiers)
 
 CNDEF void cn__emit_function_specifiers(Cn_Emitter *e, Cn_Ast_Function_Specifier_Flags func_spec) {
     if (func_spec & CN_AST_FUNCTION_SPECIFIER_INLINE)   cn__emit_str_lit(e, "inline ");
-    // if (func_spec & CN_AST_FUNCTION_SPECIFIER_NORETURN) cn__emit_str_lit(e, "_Noreturn ");
+    if (func_spec & CN_AST_FUNCTION_SPECIFIER_NORETURN) cn__emit_str_lit(e, "_Noreturn ");
 }
 
 CNDEF void cn__emit_type_specifier_primitive(Cn_Emitter *e, Cn_Ast_Type_Specifier_Primitive *node) {
@@ -21161,12 +21161,12 @@ CNDEF int cn_parse_try_function_specifier(Cn_Lexer *lexer, Cn_Ast_Function_Speci
                 *output |= CN_AST_FUNCTION_SPECIFIER_INLINE;
                 return 0;
             }
-        // case CN_TOKEN_NORETURN:
-        //     {
-        //         cn_lexer_next_token(lexer);
-        //         *output |= CN_AST_FUNCTION_SPECIFIER_NORETURN;
-        //         return 0;
-        //     }
+        case CN_TOKEN_NORETURN:
+            {
+                cn_lexer_next_token(lexer);
+                *output |= CN_AST_FUNCTION_SPECIFIER_NORETURN;
+                return 0;
+            }
         default: 
             return 1;
     }
