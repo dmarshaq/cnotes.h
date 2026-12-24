@@ -4,4 +4,4 @@
  * AI: Generated.
  */
 enum E : int;
-enum E : long; // --diagnose enum-base-mismatch
+enum E : long long; // --diagnose enum-base-mismatch

@@ -11039,6 +11039,10 @@ CNDEF const Cn_Type *cn_type_greatest_arithmetic_rank(const Cn_Type *a, const Cn
     if (a->kind == CN_OPAQUE) return a;
     if (b->kind == CN_OPAQUE) return b;
 
+    // Converting enums to respective interger types.
+    if (a->kind == CN_ENUM) a = a->enum_t.member_type;
+    if (b->kind == CN_ENUM) b = b->enum_t.member_type;
+
     // Float cases:
     if (a->kind == CN_FLOAT && (b->kind == CN_INTEGER || a->size >= b->size)) {
         return a;

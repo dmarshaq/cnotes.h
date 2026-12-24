@@ -4,4 +4,4 @@
  * AI: Generated.
  */
 int a;
-long a; // --diagnose binding-type-mismatch
+float a; // --diagnose binding-type-mismatch
