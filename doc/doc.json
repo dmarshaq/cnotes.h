@@ -124,7 +124,7 @@
     "symbol": "cn_hash_ptr",
     "kind": "function",
     "module": "Hashing",
-    "decl": "uint64_t cn_hash_ptr(void *ptr)",
+    "decl": "uint64_t cn_hash_ptr(const void *ptr)",
     "summary": "Hashes the address of `ptr`.",
     "description": "",
     "tags": [
@@ -182,6 +182,18 @@
     "description": "",
     "tags": [
       { "kind": "SINCE", "text": "0.3.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "CN_STR_EMPTY",
+    "kind": "macro",
+    "module": "String",
+    "decl": "#define CN_STR_EMPTY                    CN_STR(0, NULL)",
+    "summary": "Constructs `Cn_String` that is completely empty.\nMeaning its `length == 0` and its `data == NULL`.",
+    "description": "",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
     ],
     "flags": []
   },
@@ -1851,7 +1863,7 @@
     "symbol": "Cn_Token_Kind",
     "kind": "enum",
     "module": "Lexer",
-    "decl": "typedef enum {\n    // General tokens.\n    CN_TOKEN_EOF,\n    CN_TOKEN_UNKNOWN,\n    CN_TOKEN_STRING,\n    CN_TOKEN_COMMENT,\n    CN_TOKEN_LINE_MARKER,\n    CN_TOKEN_INTEGER_VALUE,\n    CN_TOKEN_FLOAT_VALUE,\n    CN_TOKEN_CHAR_VALUE,\n    CN_TOKEN_IDENTIFIER,\n\n    // Literal tokens, non-identifer.\n    CN_TOKEN_COLON,\n    CN_TOKEN_SEMICOLON,\n    CN_TOKEN_PARAN_OPEN,\n    CN_TOKEN_PARAN_CLOSE,\n    CN_TOKEN_CURLY_OPEN,\n    CN_TOKEN_CURLY_CLOSE,\n    CN_TOKEN_SQR_BRACES_OPEN,\n    CN_TOKEN_SQR_BRACES_CLOSE,\n    CN_TOKEN_COMMA,\n    CN_TOKEN_DOT,\n    CN_TOKEN_ARROW,\n    CN_TOKEN_ASSIGN,\n    CN_TOKEN_ASTERISK,\n    CN_TOKEN_SLASH,\n    CN_TOKEN_PLUS,\n    CN_TOKEN_MINUS,\n    CN_TOKEN_PERCENT,\n    CN_TOKEN_INCREMENT,\n    CN_TOKEN_DECREMENT,\n    CN_TOKEN_LSHIFT,\n    CN_TOKEN_RSHIFT,\n    CN_TOKEN_LESS,\n    CN_TOKEN_GREATER,\n    CN_TOKEN_LESS_EQ,\n    CN_TOKEN_GREATER_EQ,\n    CN_TOKEN_EQ,\n    CN_TOKEN_NOT_EQ,\n    CN_TOKEN_AMPERSAND,\n    CN_TOKEN_HAT,\n    CN_TOKEN_BAR,\n    CN_TOKEN_AND,\n    CN_TOKEN_OR,\n    CN_TOKEN_EXCLAMATION,\n    CN_TOKEN_TILDE,\n    CN_TOKEN_LSHIFT_ASSIGN,\n    CN_TOKEN_RSHIFT_ASSIGN,\n    CN_TOKEN_MULTIPLY_ASSIGN,\n    CN_TOKEN_DIVIDE_ASSIGN,\n    CN_TOKEN_MODULO_ASSIGN,\n    CN_TOKEN_PLUS_ASSIGN,\n    CN_TOKEN_MINUS_ASSIGN,\n    CN_TOKEN_BIT_AND_ASSIGN,\n    CN_TOKEN_BIT_XOR_ASSIGN,\n    CN_TOKEN_BIT_OR_ASSIGN,\n    CN_TOKEN_QUESTION,\n    CN_TOKEN_ELLIPSIS,\n\n    // Keyword tokens.\n    CN_TOKEN_CONST,\n    CN_TOKEN_RESTRICT,\n    CN_TOKEN_VOLATILE,\n    CN_TOKEN_STATIC,\n    CN_TOKEN_EXTERN,\n    CN_TOKEN_REGISTER,\n    CN_TOKEN_AUTO,\n    CN_TOKEN_TYPEDEF,\n    CN_TOKEN_SIGNED,\n    CN_TOKEN_UNSIGNED,\n    CN_TOKEN_SHORT,\n    CN_TOKEN_LONG,\n    CN_TOKEN_INT,\n    CN_TOKEN_CHAR,\n    CN_TOKEN_FLOAT,\n    CN_TOKEN_DOUBLE,\n    CN_TOKEN_BOOL,\n    CN_TOKEN_VOID,\n    CN_TOKEN_STRUCT,\n    CN_TOKEN_ENUM,\n    CN_TOKEN_UNION,\n    CN_TOKEN_IF,\n    CN_TOKEN_ELSE,\n    CN_TOKEN_SWITCH,\n    CN_TOKEN_WHILE,\n    CN_TOKEN_DO,\n    CN_TOKEN_FOR,\n    CN_TOKEN_GOTO,\n    CN_TOKEN_CONTINUE,\n    CN_TOKEN_BREAK,\n    CN_TOKEN_RETURN,\n    CN_TOKEN_SIZEOF,\n    CN_TOKEN_INLINE,\n    CN_TOKEN_CASE,\n    CN_TOKEN_DEFAULT,\n    CN_TOKEN_COMPLEX,\n    CN_TOKEN_IMAGINARY,\n\n    // TEMPORARY: Post C99.\n    CN_TOKEN_ATOMIC,\n    CN_TOKEN_NORETURN,\n\n#ifdef CN_GNU\n    CN_TOKEN_GNU_ASM,\n    CN_TOKEN_GNU_EXTENSION,\n    CN_TOKEN_GNU_ATTRIBUTE,\n    CN_TOKEN_GNU_TYPEOF,\n#endif // CN_GNU\n} Cn_Token_Kind",
+    "decl": "typedef enum {\n    // General tokens.\n    CN_TOKEN_EOF,\n    CN_TOKEN_UNKNOWN,\n    CN_TOKEN_STRING,\n    CN_TOKEN_COMMENT,\n    CN_TOKEN_LINE_MARKER,\n    CN_TOKEN_INTEGER_VALUE,\n    CN_TOKEN_FLOAT_VALUE,\n    CN_TOKEN_CHAR_VALUE,\n    CN_TOKEN_IDENTIFIER,\n\n    // Literal tokens, non-identifer.\n    CN_TOKEN_COLON,\n    CN_TOKEN_SEMICOLON,\n    CN_TOKEN_PARAN_OPEN,\n    CN_TOKEN_PARAN_CLOSE,\n    CN_TOKEN_CURLY_OPEN,\n    CN_TOKEN_CURLY_CLOSE,\n    CN_TOKEN_SQR_BRACES_OPEN,\n    CN_TOKEN_SQR_BRACES_CLOSE,\n    CN_TOKEN_COMMA,\n    CN_TOKEN_DOT,\n    CN_TOKEN_ARROW,\n    CN_TOKEN_ASSIGN,\n    CN_TOKEN_ASTERISK,\n    CN_TOKEN_SLASH,\n    CN_TOKEN_PLUS,\n    CN_TOKEN_MINUS,\n    CN_TOKEN_PERCENT,\n    CN_TOKEN_INCREMENT,\n    CN_TOKEN_DECREMENT,\n    CN_TOKEN_LSHIFT,\n    CN_TOKEN_RSHIFT,\n    CN_TOKEN_LESS,\n    CN_TOKEN_GREATER,\n    CN_TOKEN_LESS_EQ,\n    CN_TOKEN_GREATER_EQ,\n    CN_TOKEN_EQ,\n    CN_TOKEN_NOT_EQ,\n    CN_TOKEN_AMPERSAND,\n    CN_TOKEN_HAT,\n    CN_TOKEN_BAR,\n    CN_TOKEN_AND,\n    CN_TOKEN_OR,\n    CN_TOKEN_EXCLAMATION,\n    CN_TOKEN_TILDE,\n    CN_TOKEN_LSHIFT_ASSIGN,\n    CN_TOKEN_RSHIFT_ASSIGN,\n    CN_TOKEN_MULTIPLY_ASSIGN,\n    CN_TOKEN_DIVIDE_ASSIGN,\n    CN_TOKEN_MODULO_ASSIGN,\n    CN_TOKEN_PLUS_ASSIGN,\n    CN_TOKEN_MINUS_ASSIGN,\n    CN_TOKEN_BIT_AND_ASSIGN,\n    CN_TOKEN_BIT_XOR_ASSIGN,\n    CN_TOKEN_BIT_OR_ASSIGN,\n    CN_TOKEN_QUESTION,\n    CN_TOKEN_ELLIPSIS,\n\n    // Keyword tokens.\n    CN_TOKEN_CONST,\n    CN_TOKEN_RESTRICT,\n    CN_TOKEN_VOLATILE,\n    CN_TOKEN_STATIC,\n    CN_TOKEN_EXTERN,\n    CN_TOKEN_REGISTER,\n    CN_TOKEN_AUTO,\n    CN_TOKEN_TYPEDEF,\n    CN_TOKEN_SIGNED,\n    CN_TOKEN_UNSIGNED,\n    CN_TOKEN_SHORT,\n    CN_TOKEN_LONG,\n    CN_TOKEN_INT,\n    CN_TOKEN_CHAR,\n    CN_TOKEN_FLOAT,\n    CN_TOKEN_DOUBLE,\n    CN_TOKEN_BOOL,\n    CN_TOKEN_VOID,\n    CN_TOKEN_STRUCT,\n    CN_TOKEN_ENUM,\n    CN_TOKEN_UNION,\n    CN_TOKEN_IF,\n    CN_TOKEN_ELSE,\n    CN_TOKEN_SWITCH,\n    CN_TOKEN_WHILE,\n    CN_TOKEN_DO,\n    CN_TOKEN_FOR,\n    CN_TOKEN_GOTO,\n    CN_TOKEN_CONTINUE,\n    CN_TOKEN_BREAK,\n    CN_TOKEN_RETURN,\n    CN_TOKEN_SIZEOF,\n    CN_TOKEN_ALIGNOF,\n    CN_TOKEN_INLINE,\n    CN_TOKEN_CASE,\n    CN_TOKEN_DEFAULT,\n    CN_TOKEN_COMPLEX,\n    CN_TOKEN_IMAGINARY,\n\n    // Common extension builtins.\n    // NOTE: Later when library grows functionality\n    // could be implemented on user level.\n    CN_TOKEN_STATIC_ASSERT,\n    CN_TOKEN_OFFSETOF,\n\n    // Library builtins.\n    CN_TOKEN_CN_TYPE_EQUALS,\n\n    // TEMPORARY: Post C99.\n    CN_TOKEN_ATOMIC,\n    CN_TOKEN_NORETURN,\n\n#ifdef CN_GNU\n    CN_TOKEN_GNU_ASM,\n    CN_TOKEN_GNU_EXTENSION,\n    CN_TOKEN_GNU_ATTRIBUTE,\n    CN_TOKEN_GNU_TYPEOF,\n    CN_TOKEN_GNU_TYPES_COMPATIBLE_P,\n    CN_TOKEN_GNU_VA_ARG,\n#endif // CN_GNU\n} Cn_Token_Kind",
     "summary": "Enum collection of all core token kinds.",
     "description": "",
     "tags": [
@@ -2107,7 +2119,7 @@
     "symbol": "Cn_Type_Flags",
     "kind": "enum",
     "module": "Type",
-    "decl": "typedef enum {\n    CN_TYPE_COMPLETE = 0x1,\n\n    CN_TYPE_QUALIFIED_CONSTANT = 0x2,\n    CN_TYPE_QUALIFIED_RESTRICT = 0x4,\n    CN_TYPE_QUALIFIED_VOLATILE = 0x8,\n    CN_TYPE_QUALIFIED_ATOMIC   = 0x10,\n\n    CN_TYPE_ARRAY_VARIABLE     = 0x20,\n    CN_TYPE_ARRAY_UNSPECIFIED  = 0x40,\n} Cn_Type_Flags",
+    "decl": "typedef enum {\n    CN_TYPE_COMPLETE = 0x1,\n\n    CN_TYPE_CONST       = 0x2,\n    CN_TYPE_RESTRICT    = 0x4,\n    CN_TYPE_VOLATILE    = 0x8,\n    CN_TYPE_ATOMIC      = 0x10,\n\n    CN_TYPE_ARRAY_VARIABLE     = 0x20,\n    CN_TYPE_ARRAY_UNSPECIFIED  = 0x40,\n\n    CN_TYPE_STRUCT_HAS_FAM        = 0x20,\n    CN_TYPE_HAS_ANONYMOUS_MEMBERS = 0x40,   // Struct or union, members of anonymous struct or union are flattened into it.\n} Cn_Type_Flags",
     "summary": "Type flags, most of which are specific to different `Cn_Type_Kind`.",
     "description": "",
     "tags": [
@@ -2119,8 +2131,21 @@
     "symbol": "Cn_Type_Kind",
     "kind": "enum",
     "module": "Type",
-    "decl": "typedef enum {\n    CN_INTEGER,\n    CN_FLOAT,\n    CN_BOOL,\n    CN_POINTER,\n    CN_FUNCTION,\n    CN_ARRAY,\n    CN_VOID,\n    CN_STRUCT,\n    CN_UNION,\n    CN_ENUM,\n    CN_QUALIFIED,\n    CN_OPAQUE,\n    CN_UNKNOWN,\n} Cn_Type_Kind",
+    "decl": "typedef enum {\n    CN_INTEGER,\n    CN_FLOAT,\n    CN_BOOL,\n    CN_POINTER,\n    CN_FUNCTION,\n    CN_ARRAY,\n    CN_VOID,\n    CN_STRUCT,\n    CN_UNION,\n    CN_ENUM,\n    CN_OPAQUE,\n    CN_UNKNOWN,\n} Cn_Type_Kind",
     "summary": "Type kinds, list of all interned type kinds that are constructed from\nabstract syntax tree during analysis.",
+    "description": "Following are all possible type kinds as of right now.\nHowever this list purposefully excludes typedefs and qualfiers as types.\n\nThere is no typedef type. Typedefs are name bindings in C.\nMeaning they can vary per scope, shadow each other, and be redefined.\nSo essentially if you try to see what type typedef is, it will\njust returned aliased type.\n\nThere is no qualified type (kinda). Qualifiers can be implemeted as type wrappers.\nAnd in fact previous library versions did exactly that. But such implementation\nhurts user expirience of the library to the point where using type\nsystem feels dreadful.\n\nConsider following case:\n```c\nconst int c;\nint i;\n```\nIf user were to introspect both types, the user always wants INTEGER first QUALIFIERS second.\nIf qualifiers are implmented as wrappers, the user will always get the wrapper that needs\nto be dealt with first, instead of an actual type. More than that if wrapper is implemented\nas its own type, it can lead to a lot of actual implementation errors in user's code.\n\nBecause if user is not careful with detecting if certain type is QUALIFIED, user\ncan accidently use size and alignment of a wrong type when using reflection\nsystem. For example (assume `typeof` is a builtin that returns type information):\n```c\nconst int c;\nCn_Type *type = typeof(c);\n\nint arr[type->size * 8];\n```\nif user doesn't explicitely unwrap Cn_Type, it will use QUALIFIED type\nsize and alignment which will be `0`. And even if library will track QUALIFIED\ntype size and alignment such that it matches underlying type,\nit is still error prone, since QUALIFIED type will have its own kind: `CN_QUALIFIED`.\n\nSo if user does branching logic based on type's kind it would have to contain unwrapper\nsomewhere to deal with qualified types.",
+    "tags": [
+      { "kind": "IMPORTANT", "text": "Implementing type qualification through wrapping introduces a lot of friction,\na better solution is implementing qualifiers as flags on a type, but each qualified\nversion of a type is a copy of an unqualified type. More than that all types contain a\nbackpointer to the unqualified version of itself (in order to provide ability to get unqualified\ntype for the user during runtime). Finally the system handles all edge cases regarding type\ncompletion by updating all qualified versions of the type if the original unqualified version\ngot updated." },
+      { "kind": "SINCE", "text": "0.3.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "Cn_Type",
+    "kind": "typedef",
+    "module": "Type",
+    "decl": "typedef union cn_type Cn_Type",
+    "summary": "Forward declaration for `cn_type` union.",
     "description": "",
     "tags": [
       { "kind": "SINCE", "text": "0.3.0" }
@@ -2131,7 +2156,7 @@
     "symbol": "CN_TYPE_BASE_MEMBERS",
     "kind": "macro",
     "module": "Type",
-    "decl": "#define CN_TYPE_BASE_MEMBERS    \\\n    Cn_Type_Kind kind;          \\\n    Cn_Type_Flags flags;        \\\n    int64_t size;               \\\n    int64_t align;              \\",
+    "decl": "#define CN_TYPE_BASE_MEMBERS    \\\n    Cn_Type_Kind kind;          \\\n    Cn_Type_Flags flags;        \\\n    int64_t size;               \\\n    int64_t align;              \\\n    const Cn_Type *unqualified; \\",
     "summary": "Definition of the base members of any type.",
     "description": "",
     "tags": [
@@ -2145,18 +2170,6 @@
     "module": "Type",
     "decl": "#define CN_TYPE_BASE                    \\\n    struct { CN_TYPE_BASE_MEMBERS };    \\",
     "summary": "Definition of the base type struct. Used by every other type struct definition.",
-    "description": "",
-    "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "Cn_Type",
-    "kind": "typedef",
-    "module": "Type",
-    "decl": "typedef union cn_type Cn_Type",
-    "summary": "Forward declaration for `cn_type` union.",
     "description": "",
     "tags": [
       { "kind": "SINCE", "text": "0.3.0" }
@@ -2179,7 +2192,7 @@
     "symbol": "Cn_Type_Pointer",
     "kind": "struct",
     "module": "Type",
-    "decl": "typedef struct { CN_TYPE_BASE;\n    Cn_Type *ptr_to;\n} Cn_Type_Pointer",
+    "decl": "typedef struct { CN_TYPE_BASE;\n    const Cn_Type *ptr_to;\n} Cn_Type_Pointer",
     "summary": "Definition of pointer type.",
     "description": "",
     "tags": [
@@ -2191,7 +2204,7 @@
     "symbol": "Cn_Type_Function_Param",
     "kind": "struct",
     "module": "Type",
-    "decl": "typedef struct {\n    Cn_Type *type;\n} Cn_Type_Function_Param",
+    "decl": "typedef struct {\n    const Cn_Type *type;\n} Cn_Type_Function_Param",
     "summary": "Definition of function parameter",
     "description": "",
     "tags": [
@@ -2204,7 +2217,7 @@
     "symbol": "Cn_Type_Function",
     "kind": "struct",
     "module": "Type",
-    "decl": "typedef struct { CN_TYPE_BASE;\n    Cn_Type *return_type;\n\n    int64_t params_length;\n    Cn_Type_Function_Param *params;\n\n    bool is_variadic;\n} Cn_Type_Function",
+    "decl": "typedef struct { CN_TYPE_BASE;\n    const Cn_Type *return_type;\n\n    int64_t params_length;\n    Cn_Type_Function_Param *params;\n\n    bool is_variadic;\n} Cn_Type_Function",
     "summary": "Definition of function type.",
     "description": "",
     "tags": [
@@ -2213,15 +2226,17 @@
     "flags": []
   },
   {
-    "symbol": "Cn_Type_Struct_Member",
+    "symbol": "Cn_Type_Member",
     "kind": "struct",
     "module": "Type",
-    "decl": "typedef struct {\n    Cn_Type *type;\n    Cn_String name;\n    int64_t offset;\n} Cn_Type_Struct_Member",
-    "summary": "Definition of struct member.",
-    "description": "",
+    "decl": "typedef struct {\n    Cn_String       name;\n    const Cn_Type  *type;\n    int64_t         offset;\n    int64_t         alignment;\n} Cn_Type_Member",
+    "summary": "Definition of type member.",
+    "description": "Represents a member entry of either\nstruct or union.",
     "tags": [
+      { "kind": "MEMBER", "name": "name", "modifiers": [], "text": "Is guaranteed to be non-empty string." },
+      { "kind": "MEMBER", "name": "alignment", "modifiers": [], "text": "Is type's alignment with applied alignment policies\nsuch as packed or alignas." },
       { "kind": "NOTE", "text": "It's not a type, used similarly to `Cn_Type_Function_Param`." },
-      { "kind": "SINCE", "text": "0.3.0" }
+      { "kind": "SINCE", "text": "0.4.0" }
     ],
     "flags": []
   },
@@ -2229,7 +2244,7 @@
     "symbol": "Cn_Type_Struct",
     "kind": "struct",
     "module": "Type",
-    "decl": "typedef struct { CN_TYPE_BASE;\n    Cn_String tag;\n\n    int64_t members_length;\n    Cn_Type_Struct_Member *members;\n} Cn_Type_Struct",
+    "decl": "typedef struct { CN_TYPE_BASE;\n    Cn_String tag;\n\n    int64_t         members_length;\n    Cn_Type_Member *members;\n} Cn_Type_Struct",
     "summary": "Definition of struct type.",
     "description": "",
     "tags": [
@@ -2238,23 +2253,10 @@
     "flags": []
   },
   {
-    "symbol": "Cn_Type_Union_Member",
-    "kind": "struct",
-    "module": "Type",
-    "decl": "typedef struct {\n    Cn_Type *type;\n    Cn_String name;\n} Cn_Type_Union_Member",
-    "summary": "Definition of union member.",
-    "description": "",
-    "tags": [
-      { "kind": "NOTE", "text": "It's not a type, used similarly to `Cn_Type_Function_Param`." },
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
     "symbol": "Cn_Type_Union",
     "kind": "struct",
     "module": "Type",
-    "decl": "typedef struct { CN_TYPE_BASE;\n    Cn_String tag;\n\n    int64_t members_length;\n    Cn_Type_Union_Member *members;\n} Cn_Type_Union",
+    "decl": "typedef struct { CN_TYPE_BASE;\n    Cn_String tag;\n\n    int64_t         members_length;\n    Cn_Type_Member *members;\n} Cn_Type_Union",
     "summary": "Definition of union type.",
     "description": "",
     "tags": [
@@ -2266,7 +2268,7 @@
     "symbol": "Cn_Type_Array",
     "kind": "struct",
     "module": "Type",
-    "decl": "typedef struct { CN_TYPE_BASE;\n    Cn_Type *element_type;\n    int64_t length;\n} Cn_Type_Array",
+    "decl": "typedef struct { CN_TYPE_BASE;\n    const Cn_Type *element_type;\n    int64_t length;\n} Cn_Type_Array",
     "summary": "Definition of array type.",
     "description": "",
     "tags": [
@@ -2291,21 +2293,9 @@
     "symbol": "Cn_Type_Enum",
     "kind": "struct",
     "module": "Type",
-    "decl": "typedef struct { CN_TYPE_BASE;\n    Cn_String tag;\n\n    Cn_Type *member_type;\n\n    int64_t members_length;\n    Cn_Type_Enum_Member *members;\n} Cn_Type_Enum",
+    "decl": "typedef struct { CN_TYPE_BASE;\n    Cn_String tag;\n\n    const Cn_Type *member_type;\n\n    int64_t members_length;\n    Cn_Type_Enum_Member *members;\n} Cn_Type_Enum",
     "summary": "Definition of enum type.",
     "description": "",
-    "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "Cn_Type_Qualified",
-    "kind": "struct",
-    "module": "Type",
-    "decl": "typedef struct { CN_TYPE_BASE;\n    Cn_Type *base_type;\n} Cn_Type_Qualified",
-    "summary": "Definition of qualified type.",
-    "description": "In this type universe, qualifiers `const`, `_Atomic`, etc...\nare stored as type wrappers around base type. The reason this is done is\ndue to how C type completion for tagged types is set up.",
     "tags": [
       { "kind": "SINCE", "text": "0.3.0" }
     ],
@@ -2315,7 +2305,7 @@
     "symbol": "cn_type",
     "kind": "union",
     "module": "Type",
-    "decl": "union cn_type {\n    CN_TYPE_BASE;\n    Cn_Type_Integer   integer;\n    Cn_Type_Pointer   pointer;\n    Cn_Type_Function  function;\n    Cn_Type_Struct    struct_t;\n    Cn_Type_Union     union_t;\n    Cn_Type_Array     array;\n    Cn_Type_Enum      enum_t;\n    Cn_Type_Qualified qualified;\n}",
+    "decl": "union cn_type {\n    CN_TYPE_BASE;\n    Cn_Type_Integer   integer;\n    Cn_Type_Pointer   pointer;\n    Cn_Type_Function  function;\n    Cn_Type_Struct    struct_t;\n    Cn_Type_Union     union_t;\n    Cn_Type_Array     array;\n    Cn_Type_Enum      enum_t;\n}",
     "summary": "Definition of all types union.",
     "description": "",
     "tags": [
@@ -2377,27 +2367,15 @@
     "flags": []
   },
   {
-    "symbol": "cn_type_is_constant",
+    "symbol": "cn_type_is_integer",
     "kind": "function",
     "module": "Type",
-    "decl": "bool cn_type_is_constant(const Cn_Type *type)",
-    "summary": "Checks whether `type` is constant.",
+    "decl": "bool cn_type_is_integer(const Cn_Type *type)",
+    "summary": "Checks whether `type` is integer: ints, bool, enum.",
     "description": "",
     "tags": [
-      { "kind": "RETURNS", "text": "`true` if type is constant, `false` otherwise." },
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "cn_type_unqualified",
-    "kind": "function",
-    "module": "Type",
-    "decl": "Cn_Type *cn_type_unqualified(const Cn_Type *type)",
-    "summary": "Gets unqualified version of `type`.",
-    "description": "",
-    "tags": [
-      { "kind": "RETURNS", "text": "Unqualified version of the type." },
+      { "kind": "RETURNS", "text": "`true` if type is arithmetic, `false` otherwise." },
+      { "kind": "NOTE", "text": "Opaque included, since it is always trusted." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -2407,10 +2385,25 @@
     "kind": "function",
     "module": "Type",
     "decl": "bool cn_type_is_arithmetic(const Cn_Type *type)",
-    "summary": "Checks whether `type` is arithmetic: integer or float, including complex.",
+    "summary": "Checks whether `type` is arithmetic: integers or floats, including complex.",
     "description": "",
     "tags": [
       { "kind": "RETURNS", "text": "`true` if type is arithmetic, `false` otherwise." },
+      { "kind": "NOTE", "text": "Opaque included, since it is always trusted." },
+      { "kind": "SINCE", "text": "0.3.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_type_is_scalar",
+    "kind": "function",
+    "module": "Type",
+    "decl": "bool cn_type_is_scalar(const Cn_Type *type)",
+    "summary": "Checks whether `type` is scalar: arithmetic or pointer.",
+    "description": "",
+    "tags": [
+      { "kind": "RETURNS", "text": "`true` if type is scalar, `false` otherwise." },
+      { "kind": "NOTE", "text": "Opaque included, since it is always trusted." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -2421,22 +2414,10 @@
     "module": "Type",
     "decl": "bool cn_type_is_assignable(const Cn_Type *to, const Cn_Type *from)",
     "summary": "Checks whether value of type `from` can be assigned to value of type `to`.",
-    "description": "",
+    "description": "Top level qualifiers of both types are ignored. Pointed-to type of `to` must have\nall qualifiers of the pointed-to type of `from`.",
     "tags": [
+      { "kind": "NOTE", "text": "Doesn't check whether assigned object is modifiable, or whether assigned\nexpression is a null pointer constant, since both depend on the expression." },
       { "kind": "RETURNS", "text": "`true` if assignment is allowed, `false` otherwise." },
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "cn_type_is_scalar",
-    "kind": "function",
-    "module": "Type",
-    "decl": "bool cn_type_is_scalar(const Cn_Type *type)",
-    "summary": "Checks whether `type` is scalar: arithmetic, pointer, bool or opaque.",
-    "description": "",
-    "tags": [
-      { "kind": "RETURNS", "text": "`true` if type is scalar, `false` otherwise." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -2471,7 +2452,7 @@
     "symbol": "cn_type_greatest_arithmetic_rank",
     "kind": "function",
     "module": "Type",
-    "decl": "Cn_Type *cn_type_greatest_arithmetic_rank(const Cn_Type *a, const Cn_Type *b)",
+    "decl": "const Cn_Type *cn_type_greatest_arithmetic_rank(const Cn_Type *a, const Cn_Type *b)",
     "summary": "Picks the type with greater arithmetic rank out of `a` and `b`.",
     "description": "",
     "tags": [
@@ -2483,10 +2464,23 @@
     "flags": []
   },
   {
+    "symbol": "cn_type_qualified_flags",
+    "kind": "function",
+    "module": "Type",
+    "decl": "Cn_Type_Flags cn_type_qualified_flags(const Cn_Type *type)",
+    "summary": "Gets all qualified flags on `type`.",
+    "description": "",
+    "tags": [
+      { "kind": "RETURNS", "text": "Union of all qualified flags applied to `type`." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
     "symbol": "Cn_Any",
     "kind": "struct",
     "module": "Any",
-    "decl": "typedef struct {\n    Cn_Type *type;\n    void *data;\n} Cn_Any",
+    "decl": "typedef struct {\n    const Cn_Type *type;\n    void *data;\n} Cn_Any",
     "summary": "Struct that groups `data` and its `type`.",
     "description": "",
     "tags": [
@@ -2603,7 +2597,7 @@
     "symbol": "cn_any_convert",
     "kind": "function",
     "module": "Any",
-    "decl": "Cn_Any cn_any_convert(Cn_Any src, Cn_Type *target, void *buffer)",
+    "decl": "Cn_Any cn_any_convert(Cn_Any src, const Cn_Type *target, void *buffer)",
     "summary": "Converts already evaluated scalar value `src` to `target` type, used by casts.",
     "description": "",
     "tags": [
@@ -2630,10 +2624,11 @@
     "symbol": "Cn_Scope",
     "kind": "struct",
     "module": "Scope",
-    "decl": "typedef struct {\n    int64_t saved_strings_length;\n    int64_t binding_idx;\n    int64_t label_binding_idx;\n    int64_t binding_defined_idx;\n} Cn_Scope",
+    "decl": "typedef struct {\n    int64_t saved_strings_length;\n    int64_t binding_idx;\n    int64_t label_binding_idx;\n    int64_t binding_defined_idx;\n    Cn_String function_name;\n} Cn_Scope",
     "summary": "Information that each scope has.",
     "description": "",
     "tags": [
+      { "kind": "MEMBER", "name": "function_name", "modifiers": [], "text": "If not empty it signifies that the scope\nis top level function scope." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -2679,10 +2674,11 @@
     "symbol": "cn_scope_stack_push",
     "kind": "function",
     "module": "Scope",
-    "decl": "void cn_scope_stack_push()",
+    "decl": "void cn_scope_stack_push(Cn_String function_name)",
     "summary": "Pushes new scope to the top of the scope stack.",
     "description": "",
     "tags": [
+      { "kind": "PARAM", "name": "function_name", "modifiers": ["in", "optional"], "text": "If not empty, will be used\nto set prdefined function name identifiers." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -3028,7 +3024,7 @@
     "symbol": "Cn_Ast_Kind",
     "kind": "enum",
     "module": "Ast",
-    "decl": "typedef enum {\n    CN_AST_UNKNOWN = 0,\n\n    // Misc.\n    CN_AST_CODE,\n    CN_AST_TRANSLATION_UNIT,\n    CN_AST_EXTERNAL_DECLARATION,\n    CN_AST_DECLARATION,\n    CN_AST_FUNCTION,\n\n    // Statements.\n    CN_AST_BLOCK,\n    CN_AST_BLOCK_ITEM,\n    CN_AST_IF,\n    CN_AST_SWITCH,\n    CN_AST_WHILE,\n    CN_AST_DO_WHILE,\n    CN_AST_FOR,\n    CN_AST_LABEL,\n    CN_AST_GOTO,\n    CN_AST_RETURN,\n    CN_AST_BREAK,\n    CN_AST_CONTINUE,\n    CN_AST_EXPRESSION_STATEMENT,\n\n    // Expressions.\n    CN_AST_BINARY,\n    CN_AST_ACCESS,\n    CN_AST_CALL,\n    CN_AST_UNARY,\n    CN_AST_CAST,\n    CN_AST_COMPOUND,\n    CN_AST_SIZEOF,\n    CN_AST_TERNARY,\n    CN_AST_ASSIGN,\n    CN_AST_POSTFIX,\n    CN_AST_PRIMARY,\n\n    // Literals.\n    CN_AST_IDENTIFIER,\n    CN_AST_INTEGER,\n    CN_AST_FLOAT,\n    CN_AST_CHAR,\n    CN_AST_STRING,\n\n    // Declarator and declaration machinary.\n    CN_AST_INIT_DECLARATOR,\n    CN_AST_INITIALIZER,\n    CN_AST_DESIGNATION,\n    CN_AST_DESIGNATOR,\n    CN_AST_DECLARATOR,\n    CN_AST_POINTER,\n    CN_AST_DIRECT_DECLARATOR_GROUPED,\n    CN_AST_DIRECT_DECLARATOR_ARRAY,\n    CN_AST_DIRECT_DECLARATOR_FUNCTION,\n    CN_AST_DECLARATION_SPECIFIERS,\n    CN_AST_TYPE_SPECIFIER_PRIMITIVE,\n    CN_AST_TYPE_SPECIFIER_TYPEDEF,\n    CN_AST_TYPE_NAME,\n    CN_AST_SPECIFIER_QUALIFIER,\n    CN_AST_PARAMETER_DECLARATION,\n\n    // Tag types.\n    CN_AST_STRUCT_SPECIFIER,\n    CN_AST_UNION_SPECIFIER,\n    CN_AST_MEMBER_DECLARATION,\n    CN_AST_MEMBER_DECLARATOR,\n    CN_AST_ENUM_SPECIFIER,\n    CN_AST_ENUMERATOR,\n\n    // Attributes.\n    CN_AST_ATTRIBUTE_SPECIFIER,\n    CN_AST_ATTRIBUTE,\n\n#ifdef CN_GNU\n    CN_AST_GNU_TYPEOF,\n    CN_AST_GNU_ASM_STATEMENT,\n    CN_AST_GNU_ASM_OPERAND,\n    CN_AST_GNU_ASM_LABEL,\n#endif // CN_GNU\n\n    CN_AST__END\n} Cn_Ast_Kind",
+    "decl": "typedef enum {\n    CN_AST_UNKNOWN = 0,\n\n    // Misc.\n    CN_AST_CODE,\n    CN_AST_TRANSLATION_UNIT,\n    CN_AST_EXTERNAL_DECLARATION,\n    CN_AST_DECLARATION,\n    CN_AST_FUNCTION,\n    CN_AST_STATIC_ASSERT,\n\n    // Statements.\n    CN_AST_BLOCK,\n    CN_AST_BLOCK_ITEM,\n    CN_AST_IF,\n    CN_AST_SWITCH,\n    CN_AST_WHILE,\n    CN_AST_DO_WHILE,\n    CN_AST_FOR,\n    CN_AST_LABEL,\n    CN_AST_GOTO,\n    CN_AST_RETURN,\n    CN_AST_BREAK,\n    CN_AST_CONTINUE,\n    CN_AST_EXPRESSION_STATEMENT,\n\n    // Expressions.\n    CN_AST_BINARY,\n    CN_AST_ACCESS,\n    CN_AST_CALL,\n    CN_AST_UNARY,\n    CN_AST_CAST,\n    CN_AST_COMPOUND,\n    CN_AST_SIZEOF,\n    CN_AST_ALIGNOF,\n    CN_AST_OFFSETOF,\n    CN_AST_TYPE_EQUALS,\n    CN_AST_TERNARY,\n    CN_AST_ASSIGN,\n    CN_AST_POSTFIX,\n    CN_AST_PRIMARY,\n\n    // Literals.\n    CN_AST_IDENTIFIER,\n    CN_AST_INTEGER,\n    CN_AST_FLOAT,\n    CN_AST_CHAR,\n    CN_AST_STRING,\n\n    // Declarator and declaration machinary.\n    CN_AST_INIT_DECLARATOR,\n    CN_AST_INITIALIZER,\n    CN_AST_DESIGNATION,\n    CN_AST_DESIGNATOR,\n    CN_AST_DECLARATOR,\n    CN_AST_POINTER,\n    CN_AST_DIRECT_DECLARATOR_GROUPED,\n    CN_AST_DIRECT_DECLARATOR_ARRAY,\n    CN_AST_DIRECT_DECLARATOR_FUNCTION,\n    CN_AST_DECLARATION_SPECIFIERS,\n    CN_AST_TYPE_SPECIFIER_PRIMITIVE,\n    CN_AST_TYPE_SPECIFIER_TYPEDEF,\n    CN_AST_TYPE_NAME,\n    CN_AST_SPECIFIER_QUALIFIER,\n    CN_AST_PARAMETER_DECLARATION,\n\n    // Tag types.\n    CN_AST_STRUCT_SPECIFIER,\n    CN_AST_UNION_SPECIFIER,\n    CN_AST_MEMBER_DECLARATION,\n    CN_AST_MEMBER_DECLARATOR,\n    CN_AST_ENUM_SPECIFIER,\n    CN_AST_ENUMERATOR,\n\n    // Attributes.\n    CN_AST_ATTRIBUTE_SPECIFIER,\n    CN_AST_ATTRIBUTE,\n\n#ifdef CN_GNU\n    CN_AST_GNU_TYPEOF,\n    CN_AST_GNU_ASM_STATEMENT,\n    CN_AST_GNU_ASM_OPERAND,\n    CN_AST_GNU_ASM_LABEL,\n    CN_AST_GNU_TYPES_COMPATIBLE,\n    CN_AST_GNU_VA_ARG,\n#endif // CN_GNU\n\n    CN_AST__END\n} Cn_Ast_Kind",
     "summary": "Kinds of AST nodes, each kind has its own `Cn_Ast_...` struct.",
     "description": "",
     "tags": [
@@ -3040,7 +3036,7 @@
     "symbol": "Cn_Ast_Flags",
     "kind": "enum",
     "module": "Ast",
-    "decl": "typedef enum {\n    CN_AST_SYNTHETIC                    = 0x1,\n#ifdef CN_GNU\n    CN_AST_GNU_EXTENSION                = 0x2,\n#endif // CN_GNU\n\n    CN_AST_DECLARATOR_IS_ABSTRACT                 = 0x100,\n\n    CN_AST_ACCESS_IS_POINTER                      = 0x100,\n\n    CN_AST_DIRECT_DECLARATOR_FUNCTION_IS_VARIADIC = 0x100,\n\n    CN_AST_ENUM_HAS_DEFINITION                    = 0x100,\n\n    CN_AST_UNION_HAS_DEFINITION                   = 0x100,\n\n    CN_AST_STRUCT_HAS_DEFINITION                  = 0x100,\n\n    CN_AST_DECLARATION_IS_EMPTY                   = 0x100,\n\n    CN_AST_LABEL_IS_CASE                          = 0x100,\n    CN_AST_LABEL_IS_DEFAULT                       = 0x200,\n\n#ifdef CN_GNU\n    CN_AST_ATTRIBUTE_SPECIFIER_IS_GNU             = 0x100,\n\n    CN_AST_GNU_ASM_STATEMENT_IS_EXTENDED          = 0x100,\n#endif // CN_GNU\n} Cn_Ast_Flags",
+    "decl": "typedef enum {\n    CN_AST_SYNTHETIC                    = 0x1,\n#ifdef CN_GNU\n    CN_AST_GNU_EXTENSION                = 0x2,\n#endif // CN_GNU\n\n    CN_AST_DECLARATOR_IS_ABSTRACT                 = 0x100,\n\n    CN_AST_ACCESS_IS_POINTER                      = 0x100,\n\n    CN_AST_DIRECT_DECLARATOR_FUNCTION_IS_VARIADIC = 0x100,\n\n    CN_AST_ENUM_HAS_DEFINITION                    = 0x100,\n\n    CN_AST_UNION_HAS_DEFINITION                   = 0x100,\n\n    CN_AST_STRUCT_HAS_DEFINITION                  = 0x100,\n\n    CN_AST_DECLARATION_IS_EMPTY                   = 0x100,\n\n    CN_AST_LABEL_IS_CASE                          = 0x100,\n    CN_AST_LABEL_IS_DEFAULT                       = 0x200,\n\n    CN_AST_TYPE_EQUALS_IS_TRUE                    = 0x100,\n\n#ifdef CN_GNU\n    CN_AST_GNU_TYPES_COMPATIBLE_IS_TRUE           = 0x100,\n#endif // CN_GNU\n\n#ifdef CN_GNU\n    CN_AST_ATTRIBUTE_SPECIFIER_IS_GNU             = 0x100,\n\n    CN_AST_GNU_ASM_STATEMENT_IS_EXTENDED          = 0x100,\n#endif // CN_GNU\n} Cn_Ast_Flags",
     "summary": "Flags of the ast node.",
     "description": "Values below `0x100` are shared by every node kind.\nValues starting from `0x100` are specific to a node kind, so they can overlap between kinds.",
     "tags": [
@@ -3202,7 +3198,7 @@
     "summary": "Single file scope declaration, function definition, stray `;` or GNU file scope `asm`.",
     "description": "",
     "tags": [
-      { "kind": "MEMBER", "name": "child", "modifiers": ["optional"], "text": "`Function`, `Declaration` or `Gnu_Asm_Statement` node, `NULL` for stray `;`." },
+      { "kind": "MEMBER", "name": "child", "modifiers": ["optional"], "text": "`Function`, `Declaration`, `Static_Assert` or `Gnu_Asm_Statement` node, `NULL` for stray `;`." },
       { "kind": "NOTE", "text": "With `CN_GNU`, node is flagged with `CN_AST_GNU_EXTENSION` if it is preceded by `__extension__`." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
@@ -3221,10 +3217,22 @@
     "flags": []
   },
   {
+    "symbol": "Cn_Ast_Integer_Suffix",
+    "kind": "enum",
+    "module": "Ast",
+    "decl": "typedef enum {\n    CN_AST_INTEGER_NO_SUFFIX = 0,\n    CN_AST_INTEGER_UNSIGNED  = 0x1,\n    CN_AST_INTEGER_LONG      = 0x2,\n    CN_AST_INTEGER_LONG_LONG = 0x4,\n} Cn_Ast_Integer_Suffix",
+    "summary": "Integer literal suffix, representing 'u'/'U'/'l'/'L' combinations as flags.",
+    "description": "",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
     "symbol": "Cn_Ast_Integer",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    uint64_t value;\n} Cn_Ast_Integer",
+    "decl": "typedef struct { CN_AST_BASE;\n    uint64_t value;\n    Cn_Ast_Integer_Suffix suffix;\n} Cn_Ast_Integer",
     "summary": "Integer literal.",
     "description": "",
     "tags": [
@@ -3233,14 +3241,40 @@
     "flags": []
   },
   {
+    "symbol": "Cn_Ast_Float_Suffix",
+    "kind": "enum",
+    "module": "Ast",
+    "decl": "typedef enum {\n    CN_AST_FLOAT_NO_SUFFIX   = 0, // double\n    CN_AST_FLOAT_FLOAT       = 1, // 'f'/'F', float\n    CN_AST_FLOAT_LONG_DOUBLE = 2, // 'l'/'L', long double\n} Cn_Ast_Float_Suffix",
+    "summary": "Floating point literal suffix, it alone decides type of the literal.",
+    "description": "",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
     "symbol": "Cn_Ast_Float",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    double value;\n} Cn_Ast_Float",
+    "decl": "typedef struct { CN_AST_BASE;\n    double              value;\n    Cn_Ast_Float_Suffix suffix;\n} Cn_Ast_Float",
     "summary": "Floating point literal.",
     "description": "",
     "tags": [
+      { "kind": "MEMBER", "name": "value", "modifiers": [], "text": "Value of the literal, already rounded to `float` for `f` suffix.\nFor `l` suffix it is kept with `double` precision." },
+      { "kind": "MEMBER", "name": "suffix", "modifiers": [], "text": "Suffix of the literal, which decides its type." },
       { "kind": "SINCE", "text": "0.3.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "Cn_Ast_String_Prefix",
+    "kind": "enum",
+    "module": "Ast",
+    "decl": "typedef enum {\n    CN_AST_STRING_NO_PREFIX = 0,\n    CN_AST_STRING_WCHAR     = 1,\n    CN_AST_STRING_UTF8      = 2,\n    CN_AST_STRING_UTF16     = 3,\n    CN_AST_STRING_UTF32     = 4,\n} Cn_Ast_String_Prefix",
+    "summary": "Both for character and string literals,\nprefixes representing 'L'/'u8'/'u'/'U'.",
+    "description": "",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
     ],
     "flags": []
   },
@@ -3248,11 +3282,13 @@
     "symbol": "Cn_Ast_Char",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    uint64_t value;\n    int      unit_count;\n} Cn_Ast_Char",
+    "decl": "typedef struct { CN_AST_BASE;\n    int64_t              value;\n    int                  unit_count;\n    Cn_Ast_String_Prefix prefix;\n} Cn_Ast_Char",
     "summary": "Character literal.",
     "description": "",
     "tags": [
-      { "kind": "MEMBER", "name": "unit_count", "modifiers": [], "text": "Number of character units in the literal, more than `1` for multi-character literals." },
+      { "kind": "MEMBER", "name": "value", "modifiers": [], "text": "Value of the literal, already converted to its type: `int` without a prefix,\nso `'\\xBC'` is `-68` when `char` is signed; `wchar_t`, `char16_t`, `char32_t`\nor `unsigned char` (`u8`) with a prefix." },
+      { "kind": "MEMBER", "name": "unit_count", "modifiers": [], "text": "Number of code units in the literal, more than `1` only for\nmulti-character literals without a prefix, e.g. `'ab'`." },
+      { "kind": "MEMBER", "name": "prefix", "modifiers": [], "text": "Encoding prefix of the literal." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -3261,10 +3297,12 @@
     "symbol": "Cn_Ast_String",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    Cn_String str;\n} Cn_Ast_String",
+    "decl": "typedef struct { CN_AST_BASE;\n    Cn_String            str;\n    Cn_Ast_String_Prefix prefix;\n} Cn_Ast_String",
     "summary": "String literal, adjacent literals are concatenated into one.",
     "description": "",
     "tags": [
+      { "kind": "MEMBER", "name": "str", "modifiers": [], "text": "Decoded code units, without the terminating null unit. Each unit is\n`cn_parse_literal_unit_size(prefix)` bytes in host byte order, so\n`str.length` is in bytes. Units are not guaranteed to be aligned, read them with `memcpy`." },
+      { "kind": "MEMBER", "name": "prefix", "modifiers": [], "text": "Encoding prefix of the whole concatenated literal." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -3645,7 +3683,7 @@
     "symbol": "Cn_Ast_Binary",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    Cn_Type                     *type;\n    Cn_Ast_Node                 *left;\n    Cn_Ast_Binary_Operator_Kind  operator;\n    Cn_Ast_Node                 *right;\n} Cn_Ast_Binary",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type               *type;\n    Cn_Ast_Node                 *left;\n    Cn_Ast_Binary_Operator_Kind  operator;\n    Cn_Ast_Node                 *right;\n} Cn_Ast_Binary",
     "summary": "Binary expression, `left operator right`, including the comma operator.",
     "description": "",
     "tags": [
@@ -3657,7 +3695,7 @@
     "symbol": "Cn_Ast_Access",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    Cn_Type           *type;\n    Cn_Ast_Node       *expression;\n    Cn_Ast_Identifier *member;\n} Cn_Ast_Access",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type     *type;\n    Cn_Ast_Node       *expression;\n    Cn_Ast_Identifier *member;\n} Cn_Ast_Access",
     "summary": "Member access, `expression.member` or `expression->member`.",
     "description": "",
     "tags": [
@@ -3670,7 +3708,7 @@
     "symbol": "Cn_Ast_Call",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    Cn_Type      *type;\n    Cn_Ast_Node  *expression;\n    Cn_Ast_Nodes  arguments;\n} Cn_Ast_Call",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type *type;\n    Cn_Ast_Node   *expression;\n    Cn_Ast_Nodes   arguments;\n} Cn_Ast_Call",
     "summary": "Function call, `expression(arguments)`.",
     "description": "",
     "tags": [
@@ -3682,7 +3720,7 @@
     "symbol": "Cn_Ast_Unary",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    Cn_Type                    *type;\n    Cn_Ast_Unary_Operator_Kind  operator;\n    Cn_Ast_Node                *expression;\n} Cn_Ast_Unary",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type              *type;\n    Cn_Ast_Unary_Operator_Kind  operator;\n    Cn_Ast_Node                *expression;\n} Cn_Ast_Unary",
     "summary": "Prefix unary expression, `operator expression`.",
     "description": "",
     "tags": [
@@ -3694,7 +3732,7 @@
     "symbol": "Cn_Ast_Cast",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    Cn_Type          *type;\n    Cn_Ast_Type_Name *type_name;\n    Cn_Ast_Node      *expression;\n} Cn_Ast_Cast",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type    *type;\n    Cn_Ast_Type_Name *type_name;\n    Cn_Ast_Node      *expression;\n} Cn_Ast_Cast",
     "summary": "Cast expression, `(type_name) expression`.",
     "description": "",
     "tags": [
@@ -3706,7 +3744,7 @@
     "symbol": "Cn_Ast_Compound",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    Cn_Type          *type;\n    Cn_Ast_Type_Name *type_name;\n    Cn_Ast_Nodes      designations;\n} Cn_Ast_Compound",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type    *type;\n    Cn_Ast_Type_Name *type_name;\n    Cn_Ast_Nodes      designations;\n} Cn_Ast_Compound",
     "summary": "Compound literal, `(type_name) { designations }`.",
     "description": "",
     "tags": [
@@ -3719,7 +3757,7 @@
     "symbol": "Cn_Ast_Sizeof",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    Cn_Type     *type;\n    Cn_Ast_Node *target;\n} Cn_Ast_Sizeof",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type *type;\n    Cn_Ast_Node   *target;\n} Cn_Ast_Sizeof",
     "summary": "`sizeof` expression.",
     "description": "",
     "tags": [
@@ -3729,10 +3767,74 @@
     "flags": []
   },
   {
+    "symbol": "Cn_Ast_Alignof",
+    "kind": "struct",
+    "module": "Ast",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type *type;\n    Cn_Ast_Node   *target;\n} Cn_Ast_Alignof",
+    "summary": "`_Alignof` expression.",
+    "description": "",
+    "tags": [
+      { "kind": "MEMBER", "name": "target", "modifiers": [], "text": "`Type_Name` node or expression." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "Cn_Ast_Offsetof",
+    "kind": "struct",
+    "module": "Ast",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type    *type;\n    Cn_Ast_Type_Name *type_name;\n    Cn_Ast_Nodes      designators;\n    uint64_t          offset;\n} Cn_Ast_Offsetof",
+    "summary": "`__builtin_offsetof` builtin.",
+    "description": "",
+    "tags": [
+      { "kind": "NOTE", "text": "Once typechecked it will store offsetof result\nint the offset field, since it is a type member information." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "Cn_Ast_Type_Equals",
+    "kind": "struct",
+    "module": "Ast",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type    *type;\n    Cn_Ast_Node      *expression;\n    Cn_Ast_Type_Name *type_name;\n} Cn_Ast_Type_Equals",
+    "summary": "Library builtin, `__cn_type_equals(expression, type_name)`.",
+    "description": "Integer constant expression of type `int`, `1` if resulting type of `expression` equals\ntype named by `type_name` according to `cn_type_equals`, `0` otherwise.",
+    "tags": [
+      { "kind": "NOTE", "text": "Flagged with `CN_AST_TYPE_EQUALS_IS_TRUE` once typechecked, if types are equal.\n`expression` is only typechecked, never evaluated, same as operand of `sizeof`." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "Cn_Ast_Gnu_Types_Compatible",
+    "kind": "struct",
+    "module": "Ast",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type    *type;\n    Cn_Ast_Type_Name *type_name1;\n    Cn_Ast_Type_Name *type_name2;\n} Cn_Ast_Gnu_Types_Compatible",
+    "summary": "GNU builtin, `__builtin_types_compatible_p(type_name1, type_name2)`.",
+    "description": "Integer constant expression of type `int`, `1` if named types are compatible\nignoring top level qualifiers, according to `cn_type_is_compatible_no_qualifiers`, `0` otherwise.",
+    "tags": [
+      { "kind": "NOTE", "text": "Flagged with `CN_AST_GNU_TYPES_COMPATIBLE_IS_TRUE` once typechecked, if types are compatible.\nOpaque type is trusted to be compatible with any type." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "Cn_Ast_Gnu_Va_Arg",
+    "kind": "struct",
+    "module": "Ast",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type    *type;\n    Cn_Ast_Node      *expression;\n    Cn_Ast_Type_Name *type_name;\n} Cn_Ast_Gnu_Va_Arg",
+    "summary": "GNU builtin, `__builtin_va_arg(expression, type_name)`, that `va_arg` macro expands to.",
+    "description": "Its resulting type is the type named by `type_name`. `expression` is trusted to be a `va_list`,\nwhich itself is opaque, and it is never evaluated in constant expressions.",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
     "symbol": "Cn_Ast_Ternary",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    Cn_Type     *type;\n    Cn_Ast_Node *condition;\n    Cn_Ast_Node *if_true;\n    Cn_Ast_Node *if_false;\n} Cn_Ast_Ternary",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type *type;\n    Cn_Ast_Node   *condition;\n    Cn_Ast_Node   *if_true;\n    Cn_Ast_Node   *if_false;\n} Cn_Ast_Ternary",
     "summary": "Conditional expression, `condition ? if_true : if_false`.",
     "description": "",
     "tags": [
@@ -3744,7 +3846,7 @@
     "symbol": "Cn_Ast_Assign",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    Cn_Type                         *type;\n    Cn_Ast_Node                     *left;\n    Cn_Ast_Assignment_Operator_Kind  operator;\n    Cn_Ast_Node                     *right;\n} Cn_Ast_Assign",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type                   *type;\n    Cn_Ast_Node                     *left;\n    Cn_Ast_Assignment_Operator_Kind  operator;\n    Cn_Ast_Node                     *right;\n} Cn_Ast_Assign",
     "summary": "Assignment expression, `left operator right`, where `operator` is `=` or compound assignment.",
     "description": "",
     "tags": [
@@ -3756,7 +3858,7 @@
     "symbol": "Cn_Ast_Postfix",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    Cn_Type                      *type;\n    Cn_Ast_Node                  *expression;\n    Cn_Ast_Postfix_Operator_Kind  operator;\n} Cn_Ast_Postfix",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type                *type;\n    Cn_Ast_Node                  *expression;\n    Cn_Ast_Postfix_Operator_Kind  operator;\n} Cn_Ast_Postfix",
     "summary": "Postfix expression, `expression++` or `expression--`.",
     "description": "",
     "tags": [
@@ -3768,7 +3870,7 @@
     "symbol": "Cn_Ast_Primary",
     "kind": "struct",
     "module": "Ast",
-    "decl": "typedef struct { CN_AST_BASE;\n    Cn_Type     *type;\n    Cn_Ast_Node *literal;\n} Cn_Ast_Primary",
+    "decl": "typedef struct { CN_AST_BASE;\n    const Cn_Type *type;\n    Cn_Ast_Node   *literal;\n} Cn_Ast_Primary",
     "summary": "Primary expression, wraps a single literal so it can be typed.",
     "description": "",
     "tags": [
@@ -3798,7 +3900,7 @@
     "summary": "Single item of a block.",
     "description": "",
     "tags": [
-      { "kind": "MEMBER", "name": "declaration_or_statement", "modifiers": [], "text": "`Declaration` node or any statement node." },
+      { "kind": "MEMBER", "name": "declaration_or_statement", "modifiers": [], "text": "`Declaration`, `Static_Assert` node or any statement node." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -3964,6 +4066,19 @@
     "description": "",
     "tags": [
       { "kind": "SINCE", "text": "0.3.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "Cn_Ast_Static_Assert",
+    "kind": "struct",
+    "module": "Ast",
+    "decl": "typedef struct { CN_AST_BASE;\n    Cn_Ast_Node   *expression;\n    Cn_Ast_String *message;\n} Cn_Ast_Static_Assert",
+    "summary": "Static assertion, `_Static_assert(expression, message);`, allowed at file and block scope.",
+    "description": "",
+    "tags": [
+      { "kind": "MEMBER", "name": "message", "modifiers": ["optional"], "text": "`NULL` if assertion is written without a message." },
+      { "kind": "SINCE", "text": "0.4.0" }
     ],
     "flags": []
   },
@@ -4209,7 +4324,7 @@
     "module": "Get",
     "decl": "Cn_Ast_Nodes cn_get_attribute_specifiers(void *node)",
     "summary": "Gets attribute specifiers attached to `node`.",
-    "description": "Specifiers are read from the `CN_AST_MEMBER_INFO_NODES` member named `attribute_specifiers`, so every\nnode is supported, as long as they declare such member.",
+    "description": "",
     "tags": [
       { "kind": "RETURNS", "text": "Attribute specifiers of the node, empty list if node has none or can't have them." },
       { "kind": "IMPORTANT", "text": "Expects `node != NULL`." },
@@ -4223,7 +4338,7 @@
     "module": "Get",
     "decl": "Cn_Type *cn_get_expression_type(void *expression)",
     "summary": "Gets resulting type of `expression`.",
-    "description": "Type is read from the first `CN_AST_MEMBER_INFO_TYPE` member of the node, so custom\nexpression nodes are supported too, as long as they declare such member.",
+    "description": "",
     "tags": [
       { "kind": "RETURNS", "text": "Valid type on success, `NULL` if expression wasn't typechecked." },
       { "kind": "IMPORTANT", "text": "Expects `expression != NULL`." },
@@ -4232,10 +4347,24 @@
     "flags": []
   },
   {
+    "symbol": "cn_get_expression_precedence",
+    "kind": "function",
+    "module": "Get",
+    "decl": "int cn_get_expression_precedence(void *expression)",
+    "summary": "Gets precedence of the `expression`.",
+    "description": "",
+    "tags": [
+      { "kind": "RETURNS", "text": "Expression precedence, `-1` with error diagnostic if node is not a valid expression." },
+      { "kind": "IMPORTANT", "text": "Expects `expression != NULL`, and to be valid expression node." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
     "symbol": "Cn_Diagnostic_Code",
     "kind": "enum",
     "module": "Diagnostics",
-    "decl": "typedef enum {\n    CN_DC_ZERO = 0,\n    CN_DC_DUPLICATE_TYPE_SPECIFIER,\n    CN_DC_EXPECTED_TOKEN,\n    CN_DC_EXPECTED_EXPRESSION,\n    CN_DC_UNEXPECTED_TOKEN,\n    CN_DC_INVALID_DECLARATOR,\n    CN_DC_INVALID_TYPE_NAME,\n    CN_DC_MULTIPLE_STORAGE_SPECIFIERS,\n    CN_DC_MISSING_DECLARATION_SPECIFIER,\n    CN_DC_INVALID_TYPE_SPECIFIER,\n    CN_DC_IMPLICIT_INT,\n    CN_DC_REDEFINITION,\n    CN_DC_INCOMPLETE_TYPE,\n    CN_DC_INVALID_SYMBOL,\n    CN_DC_ILLEGAL_TYPE,\n    CN_DC_INVALID_CONSTANT_EXPRESSION,\n    CN_DC_ILLEGAL_BINDING,\n    CN_DC_FROM,\n    CN_DC_EXPECTED_AST_NODE,\n    CN_DC_UNEXPECTED_FUNCTION,\n    CN_DC_ILLEGAL_ATTRIBUTE,\n    CN_DC_UNKNOWN_BUILTIN,\n    CN__DC_COUNT,\n} Cn_Diagnostic_Code",
+    "decl": "typedef enum {\n    CN_DC_ZERO = 0,\n    CN_DC_DUPLICATE_TYPE_SPECIFIER,\n    CN_DC_EXPECTED_TOKEN,\n    CN_DC_EXPECTED_EXPRESSION,\n    CN_DC_UNEXPECTED_TOKEN,\n    CN_DC_INVALID_DECLARATOR,\n    CN_DC_INVALID_TYPE_NAME,\n    CN_DC_MULTIPLE_STORAGE_SPECIFIERS,\n    CN_DC_MISSING_DECLARATION_SPECIFIER,\n    CN_DC_INVALID_TYPE_SPECIFIER,\n    CN_DC_IMPLICIT_INT,\n    CN_DC_REDEFINITION,\n    CN_DC_INCOMPLETE_TYPE,\n    CN_DC_INVALID_SYMBOL,\n    CN_DC_ILLEGAL_TYPE,\n    CN_DC_INVALID_CONSTANT_EXPRESSION,\n    CN_DC_ILLEGAL_BINDING,\n    CN_DC_FROM,\n    CN_DC_EXPECTED_AST_NODE,\n    CN_DC_UNEXPECTED_FUNCTION,\n    CN_DC_ILLEGAL_ATTRIBUTE,\n    CN_DC_UNKNOWN_BUILTIN,\n    CN_DC_STATIC_ASSERTION_FAILED,\n    CN_DC_MISSING_DECLARATOR,\n    CN_DC_INVALID_DESIGNATOR,\n    CN_DC_INVALID_FAM,\n    CN_DC_INVALID_LITERAL,\n    CN__DC_COUNT,\n} Cn_Diagnostic_Code",
     "summary": "Enum for each possible diagnostic code.",
     "description": "",
     "tags": [
@@ -4439,7 +4568,7 @@
     "symbol": "Cn_Binding",
     "kind": "struct",
     "module": "Binding",
-    "decl": "typedef struct {\n    Cn_Binding_Kind kind;\n    Cn_String       name;\n    Cn_Ast_Node    *src;\n    Cn_Type        *type;\n    Cn_Binding_Idx  next_idx;\n    int64_t         scope_idx;\n    union {\n        Cn_Binding_Variable         b_variable;\n        Cn_Binding_Function         b_function;\n        Cn_Binding_Enum_Constant    b_enum_constant;\n    };\n} Cn_Binding",
+    "decl": "typedef struct {\n    Cn_Binding_Kind kind;\n    Cn_String       name;\n    Cn_Ast_Node    *src;\n    const Cn_Type  *type;\n    Cn_Binding_Idx  next_idx;\n    int64_t         scope_idx;\n    union {\n        Cn_Binding_Variable         b_variable;\n        Cn_Binding_Function         b_function;\n        Cn_Binding_Enum_Constant    b_enum_constant;\n    };\n} Cn_Binding",
     "summary": "Struct definition of binding.",
     "description": "",
     "tags": [
@@ -4496,7 +4625,7 @@
     "symbol": "cn_binding_declare_function",
     "kind": "function",
     "module": "Binding",
-    "decl": "Cn_Binding_Idx cn_binding_declare_function(Cn_String name, void *source, Cn_Ast_Storage_Specifier_Flags storage_flags, Cn_Ast_Function_Specifier_Flags function_flags, Cn_Type *type, Cn_Ast_Nodes *parameter_declarations, bool is_definition)",
+    "decl": "Cn_Binding_Idx cn_binding_declare_function(Cn_String name, void *source, Cn_Ast_Storage_Specifier_Flags storage_flags, Cn_Ast_Function_Specifier_Flags function_flags, const Cn_Type *type, Cn_Ast_Nodes *parameter_declarations, bool is_definition)",
     "summary": "Adds new function binding to the current scope.",
     "description": "If same binding already exists, handles redeclaration and redefinition of the binding.",
     "tags": [
@@ -4509,7 +4638,7 @@
     "symbol": "cn_binding_declare_variable",
     "kind": "function",
     "module": "Binding",
-    "decl": "Cn_Binding_Idx cn_binding_declare_variable(Cn_String name, void *source, Cn_Ast_Storage_Specifier_Flags storage_flags, Cn_Type *type, bool is_definition)",
+    "decl": "Cn_Binding_Idx cn_binding_declare_variable(Cn_String name, void *source, Cn_Ast_Storage_Specifier_Flags storage_flags, const Cn_Type *type, bool is_definition)",
     "summary": "Adds new variable binding to the current scope.",
     "description": "If same binding already exists, handles redeclaration and redefinition of the binding.",
     "tags": [
@@ -4522,7 +4651,7 @@
     "symbol": "cn_binding_declare_typedef",
     "kind": "function",
     "module": "Binding",
-    "decl": "Cn_Binding_Idx cn_binding_declare_typedef(Cn_String name, void *source, Cn_Type *type)",
+    "decl": "Cn_Binding_Idx cn_binding_declare_typedef(Cn_String name, void *source, const Cn_Type *type)",
     "summary": "Adds new typedef binding to the current scope.",
     "description": "If same binding already exists, handles redeclaration and redefinition of the binding.",
     "tags": [
@@ -4535,7 +4664,7 @@
     "symbol": "cn_binding_declare_enum_constant",
     "kind": "function",
     "module": "Binding",
-    "decl": "Cn_Binding_Idx cn_binding_declare_enum_constant(Cn_String name, void *source, Cn_Type *type, int64_t value)",
+    "decl": "Cn_Binding_Idx cn_binding_declare_enum_constant(Cn_String name, void *source, const Cn_Type *type, int64_t value)",
     "summary": "Adds new enum constant binding to the current scope.",
     "description": "If same binding already exists, handles redeclaration and redefinition of the binding.",
     "tags": [
@@ -4654,36 +4783,10 @@
     "flags": []
   },
   {
-    "symbol": "Cn_Hook_Analyze_Declarator",
-    "kind": "typedef",
-    "module": "Hook",
-    "decl": "typedef Cn_Hook_Response (Cn_Hook_Analyze_Declarator)(const Cn_Ast_Node *declarator, Cn_Type **type_ptr)",
-    "summary": "Analyze hook that is called whenever declarator was analyzed to type.",
-    "description": "",
-    "tags": [
-      { "kind": "IMPORTANT", "text": "It is not allowed to perfom AST modifications in here.\nBut modification of the analyzed type are expected." },
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "Cn_Hook_Analyze_Layout",
-    "kind": "typedef",
-    "module": "Hook",
-    "decl": "typedef Cn_Hook_Response (Cn_Hook_Analyze_Layout)(const Cn_Ast_Node *tag_specifier, Cn_Type *type)",
-    "summary": "Analyze hook that lays out tag `type` defined by `tag_specifier`: `struct`, `union` or `enum` specifier.",
-    "description": "Called once types and names of all members are resolved into `type`, while it is still incomplete.\nHook lays out the type by filling its `size`, `align` and offsets of struct members, and then marks it\nwith `CN_TYPE_COMPLETE`. Usually done by calling `cn_analyze_layout_default` with custom options.\n\nMember at index `i` of the type comes from the `i`-th member declarator of `tag_specifier`, in declaration\norder, so member specific attributes can be found on those declarators.",
-    "tags": [
-      { "kind": "PARAM", "name": "type", "modifiers": ["in", "out"], "text": "Laid out and marked with `CN_TYPE_COMPLETE`.\nLeft incomplete if not handled by the hook." },
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
     "symbol": "Cn_Hooks",
     "kind": "struct",
     "module": "Hook",
-    "decl": "typedef struct {\n    Cn_Hook_Ast_Parsed         **ast_parsed_hooks;\n    Cn_Hook_Tu_Start           **tu_start_hooks;\n    Cn_Hook_Tu_End             **tu_end_hooks;\n    Cn_Hook_Analyze_Declarator **analyze_declarator_hooks;\n    Cn_Hook_Analyze_Layout     **analyze_layout_hooks;\n} Cn_Hooks",
+    "decl": "typedef struct {\n    Cn_Hook_Ast_Parsed         **ast_parsed_hooks;\n    Cn_Hook_Tu_Start           **tu_start_hooks;\n    Cn_Hook_Tu_End             **tu_end_hooks;\n} Cn_Hooks",
     "summary": "Struct of dynamic arrays of hooks.",
     "description": "",
     "tags": [
@@ -4803,36 +4906,7 @@
     "tags": [
       { "kind": "PARAM", "name": "declarator", "modifiers": ["in", "optional"], "text": "Can be `NULL` if no declarator is present at all.\nIn that case, the type is composed only from type specifier and qualifiers." },
       { "kind": "PARAM", "name": "attribute_specifiers", "modifiers": ["in", "optional"], "text": "Analysis sometimes needs to know about attributes that\nare beyond `type_specifier` or `declarator` nodes. For example some gnu attributes are\nattached to `init_declarator`, I am looking at you `__attribute__((vector_size(16)))`.\n\nBut are applied to a type extracted from `type_specifier` or `declarator`. So this\narray is simply an additional list of attributes that analyze function will account for\nwhen producing a type. Empty list can be passed here." },
-      { "kind": "RETURNS", "text": "`Cn_Type *` Resolved type, `NULL` on error." },
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "Cn_Layout_Opt",
-    "kind": "struct",
-    "module": "Analyze",
-    "decl": "typedef struct {\n    int64_t  max_align;\n    int64_t  min_align;\n    int64_t *member_aligns;\n} Cn_Layout_Opt",
-    "summary": "Optional values of `cn_analyze_layout_default`, zeroed options give natural C layout.",
-    "description": "",
-    "tags": [
-      { "kind": "MEMBER", "name": "max_align", "modifiers": [], "text": "Caps natural alignment of every member, `0` for no cap, `1` packs the type." },
-      { "kind": "MEMBER", "name": "min_align", "modifiers": [], "text": "Minimal alignment of the whole type, `0` for none." },
-      { "kind": "MEMBER", "name": "member_aligns", "modifiers": ["optional"], "text": "Array with one entry per member, explicit alignment of the member,\n`0` entry keeps natural alignment. Explicit alignment is not capped by `max_align`." },
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
-    "symbol": "cn_analyze_layout_default",
-    "kind": "function",
-    "module": "Analyze",
-    "decl": "void cn_analyze_layout_default(Cn_Type *type, Cn_Layout_Opt opt)",
-    "summary": "Lays out tag `type`, `struct`, `union` or `enum`, whose members are already resolved.",
-    "description": "Struct members are placed in order, each at an offset aligned to its alignment, union members\nall start at `0`. Size is padded to the alignment of the type. Enum takes size and alignment\nof its member type, only `min_align` option applies to it.",
-    "tags": [
-      { "kind": "PARAM", "name": "type", "modifiers": ["in", "out"], "text": "Gets its `size`, `align` and struct member offsets, then is marked with `CN_TYPE_COMPLETE`." },
-      { "kind": "NOTE", "text": "Meant to be called by layout analyze hooks with custom options, see `Cn_Hook_Analyze_Layout`." },
+      { "kind": "RETURNS", "text": "`const Cn_Type *` Resolved type, `NULL` on error." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -4841,7 +4915,7 @@
     "symbol": "cn_analyze_typecheck_expression",
     "kind": "function",
     "module": "Analyze",
-    "decl": "Cn_Type *cn_analyze_typecheck_expression(void *expression)",
+    "decl": "const Cn_Type *cn_analyze_typecheck_expression(void *expression)",
     "summary": "Typechecks `expression`, assigning appropriate type to every node.",
     "description": "Recursively traverses ast nodes from the bottom up.",
     "tags": [
@@ -4868,14 +4942,29 @@
     "flags": []
   },
   {
+    "symbol": "cn_analyze_static_assert",
+    "kind": "function",
+    "module": "Analyze",
+    "decl": "bool cn_analyze_static_assert(void *assertion)",
+    "summary": "Checks `assertion` node, its expression is typechecked and evaluated, reporting an error\nif it is not an integer constant expression, or if it evaluates to `0`.",
+    "description": "",
+    "tags": [
+      { "kind": "RETURNS", "text": "`true` if assertion holds, `false` otherwise." },
+      { "kind": "IMPORTANT", "text": "Expects `assertion` to be valid `Cn_Ast_Static_Assert` node." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
     "symbol": "cn_analyze_typecheck_designations",
     "kind": "function",
     "module": "Analyze",
-    "decl": "bool cn_analyze_typecheck_designations(Cn_Ast_Nodes designations, Cn_Type *type)",
-    "summary": "Typechecks `designations` against known `type`, recursively.",
-    "description": "",
+    "decl": "const Cn_Type *cn_analyze_typecheck_designations(Cn_Ast_Nodes designations, const Cn_Type *type)",
+    "summary": "Typechecks braced initializer list `designations` against known `type`, recursively.",
+    "description": "Elements without designators initialize subobjects in order, an expression that can't\ninitialize an aggregate subobject as a whole initializes its first subobject instead (brace elision).\nDesignators move the cursor, following elements continue after the designated subobject.",
     "tags": [
-      { "kind": "RETURNS", "text": "`true` on success, `false` if an error occurred." },
+      { "kind": "RETURNS", "text": "Type of the initialized object, `NULL` if an error occurred.\nIncomplete array `type` is completed with length from the initializer." },
+      { "kind": "IMPORTANT", "text": "Expects non-empty `designations`, use `cn_analyze_typecheck_initializer` for `{}`." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -4884,11 +4973,11 @@
     "symbol": "cn_analyze_typecheck_initializer",
     "kind": "function",
     "module": "Analyze",
-    "decl": "bool cn_analyze_typecheck_initializer(void *initializer, Cn_Type *type)",
-    "summary": "Typechecks `initializer` against known `type`, recursively.",
+    "decl": "const Cn_Type *cn_analyze_typecheck_initializer(void *initializer, const Cn_Type *type)",
+    "summary": "Typechecks `initializer` against known `type`, recursively, see `cn_analyze_typecheck_designations`.",
     "description": "",
     "tags": [
-      { "kind": "RETURNS", "text": "`true` on success, `false` if an error occurred." },
+      { "kind": "RETURNS", "text": "Type of the initialized object, `NULL` if an error occurred.\nIncomplete array `type` is completed with length from the initializer,\ne.g. `int[]` with `{1, 2}` becomes `int[2]`, `char[]` with `\"abc\"` becomes `char[4]`." },
       { "kind": "IMPORTANT", "text": "Expects `initializer != NULL`." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
@@ -4931,22 +5020,10 @@
     "flags": []
   },
   {
-    "symbol": "Cn_Emitter_Flags",
-    "kind": "enum",
-    "module": "Emit",
-    "decl": "typedef enum {\n    CN_EMITTER_SKIP_ENDING_NEWLINE_IN_BLOCK     = 0x1,\n    CN_EMITTER_END_DECLARATION_WITH_SEMICOLON   = 0x2,\n} Cn_Emitter_Flags",
-    "summary": "Emitter flags that control emitter behaviour.",
-    "description": "",
-    "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
-    ],
-    "flags": []
-  },
-  {
     "symbol": "Cn_Emitter",
     "kind": "struct",
     "module": "Emit",
-    "decl": "typedef struct {\n    Cn_Emitter_Flags flags;\n    int64_t          written_length;\n    int              indent;\n    void            *ctx;\n    Cn_Emit_Write   *write;\n} Cn_Emitter",
+    "decl": "typedef struct {\n    int64_t          written_length;\n    int              indent;\n    void            *ctx;\n    Cn_Emit_Write   *write;\n} Cn_Emitter",
     "summary": "Struct definition of emitter.",
     "description": "",
     "tags": [
@@ -5014,7 +5091,7 @@
     "module": "Parse",
     "decl": "Cn_Ast_External_Declaration *cn_parse_external_declaration(Cn_Lexer *lexer)",
     "summary": "Parses external declaration from the current token of `lexer`.",
-    "description": "```\n external_declaration\n         : gnu_extensions? (\n             ';'                         // Stray ';'\n             | gnu_asm_statement\n             | function\n             | declaration ';'\n             )\n         ;\n```",
+    "description": "```\n external_declaration\n         : gnu_extensions? (\n             ';'                         // Stray ';'\n             | gnu_asm_statement\n             | static_assert\n             | function\n             | declaration ';'\n             )\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed external declaration, `NULL` on error." },
       { "kind": "SINCE", "text": "0.3.0" }
@@ -5045,6 +5122,20 @@
     "tags": [
       { "kind": "RETURNS", "text": "Parsed declaration, `NULL` on error." },
       { "kind": "SINCE", "text": "0.3.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_parse_static_assert",
+    "kind": "function",
+    "module": "Parse",
+    "decl": "Cn_Ast_Static_Assert *cn_parse_static_assert(Cn_Lexer *lexer)",
+    "summary": "Parses static assertion from the current token of `lexer`, and checks it right away.",
+    "description": "```\n static_assert\n         : '_Static_assert' '(' constant_expression ( ',' string )? ')' ';'\n         ;\n```",
+    "tags": [
+      { "kind": "RETURNS", "text": "Parsed static assertion, `NULL` on error, or if assertion fails." },
+      { "kind": "NOTE", "text": "Message is optional, same as in C23." },
+      { "kind": "SINCE", "text": "0.4.0" }
     ],
     "flags": []
   },
@@ -5122,7 +5213,7 @@
     "module": "Parse",
     "decl": "Cn_Ast_Block_Item *cn_parse_block_item(Cn_Lexer *lexer)",
     "summary": "Parses block item from the current token of `lexer`.",
-    "description": "```\n block_item\n         : gnu_extensions? declaration ';'\n         | statement\n         ;\n```",
+    "description": "```\n block_item\n         : static_assert\n         | gnu_extensions? declaration ';'\n         | statement\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed block item, `NULL` on error." },
       { "kind": "NOTE", "text": "If `gnu_extensions` are present, `CN_AST_GNU_EXTENSION` flag is set on the declaration.\nIf `gnu_extensions` aren't followed by a declaration, item is parsed as a statement, where they\nare a part of the expression, see `cn_parse_expression`." },
@@ -5307,7 +5398,7 @@
     "module": "Parse",
     "decl": "Cn_Ast_Node *cn_parse_expression(Cn_Lexer *lexer, int min_precedence, Cn_Parse_Expression_Flags flags)",
     "summary": "Parses expression from the current token of `lexer`.",
-    "description": "First parses left leaf, and then calls increasing precedence parsing until it returns left leaf,\nutilizing the following precedence table as a guide to properly structure ast nodes in order.\n\n```\n C OPERATOR PRECEDENCE TABLE highest (14) to lowest (0)\n ===============================================================\n\n 14                              Associativity: Left-to-right\n ---------------------------------------------------------------\n   ++  --        Postfix increment/decrement\n   ()            Function call\n   []            Array subscript\n   .             Member access\n   ->            Member access through pointer\n   (type){...}   Compound literal\n\n 13                              Associativity: Right-to-left\n ---------------------------------------------------------------\n   ++  --        Prefix increment/decrement\n   +   -         Unary plus/minus\n   !   ~         Logical NOT, bitwise NOT\n   (type)        Cast\n   *             Dereference\n   &             Address-of\n   sizeof        Size-of\n\n 12                              Associativity: Left-to-right\n ---------------------------------------------------------------\n   *   /   %     Multiplication, division, remainder\n\n 11                              Associativity: Left-to-right\n ---------------------------------------------------------------\n   +   -         Addition, subtraction\n\n 10                              Associativity: Left-to-right\n ---------------------------------------------------------------\n   <<  >>        Bitwise left/right shift\n\n 9                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   <   <=        Less than, less-or-equal\n   >   >=        Greater than, greater-or-equal\n\n 8                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   ==  !=        Equal, not equal\n\n 7                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   &             Bitwise AND\n\n 6                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   ^             Bitwise XOR\n\n 5                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   |             Bitwise OR\n\n 4                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   &&            Logical AND\n\n 3                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   ||            Logical OR\n\n 2                               Associativity: Right-to-left\n ---------------------------------------------------------------\n   ? :           Ternary conditional\n\n 1                               Associativity: Right-to-left\n ---------------------------------------------------------------\n   =             Simple assignment\n   +=  -=        Compound assignment (additive)\n   *=  /=  %=    Compound assignment (multiplicative)\n   <<=  >>=      Compound assignment (shift)\n   &=  ^=  |=    Compound assignment (bitwise)\n\n 0                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   ,             Comma\n```\n\nFollowing grammar rules group expressions into certain kinds, but in reality all parsing is based\non the precedence table. Grammar rules only show the general logic, and which specific tokens\nparser might expect in certain expressions.\n\n```\n expression\n         : binary_expression\n         | function_expression\n         | access_expression\n         | unary_expression\n         | cast_expression\n         | compound_literal\n         | sizeof_expression\n         | primary_expression\n         | ternary_expression\n         | assignment_expression\n         | postfix_expression\n         ;\n\n binary_expression\n         : expression binary_operator expression\n         | expression '[' expression ']'\n         | function_expression\n         | access_expression\n         ;\n\n function_expression\n         : expression '(' argument_list? ')'\n         ;\n\n access_expression\n         : expression '.' identifier\n         | expression '->' identifier\n         ;\n\n unary_expression\n         : cast_expression\n         | '(' expression ')'\n         | sizeof_expression\n         | unary_operator expression\n         | gnu_extensions expression\n         ;\n\n cast_expression\n         : '(' type_name ')' expression\n         | compound\n         ;\n\n compound\n         : '(' type_name ')' designations\n         ;\n\n sizeof_expression\n         : 'sizeof' expression\n         | 'sizeof' '(' type_name ')'\n         ;\n\n primary_expression\n         : identifier\n         | integer\n         | float\n         | string\n         ;\n\n ternary_expression\n         : expression '?' expression ':' expression\n         ;\n\n assignment_expression\n         : expression assignment_operator expression\n         ;\n\n postfix_expression\n         : expression '++'\n         | expression '--'\n         ;\n```",
+    "description": "First parses left leaf, and then calls increasing precedence parsing until it returns left leaf,\nutilizing the following precedence table as a guide to properly structure ast nodes in order.\n\n```\n C OPERATOR PRECEDENCE TABLE highest (14) to lowest (0)\n ===============================================================\n\n 14                              Associativity: Left-to-right\n ---------------------------------------------------------------\n   ++  --        Postfix increment/decrement\n   ()            Function call\n   []            Array subscript\n   .             Member access\n   ->            Member access through pointer\n   (type){...}   Compound literal\n\n 13                              Associativity: Right-to-left\n ---------------------------------------------------------------\n   ++  --        Prefix increment/decrement\n   +   -         Unary plus/minus\n   !   ~         Logical NOT, bitwise NOT\n   (type)        Cast\n   *             Dereference\n   &             Address-of\n   sizeof        Size-of\n\n 12                              Associativity: Left-to-right\n ---------------------------------------------------------------\n   *   /   %     Multiplication, division, remainder\n\n 11                              Associativity: Left-to-right\n ---------------------------------------------------------------\n   +   -         Addition, subtraction\n\n 10                              Associativity: Left-to-right\n ---------------------------------------------------------------\n   <<  >>        Bitwise left/right shift\n\n 9                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   <   <=        Less than, less-or-equal\n   >   >=        Greater than, greater-or-equal\n\n 8                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   ==  !=        Equal, not equal\n\n 7                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   &             Bitwise AND\n\n 6                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   ^             Bitwise XOR\n\n 5                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   |             Bitwise OR\n\n 4                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   &&            Logical AND\n\n 3                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   ||            Logical OR\n\n 2                               Associativity: Right-to-left\n ---------------------------------------------------------------\n   ? :           Ternary conditional\n\n 1                               Associativity: Right-to-left\n ---------------------------------------------------------------\n   =             Simple assignment\n   +=  -=        Compound assignment (additive)\n   *=  /=  %=    Compound assignment (multiplicative)\n   <<=  >>=      Compound assignment (shift)\n   &=  ^=  |=    Compound assignment (bitwise)\n\n 0                               Associativity: Left-to-right\n ---------------------------------------------------------------\n   ,             Comma\n```\n\nFollowing grammar rules group expressions into certain kinds, but in reality all parsing is based\non the precedence table. Grammar rules only show the general logic, and which specific tokens\nparser might expect in certain expressions.\n\n```\n expression\n         : binary\n         | call\n         | access\n         | unary\n         | cast\n         | compound\n         | sizeof\n         | alignof\n         | primary\n         | ternary\n         | assignment\n         | postfix\n         | offsetof\n         | type_equals\n         | gnu_types_compatible      (with CN_GNU)\n         | gnu_va_arg                (with CN_GNU)\n         ;\n\n binary\n         : expression binary_operator expression\n         | expression '[' expression ']'\n         | function_expression\n         | access_expression\n         ;\n\n call\n         : expression '(' argument_list? ')'\n         ;\n\n access\n         : expression '.' identifier\n         | expression '->' identifier\n         ;\n\n unary\n         : cast_expression\n         | '(' expression ')'\n         | sizeof_expression\n         | unary_operator expression\n         | gnu_extensions expression\n         ;\n\n cast\n         : '(' type_name ')' expression\n         | compound\n         ;\n\n compound\n         : '(' type_name ')' designations\n         ;\n\n sizeof\n         : 'sizeof' expression\n         | 'sizeof' '(' type_name ')'\n         ;\n\n alignof\n         : '_Alignof' expression\n         | '_Alignof' '(' type_name ')'\n         ;\n\n primary\n         : identifier\n         | integer\n         | float\n         | string\n         ;\n\n ternary\n         : expression '?' expression ':' expression\n         ;\n\n assignment\n         : expression assignment_operator expression\n         ;\n\n postfix\n         : expression '++'\n         | expression '--'\n         ;\n```",
     "tags": [
       { "kind": "PARAM", "name": "min_precedence", "modifiers": ["in"], "text": "Lowest precedence of binary operators that are parsed, `-1` to parse all of them." },
       { "kind": "RETURNS", "text": "Parsed expression, `NULL` on error." },
@@ -5339,6 +5430,59 @@
     "tags": [
       { "kind": "RETURNS", "text": "Parsed expression, `NULL` on error." },
       { "kind": "SINCE", "text": "0.3.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_parse_offsetof",
+    "kind": "function",
+    "module": "Parse",
+    "decl": "Cn_Ast_Offsetof *cn_parse_offsetof(Cn_Lexer *lexer)",
+    "summary": "Parses offsetof builtin `__builtin_offsetof` from the current token of `lexer`.",
+    "description": "",
+    "tags": [
+      { "kind": "NOTE", "text": "In actual implementation identifier is parsed into first designator in the list,\nevery other designator is parsed as usual, except range designators are not accepted.\nEffectively offsetof could be implemented with its own designator grammar, but\nthis implementation just reuses designator grammar and parsing because it is just\nconvenient.\n\n```\n offsetof\n         : '__builtin_offsetof' '(' type_name ',' identifier designators? ')'\n         ;\n```" },
+      { "kind": "RETURNS", "text": "Parsed builtin, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_parse_type_equals",
+    "kind": "function",
+    "module": "Parse",
+    "decl": "Cn_Ast_Type_Equals *cn_parse_type_equals(Cn_Lexer *lexer)",
+    "summary": "Parses library builtin `__cn_type_equals` from the current token of `lexer`.",
+    "description": "```\n type_equals\n         : '__cn_type_equals' '(' assignment_expression ',' type_name ')'\n         ;\n```",
+    "tags": [
+      { "kind": "RETURNS", "text": "Parsed builtin, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_parse_gnu_types_compatible",
+    "kind": "function",
+    "module": "Parse",
+    "decl": "Cn_Ast_Gnu_Types_Compatible *cn_parse_gnu_types_compatible(Cn_Lexer *lexer)",
+    "summary": "Parses GNU builtin `__builtin_types_compatible_p` from the current token of `lexer`.",
+    "description": "```\n gnu_types_compatible\n         : '__builtin_types_compatible_p' '(' type_name ',' type_name ')'\n         ;\n```",
+    "tags": [
+      { "kind": "RETURNS", "text": "Parsed builtin, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_parse_gnu_va_arg",
+    "kind": "function",
+    "module": "Parse",
+    "decl": "Cn_Ast_Gnu_Va_Arg *cn_parse_gnu_va_arg(Cn_Lexer *lexer)",
+    "summary": "Parses GNU builtin `__builtin_va_arg` from the current token of `lexer`.",
+    "description": "```\n gnu_va_arg\n         : '__builtin_va_arg' '(' assignment_expression ',' type_name ')'\n         ;\n```",
+    "tags": [
+      { "kind": "RETURNS", "text": "Parsed builtin, `NULL` on error." },
+      { "kind": "SINCE", "text": "0.4.0" }
     ],
     "flags": []
   },
@@ -5717,7 +5861,7 @@
     "module": "Parse",
     "decl": "Cn_Ast_Node *cn_parse_struct_or_union_specifier(Cn_Lexer *lexer)",
     "summary": "Parses `struct` or `union` specifier from the current token of `lexer`.",
-    "description": "```\n struct_specifier\n         : 'struct' (attribute_specifier | gnu_attribute_specifier)*\n         ( identifier? '{' member_declaration* '}' )\n         | identifier\n         ;\n\n union_specifier\n         : 'union' (attribute_specifier | gnu_attribute_specifier)*\n         ( identifier? '{' member_declaration* '}' )\n         | identifier\n         ;\n```",
+    "description": "```\n struct_specifier\n         : 'struct' (attribute_specifier | gnu_attribute_specifier)*\n         ( identifier? '{' (';'? member_declaration?)* '}' )\n         | identifier\n         ;\n\n union_specifier\n         : 'union' (attribute_specifier | gnu_attribute_specifier)*\n         ( identifier? '{' (';'? member_declaration?)* '}' )\n         | identifier\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed `struct` or `union` specifier, `NULL` on error." },
       { "kind": "SINCE", "text": "0.3.0" }
@@ -5730,7 +5874,7 @@
     "module": "Parse",
     "decl": "Cn_Ast_Member_Declaration *cn_parse_member_declaration(Cn_Lexer *lexer)",
     "summary": "Parses member declaration from the current token of `lexer`.",
-    "description": "```\n member_declaration\n         : gnu_extensions? attribute_specifiers specifier_qualifier member_declarators ';'\n         ;\n```",
+    "description": "```\n member_declaration\n         : gnu_extensions? attribute_specifiers specifier_qualifier member_declarators? ';'\n         ;\n```",
     "tags": [
       { "kind": "RETURNS", "text": "Parsed member declaration, `NULL` on error." },
       { "kind": "SINCE", "text": "0.3.0" }
@@ -6024,12 +6168,13 @@
     "symbol": "cn_parse_int_literal",
     "kind": "function",
     "module": "Parse",
-    "decl": "bool cn_parse_int_literal(Cn_String literal, uint64_t *out)",
+    "decl": "bool cn_parse_int_literal(Cn_String literal, uint64_t *out, Cn_Ast_Integer_Suffix *flags)",
     "summary": "Parses integer literal into its magnitude.",
-    "description": "Accepts decimal, octal and `0x` hex literals, with optional `u`, `U`, `l` or `L` suffix.\nNo leading sign is accepted, since unary minus is its own ast node.",
+    "description": "Accepts decimal, octal and `0x` hex literals, with optional `u`, `U`, `l` or `L` suffix.\nNo leading sign is accepted, since unary minus is its own ast node.\nIt is storing `64` bit integer magnitude, so the range for valid literals is `[0, 2^64-1]` inclusive.\nAnything beyond this range is counted as error.",
     "tags": [
       { "kind": "RETURNS", "text": "`true` on success, `false` on error." },
       { "kind": "PARAM", "name": "out", "modifiers": ["out"], "text": "Magnitude of the literal." },
+      { "kind": "PARAM", "name": "suffix", "modifiers": ["out"], "text": "'u', 'U', 'l' or 'L' suffix collected into flags." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -6038,30 +6183,43 @@
     "symbol": "cn_parse_float_literal",
     "kind": "function",
     "module": "Parse",
-    "decl": "bool cn_parse_float_literal(Cn_String literal, double *out)",
+    "decl": "bool cn_parse_float_literal(Cn_String literal, double *out, Cn_Ast_Float_Suffix *suffix)",
     "summary": "Parses float literal.",
-    "description": "Accepts mantissa with optional exponent and optional `f`, `F`, `l` or `L` suffix.\nRounding is not bit exact.",
+    "description": "Accepts mantissa with optional exponent and optional `f`, `F`, `l` or `L` suffix.\nDecimal rounding is not bit exact, hex floats, e.g. `0x1.8p+3`, are rounded to nearest\nin precision of the type suffix gives, `long double` is rounded as `double`.",
     "tags": [
-      { "kind": "RETURNS", "text": "`true` on success, `false` on error." },
-      { "kind": "PARAM", "name": "out", "modifiers": ["out"], "text": "Value of the literal." },
-      { "kind": "TODO", "text": "Hex floats are not handled, they output `NIL`." },
+      { "kind": "RETURNS", "text": "`true` on success, `false` on error, also when the value is out of range of its type." },
+      { "kind": "PARAM", "name": "out", "modifiers": ["out"], "text": "Value of the literal, rounded to `float` for `f` suffix." },
+      { "kind": "PARAM", "name": "suffix", "modifiers": ["out"], "text": "Suffix of the literal." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
   },
   {
-    "symbol": "cn_parse_char_literal",
+    "symbol": "cn_parse_literal_unit_size",
     "kind": "function",
     "module": "Parse",
-    "decl": "bool cn_parse_char_literal(Cn_String literal, uint64_t *out, int *unit_count_out)",
-    "summary": "Parses char literal into its numeric value.",
-    "description": "Accepts single characters and escape sequences.",
+    "decl": "int cn_parse_literal_unit_size(Cn_Ast_String_Prefix prefix)",
+    "summary": "Size in bytes of one code unit of literals with `prefix`.",
+    "description": "",
     "tags": [
-      { "kind": "RETURNS", "text": "`true` on success, `false` on error." },
-      { "kind": "PARAM", "name": "out", "modifiers": ["out"], "text": "Value of the literal. It is 64 bits wide, because multi-character\nliteral can occupy more than one byte." },
-      { "kind": "PARAM", "name": "unit_count_out", "modifiers": ["out"], "text": "Number of character units in the literal." },
-      { "kind": "AI", "text": "Generated." },
-      { "kind": "SINCE", "text": "0.3.0" }
+      { "kind": "RETURNS", "text": "`1` without a prefix and for `u8`, `2` for `u`, `4` for `U`, `sizeof(wchar_t)` for `L`." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_parse_decode_literal",
+    "kind": "function",
+    "module": "Parse",
+    "decl": "bool cn_parse_decode_literal(Cn_Location *loc, Cn_Source *src, Cn_String text, Cn_Ast_String_Prefix encoding, Cn_String_Builder *out)",
+    "summary": "Decodes body of a char or string literal into code units of `encoding`.",
+    "description": "Source characters and `\\u`/`\\U` escapes are code points, which are encoded\nas UTF-8, UTF-16 or UTF-32 depending on unit size of `encoding`. Octal, hex and\nsimple escapes are written as one raw unit, and must fit in it.\nA backslash followed by a newline is a line splice and produces nothing.",
+    "tags": [
+      { "kind": "RETURNS", "text": "`true` on success, `false` on error.\n\nPARAM loc, src [in]:\n\nToken the literal comes from, used to report diagnostics, which point\nat the offending part when `text` is a slice of `src`. Can be `NULL`, then nothing is reported." },
+      { "kind": "PARAM", "name": "text", "modifiers": ["in"], "text": "Body of the literal, without prefix and quotes." },
+      { "kind": "PARAM", "name": "encoding", "modifiers": ["in"], "text": "Prefix the units are produced for, not necessarily prefix of the token,\nsince concatenated string pieces are all decoded with prefix of the whole literal." },
+      { "kind": "PARAM", "name": "out", "modifiers": ["out"], "text": "Decoded units are appended to it, each `cn_parse_literal_unit_size(encoding)`\nbytes in host byte order. No terminating null unit is added." },
+      { "kind": "SINCE", "text": "0.4.0" }
     ],
     "flags": []
   },
@@ -6406,7 +6564,7 @@
     "symbol": "Cn_Tu_Data",
     "kind": "struct",
     "module": "Translation Unit",
-    "decl": "typedef struct {\n    Cn_Binding         *binding_list;\n    Cn_Binding_Idx     *tag_binding_table;\n    Cn_Binding_Idx     *symbol_binding_table;\n    Cn_Binding         *label_binding_list;\n    Cn_Binding_Idx     *label_binding_table;\n    Cn_Binding_Idx     *binding_defined_idx_list;\n    Cn_Chained_Arena    type_arena;\n    Cn_Chained_Arena    type_children_arena;\n    Cn_Type           **type_ptr_set;\n    Cn_Chained_Arena    scoped_strings_arena;\n    Cn_Chained_Arena    permanent_strings_arena;\n    Cn_String           source;\n    Cn_Chained_Arena    ast_arena;\n    Cn_Ast_Node       **ptr_stack;\n    int64_t             error_count;\n    int64_t             warning_count;\n    Cn_Scope           *scope_stack;\n    int64_t             function_scope_idx;\n    Cn_Chained_Arena    output_arena;\n    uint64_t            counter;\n} Cn_Tu_Data",
+    "decl": "typedef struct {\n    Cn_Binding         *binding_list;\n    Cn_Binding_Idx     *tag_binding_table;\n    Cn_Binding_Idx     *symbol_binding_table;\n    Cn_Binding         *label_binding_list;\n    Cn_Binding_Idx     *label_binding_table;\n    Cn_Binding_Idx     *binding_defined_idx_list;\n    Cn_Chained_Arena    type_arena;\n    Cn_Chained_Arena    type_children_arena;\n    const Cn_Type     **type_ptr_set;\n    Cn_Type_Member     *type_member_list;\n    Cn_Chained_Arena    scoped_strings_arena;\n    Cn_Chained_Arena    permanent_strings_arena;\n    Cn_String           source;\n    Cn_Chained_Arena    ast_arena;\n    Cn_Ast_Node       **ptr_stack;\n    int64_t             error_count;\n    int64_t             warning_count;\n    Cn_Scope           *scope_stack;\n    int64_t             function_scope_idx;\n    Cn_Chained_Arena    output_arena;\n    uint64_t            counter;\n} Cn_Tu_Data",
     "summary": "Groups all translation unit data together.",
     "description": "Owned by a user, and acts as a global state for the library.",
     "tags": [
@@ -6419,6 +6577,7 @@
       { "kind": "MEMBER", "name": "type_arena", "modifiers": [], "text": "Arena that stores type structs, so that pointers to types never change." },
       { "kind": "MEMBER", "name": "type_children_arena", "modifiers": [], "text": "Arena that stores various type children, for example struct members, function parameters, etc.\nSince each type has its own array of members, which doesn't overlap, all of them can be stored in a single arena." },
       { "kind": "MEMBER", "name": "type_ptr_set", "modifiers": [], "text": "Set of pointers to the types, used to deduplicate structural types.\nWhenever such type is found, it is inserted into this set if it is not already there." },
+      { "kind": "MEMBER", "name": "type_member_list", "modifiers": [], "text": "Like `ptr_stack` is used for type construction of structs and unions,\nbecause those can get nested and require flatenning, using one growing list, whose contents\nare then copied to the permanent type storage is a way to go." },
       { "kind": "MEMBER", "name": "scoped_strings_arena", "modifiers": [], "text": "Arena that stores every scoped string data.\nPointers to the data remain the same throughout the execution,\nsince chained arena guarantees that memory once allocated is not moved.\nDeallocation mechanism of the arena is used to pop string data once it is out of scope.\nUsed for binding names, such as functions, variables, typedefs and enums." },
       { "kind": "MEMBER", "name": "permanent_strings_arena", "modifiers": [], "text": "Arena that stores string data, that lives globally outside of source.\nPointers to the data remain the same throughout the execution,\nsince chained arena guarantees that memory once allocated is not moved.\nUsed for type names and persistent names, such as struct members and tags." },
       { "kind": "MEMBER", "name": "source", "modifiers": [], "text": "Source string of the code being parsed." },
@@ -6437,7 +6596,7 @@
     "symbol": "Cn_Tu_Saved",
     "kind": "struct",
     "module": "Translation Unit",
-    "decl": "typedef struct {\n    uint64_t saved_output_length;\n    uint64_t saved_ast_length;\n    uint64_t saved_type_length;\n    uint64_t saved_type_children_length;\n    int64_t  saved_binding_length;\n    int64_t  saved_label_binding_length;\n    int64_t  saved_binding_defined_idx_length;\n    uint64_t saved_scoped_strings_length;\n    uint64_t saved_permanent_strings_length;\n    int64_t  saved_scope_length;\n    int64_t  saved_function_scope_idx;\n    int64_t  saved_ptr_stack_length;\n    uint64_t saved_counter;\n} Cn_Tu_Saved",
+    "decl": "typedef struct {\n    uint64_t saved_output_length;\n    uint64_t saved_ast_length;\n    uint64_t saved_type_length;\n    uint64_t saved_type_children_length;\n    int64_t  saved_type_member_length;\n    int64_t  saved_binding_length;\n    int64_t  saved_label_binding_length;\n    int64_t  saved_binding_defined_idx_length;\n    uint64_t saved_scoped_strings_length;\n    uint64_t saved_permanent_strings_length;\n    int64_t  saved_scope_length;\n    int64_t  saved_function_scope_idx;\n    int64_t  saved_ptr_stack_length;\n    uint64_t saved_counter;\n} Cn_Tu_Saved",
     "summary": "Struct to preserve state needed for full rollback of processing.",
     "description": "",
     "tags": [

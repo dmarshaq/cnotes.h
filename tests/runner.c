@@ -1,7 +1,5 @@
 #define CN_IMPLEMENTATION
-
 #include "../cnotes.h"
-#include "../testing_utility.h"
 #include "meta/meta_test_extensions.h"
 
 #define shift(argc, argv) (CN_ASSERT((argc) > 0), (argc)--, (argv)++)
@@ -13,8 +11,6 @@
  *  [4..] opt   FILE...     wired meta programs, each is enabled before processing.
  */
 int main(int argc, char **argv) {
-    cn_diagnostic_handler = &cn_test_diagnostic_handler;
-
     shift(argc, argv);
     
     if (argc == 0) {
@@ -33,8 +29,8 @@ int main(int argc, char **argv) {
         fprintf(stderr, "runner: emit output is set to %s\n", output);
     }
 
+    Cn_Extension **extensions = cn_array_list_make(Cn_Extension *, 8);
     if (argc > 0) {
-        Cn_Extension **extensions = cn_array_list_make(Cn_Extension *, 8);
 
         for (int i = 0; i < argc; i++) {
             for (size_t j = 0; j < CN_ARRAY_LENGTH(META_PROGRAMS); j++) {
@@ -51,18 +47,27 @@ int main(int argc, char **argv) {
             }
         }
 
-        cn__extension_register(extensions, cn_array_list_length(&extensions));
     }
+    
+    // Is always enabled.
+    cn_array_list_append(&extensions, diagnose_extension);
+
+    cn__extension_register(extensions, cn_array_list_length(&extensions));
 
 
     Cn_Translation_Unit tu = {0};
     cn_tu_init(
             &tu, 
             input, 
-            .flags = output == NULL ? CN_TU_NO_CODE_OUTPUT : 0, 
+            .flags = (output == NULL ? CN_TU_NO_CODE_OUTPUT : 0) | CN_TU_LEXER_IGNORE_ERRORS, 
             .output_path = output,
             );
+
     cn_tu_process(&tu);
+
+    if (!diagnose_compare_results())
+         return 1;
+
     return 0;
 }
 

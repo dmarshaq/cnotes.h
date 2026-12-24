@@ -428,6 +428,7 @@ bool confirm(const char *prompt) {
 
 #define STDOUT_TXT_FILE_EXTENSION   ".stdout.txt"
 #define EMIT_TXT_FILE_EXTENSION     ".emit.txt"
+#define GNU_FILE_EXTENSION          ".gnu"   // Added before output extension of a test run by gnu runner.
 
 #define BUILD_DIR       "build"
 #define OBJ_DIR         "obj"
@@ -1475,8 +1476,20 @@ typedef enum : uint8_t {
     UNEXPECTED_OUTPUT,
     TIMEOUT,
     SUCCESS,
-    EXCLUDED,
+    NOT_RUN,                // Runner doesn't run this test.
 } Test_Status;
+
+// Runners an integration test is processed by, exec tests are only built against the standard library.
+typedef enum : uint8_t {
+    RUNNER_STD = 0,
+    RUNNER_GNU,
+    RUNNER_COUNT,
+} Test_Runner;
+
+typedef struct {
+    Test_Status status;
+    uint64_t    duration_ms;    // Time it took to build and run the test by the runner.
+} Test_Result;
 
 typedef enum : uint8_t {
     INTEGRATION   = 0,
@@ -1492,13 +1505,14 @@ typedef struct {
 typedef struct {
     Test_Kind       kind;
     const char     *path;
-    Test_Status     status;
-    uint64_t        duration_ms;    // Time it took to build and run the test.
+    bool            excluded;       // Test is not selected by test names given to the command.
+    bool            unreadable;     // Doc comment of the test couldn't be read, test is not run and stays ignored.
+    Test_Result     results[RUNNER_COUNT];
 
     // From "/** TEST: title ... */" doc comment the test file starts with, empty if there is none.
     Nob_String_View title;
     Nob_String_View description;
-    bool            gnu;                // "--gnu" flag, integration test is run by gnu runner.
+    bool            gnu;                // "--gnu" flag, integration test is run only by gnu runner.
     bool            emit;               // "--emit" flag, integration test will emit code to .emit.txt file and will be compared against golden .emit.txt .
     Test_Meta_Programs meta_programs;   // "--meta=file.c" flags, names of meta programs from tests/meta/ runner enables.
 } Test_Record;
@@ -1511,11 +1525,14 @@ typedef struct {
 
 bool test_prepare_integration_entry(Nob_Walk_Entry entry);
 bool test_prepare_exec_entry(Nob_Walk_Entry entry);
-void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner);
+void test_execute_parse(Test_Record *r, Test_Runner runner, Nob_Cmd *cmd);
 void test_execute_exec(Test_Record *r, Nob_Cmd *cmd);
-void test_print_results(Test_Records *record, bool only_failed);
+int  test_results_name_width(const char *title, Test_Records *records, bool only_failed);
+void test_print_results(const char *title, Test_Records *records, bool only_failed, int name_width);
+int  test_record_compare(const void *a, const void *b);
 bool test_scan_record(Test_Record *r);
 const char *test_status_to_lit(Test_Status status);
+const char *test_runner_to_lit(Test_Runner runner);
 const char *test_kind_to_lit(Test_Kind kind);
 void test_print_json_records(FILE *f, Test_Records *records, bool *first);
 bool test_write_json(Test_Records *parse_records, Test_Records *exec_records, const char *path);
@@ -1525,7 +1542,7 @@ bool test_prepare_integration_entry(Nob_Walk_Entry entry) {
     if (entry.type == FILE_REGULAR && strcmp(entry.path + strlen(entry.path) - 2, ".c") == 0) {
         char *saved_path = arena_alloc(&arena_strings, strlen(entry.path) + 1);
         strcpy(saved_path, entry.path);
-        nob_da_append(records, ((Test_Record) { .kind = INTEGRATION, .path = saved_path, .status = PENDING }));
+        nob_da_append(records, ((Test_Record) { .kind = INTEGRATION, .path = saved_path }));
         nob_log(NOB_INFO, "test: added '%s' integration test.", entry.path);
     }
 
@@ -1537,19 +1554,19 @@ bool test_prepare_exec_entry(Nob_Walk_Entry entry) {
     if (entry.type == FILE_REGULAR && strcmp(entry.path + strlen(entry.path) - 2, ".c") == 0) {
         char *saved_path = arena_alloc(&arena_strings, strlen(entry.path) + 1);
         strcpy(saved_path, entry.path);
-        nob_da_append(records, ((Test_Record) { .kind = EXEC, .path = saved_path, .status = PENDING }));
+        nob_da_append(records, ((Test_Record) { .kind = EXEC, .path = saved_path, .results[RUNNER_GNU].status = NOT_RUN }));
         nob_log(NOB_INFO, "test: added '%s' exec test.", entry.path);
     }
 
     return true;
 }
 
-void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
+void test_execute_parse(Test_Record *r, Test_Runner runner, Nob_Cmd *cmd) {
     NOB_ASSERT(r->kind == INTEGRATION);
 
-    nob_log(NOB_INFO, "test: '%s':", r->path);
+    Test_Status *status = &r->results[runner].status;
 
-    
+    nob_log(NOB_INFO, "test: '%s' [%s]:", r->path, test_runner_to_lit(runner));
 
     // Running test.
     nob_log(NOB_INFO, "    : processing '%s'.", r->path);
@@ -1558,15 +1575,20 @@ void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
     CSTR_BUFFER_APPEND(stdout_path, BUILD_DIR PATH_SLASH);
     CSTR_BUFFER_APPEND(stdout_path, r->path);
     cut_file_extension(stdout_path);
+    if (runner == RUNNER_GNU) CSTR_BUFFER_APPEND(stdout_path, GNU_FILE_EXTENSION);
     CSTR_BUFFER_APPEND(stdout_path, STDOUT_TXT_FILE_EXTENSION);
 
     CSTR_BUFFER(emit_path, 128);
     CSTR_BUFFER_APPEND(emit_path, BUILD_DIR PATH_SLASH);
     CSTR_BUFFER_APPEND(emit_path, r->path);
     cut_file_extension(emit_path);
+    if (runner == RUNNER_GNU) CSTR_BUFFER_APPEND(emit_path, GNU_FILE_EXTENSION);
     CSTR_BUFFER_APPEND(emit_path, EMIT_TXT_FILE_EXTENSION);
 
-    nob_cmd_append(cmd, runner);
+    nob_cmd_append(cmd, runner == RUNNER_GNU 
+            ? BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH "gnu_runner" 
+            : BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH "runner"
+            );
     nob_cmd_append(cmd, r->path);   // 1st arg: path to test file.
     if (r->emit) {
         nob_cmd_append(cmd, "-o", emit_path);   // 2nd arg, optional: emit path.
@@ -1577,18 +1599,18 @@ void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
 
     Build_Proc proc = {0};
     if (!build_proc_spawn(&proc, cmd, stdout_path)) {
-        r->status = RUNTIME_FAIL;
+        *status = RUNTIME_FAIL;
         return;
     }
 
     switch (build_proc_wait(&proc, TEST_TIMEOUT_MS)) {
         case PROC_TIMEOUT:
-            nob_log(NOB_ERROR, "test: '%s' timed out after %d ms", r->path, TEST_TIMEOUT_MS);
-            r->status = TIMEOUT;
+            nob_log(NOB_ERROR, "test: '%s' [%s] timed out after %d ms", r->path, test_runner_to_lit(runner), TEST_TIMEOUT_MS);
+            *status = TIMEOUT;
             return;
         case PROC_FAIL:
-            nob_log(NOB_ERROR, "test: '%s' fail.", r->path);
-            r->status = RUNTIME_FAIL;
+            nob_log(NOB_ERROR, "test: '%s' [%s] fail.", r->path, test_runner_to_lit(runner));
+            *status = RUNTIME_FAIL;
             return;
         case PROC_OK:
             break;
@@ -1602,7 +1624,7 @@ void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
     
     if (!compare_files(expected_stdout_path, stdout_path)) {
         nob_log(NOB_ERROR, "test: unexpected stdout output.");
-        r->status = UNEXPECTED_OUTPUT;
+        *status = UNEXPECTED_OUTPUT;
         return;
     }
 
@@ -1614,17 +1636,19 @@ void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
 
         if (!compare_files(expected_emit_path, emit_path)) {
             nob_log(NOB_ERROR, "test: unexpected emit output.");
-            r->status = UNEXPECTED_OUTPUT;
+            *status = UNEXPECTED_OUTPUT;
             return;
         }
     }
 
-    r->status = SUCCESS;
-    nob_log(NOB_INFO, "test: '%s' ok.", r->path);
+    *status = SUCCESS;
+    nob_log(NOB_INFO, "test: '%s' [%s] ok.", r->path, test_runner_to_lit(runner));
 }
 
 void test_execute_exec(Test_Record *r, Nob_Cmd *cmd) {
     NOB_ASSERT(r->kind == EXEC);
+
+    Test_Status *status = &r->results[RUNNER_STD].status;
 
     nob_log(NOB_INFO, "test: '%s':", r->path);
 
@@ -1645,7 +1669,7 @@ void test_execute_exec(Test_Record *r, Nob_Cmd *cmd) {
     nob_cmd_append(cmd, BIN_DIR PATH_SLASH"libcnotes.a");
 
     if (!nob_cmd_run(cmd)) {
-        r->status = BUILD_FAIL;
+        *status = BUILD_FAIL;
         return;
     }
 
@@ -1659,18 +1683,18 @@ void test_execute_exec(Test_Record *r, Nob_Cmd *cmd) {
     nob_cmd_append(cmd, output_path_buffer);
     Build_Proc proc = {0};
     if (!build_proc_spawn(&proc, cmd, stdout_path)) {
-        r->status = RUNTIME_FAIL;
+        *status = RUNTIME_FAIL;
         return;
     }
 
     switch (build_proc_wait(&proc, TEST_TIMEOUT_MS)) {
     case PROC_TIMEOUT:
         nob_log(NOB_ERROR, "test: '%s' timed out after %d ms", output_path_buffer, TEST_TIMEOUT_MS);
-        r->status = TIMEOUT;
+        *status = TIMEOUT;
         return;
     case PROC_FAIL:
         nob_log(NOB_ERROR, "test: '%s' fail.", output_path_buffer);
-        r->status = RUNTIME_FAIL;
+        *status = RUNTIME_FAIL;
         return;
     case PROC_OK:
         nob_log(NOB_INFO, "test: '%s' ok.", output_path_buffer);
@@ -1686,45 +1710,99 @@ void test_execute_exec(Test_Record *r, Nob_Cmd *cmd) {
     
     if (!compare_files(expected_stdout_path, stdout_path)) {
         nob_log(NOB_ERROR, "test: unexpected output.");
-        r->status = UNEXPECTED_OUTPUT;
+        *status = UNEXPECTED_OUTPUT;
         return;
     }
 
-    r->status = SUCCESS;
+    *status = SUCCESS;
 }
 
-void test_print_results(Test_Records *records, bool only_failed) {
-    nob_da_foreach(Test_Record, r, records) {
-        if (r->status == EXCLUDED) continue;
-        if (r->status == SUCCESS && only_failed) continue;
+/**
+ * Prints one cell of the results table padded to `width`, status of the test run by one runner.
+ */
+void test_print_status(Test_Status status, int width) {
+    const char *color = "";
+    const char *label = "";
 
-        fprintf(stderr, "%64s : ", r->path);
-    
-        switch (r->status) {
-            case PENDING:
-                fprintf(stderr, "\033[1;33mIGNORED\033[0m       ");
-                break;
-            case BUILD_FAIL:
-                fprintf(stderr, "\033[1;31mBUILD FAIL\033[0m    ");
-                break;
-            case RUNTIME_FAIL:
-                fprintf(stderr, "\033[31mRUNTIME FAIL\033[0m    ");
-                break;
-            case UNEXPECTED_OUTPUT:
-                fprintf(stderr, "\033[31mUNEXPECTED OUTPUT\033[0m    ");
-                break;
-            case TIMEOUT:
-                fprintf(stderr, "\033[31mTIMEOUT\033[0m    ");
-                break;
-            case SUCCESS:
-                fprintf(stderr, "\033[1;32mSUCCESS\033[0m       ");
-                break;
-            case EXCLUDED:
-                NOB_UNREACHABLE("Unreachable test status.");
+    switch (status) {
+    case PENDING:           color = "\033[1;33m"; label = "IGNORED";           break;
+    case BUILD_FAIL:        color = "\033[1;31m"; label = "BUILD FAIL";        break;
+    case RUNTIME_FAIL:      color = "\033[31m";   label = "RUNTIME FAIL";      break;
+    case UNEXPECTED_OUTPUT: color = "\033[31m";   label = "UNEXPECTED OUTPUT"; break;
+    case TIMEOUT:           color = "\033[31m";   label = "TIMEOUT";           break;
+    case SUCCESS:           color = "\033[1;32m"; label = "SUCCESS";           break;
+    case NOT_RUN:           color = "\033[90m";   label = "-";                 break;
+    }
+
+    fprintf(stderr, "%s%-*s\033[0m", color, width, label);
+}
+
+/**
+ * RETURNS: `true` if every runner that ran the test succeeded.
+ */
+bool test_record_passed(const Test_Record *r) {
+    for (int runner = 0; runner < RUNNER_COUNT; runner++) {
+        Test_Status status = r->results[runner].status;
+        if (status != SUCCESS && status != NOT_RUN) return false;
+    }
+    return true;
+}
+
+/**
+ * RETURNS: Width of the name column, fitting `title` and names of the tests that would be printed.
+ */
+int test_results_name_width(const char *title, Test_Records *records, bool only_failed) {
+    int name_width = (int)strlen(title);
+    nob_da_foreach(Test_Record, r, records) {
+        if (r->excluded) continue;
+        if (only_failed && test_record_passed(r)) continue;
+
+        int length = (int)strlen(get_file_name(r->path));
+        if (length > name_width) name_width = length;
+    }
+    return name_width;
+}
+
+/**
+ * Orders test records by path, used to print results table in alphabetical order.
+ */
+int test_record_compare(const void *a, const void *b) {
+    return strcmp(((const Test_Record *)a)->path, ((const Test_Record *)b)->path);
+}
+
+/**
+ * Prints results table of `records` under `title`, one row per test and one status column per runner.
+ * If `only_failed` is set, only tests that failed by at least one runner are printed.
+ * Table is not printed if there are no rows.
+ */
+void test_print_results(const char *title, Test_Records *records, bool only_failed, int name_width) {
+    const int status_width = sizeof("UNEXPECTED OUTPUT") + 2;
+
+    bool any = false;
+    nob_da_foreach(Test_Record, r, records) {
+        if (r->excluded) continue;
+        if (only_failed && test_record_passed(r)) continue;
+        any = true;
+    }
+    if (!any) return;
+
+    fprintf(stderr, "    \033[1m%-*s", name_width, title);
+    for (int runner = 0; runner < RUNNER_COUNT; runner++) {
+        fprintf(stderr, "%-*s", status_width, test_runner_to_lit(runner));
+    }
+    fprintf(stderr, "\033[0m\n");
+
+    nob_da_foreach(Test_Record, r, records) {
+        if (r->excluded) continue;
+        if (only_failed && test_record_passed(r)) continue;
+
+        fprintf(stderr, "    %-*s", name_width, get_file_name(r->path));
+        for (int runner = 0; runner < RUNNER_COUNT; runner++) {
+            test_print_status(r->results[runner].status, status_width);
         }
-    
         fprintf(stderr, "\n");
     }
+    fprintf(stderr, "\n");
 }
 
 /**
@@ -1777,6 +1855,7 @@ bool test_scan_record(Test_Record *r) {
         switch (flag->kind) {
         case DOC_FLAG_GNU:
             r->gnu = true;
+            r->results[RUNNER_STD].status = NOT_RUN;
             break;
         case DOC_FLAG_EMIT:
             r->emit = true;
@@ -1810,7 +1889,16 @@ const char *test_status_to_lit(Test_Status status) {
     case UNEXPECTED_OUTPUT: return "unexpected_output";
     case TIMEOUT:           return "timeout";
     case SUCCESS:           return "success";
-    case EXCLUDED:          return "ignored";
+    case NOT_RUN:           return "not_run";
+    }
+    return "<UNKNOWN>";
+}
+
+const char *test_runner_to_lit(Test_Runner runner) {
+    switch (runner) {
+    case RUNNER_STD:   return "std";
+    case RUNNER_GNU:   return "gnu";
+    case RUNNER_COUNT: break;
     }
     return "<UNKNOWN>";
 }
@@ -1830,9 +1918,32 @@ void test_print_json_records(FILE *f, Test_Records *records, bool *first) {
 
         fputs("    { \"path\": ", f);
         doc_print_json_string(f, nob_sv_from_cstr(r->path));
+
+        // Overall status is the first failure among runners that ran the test, excluded test is ignored.
+        Test_Status status   = r->excluded ? PENDING : SUCCESS;
+        uint64_t    duration = 0;
+        for (int runner = 0; runner < RUNNER_COUNT && !r->excluded; runner++) {
+            Test_Result *result = &r->results[runner];
+            if (status == SUCCESS && result->status != SUCCESS && result->status != NOT_RUN) status = result->status;
+            duration += result->duration_ms;
+        }
+
         fprintf(f, ", \"kind\": \"%s\", \"status\": \"%s\", \"duration_ms\": %llu, \"gnu\": %s,\n",
-                test_kind_to_lit(r->kind), test_status_to_lit(r->status),
-                (unsigned long long)r->duration_ms, r->gnu ? "true" : "false");
+                test_kind_to_lit(r->kind), test_status_to_lit(status),
+                (unsigned long long)duration, r->gnu ? "true" : "false");
+
+        fputs("      \"runners\": {", f);
+        bool first_runner = true;
+        for (int runner = 0; runner < RUNNER_COUNT && !r->excluded; runner++) {
+            Test_Result *result = &r->results[runner];
+            if (result->status == NOT_RUN) continue;
+
+            fprintf(f, "%s \"%s\": { \"status\": \"%s\", \"duration_ms\": %llu }",
+                    first_runner ? "" : ",", test_runner_to_lit(runner),
+                    test_status_to_lit(result->status), (unsigned long long)result->duration_ms);
+            first_runner = false;
+        }
+        fputs(first_runner ? "},\n" : " },\n", f);
         fputs("      \"title\": ", f);
         doc_print_json_string(f, r->title);
         fputs(",\n      \"description\": ", f);
@@ -1842,13 +1953,18 @@ void test_print_json_records(FILE *f, Test_Records *records, bool *first) {
 }
 
 /**
- * Writes results of the test run as json, frontend shows them on its tests page:
+ * Writes results of the test run as json, frontend shows them on its tests page.
+ * Test "status" and "duration_ms" combine its runners, "runners" lists only runners that ran the test:
  * ```
  * {
  *   "generated": "2026-11-25T10:00:00Z",
  *   "commit":    "sha from GITHUB_SHA environment variable, empty when run locally",
  *   "tests": [
- *     { "path", "kind": "integration|exec", "status", "duration_ms", "gnu", "title", "description" }
+ *     {
+ *       "path", "kind": "integration|exec", "status", "duration_ms", "gnu",
+ *       "runners": { "std": { "status", "duration_ms" }, "gnu": { "status", "duration_ms" } },
+ *       "title", "description"
+ *     }
  *   ]
  * }
  * ```
@@ -2006,6 +2122,9 @@ int test_command(int *argc, char ***argv) {
     if (!nob_walk_dir(TESTS_DIR PATH_SLASH INTEGRATION_DIR, test_prepare_integration_entry, .data = &parse_records)) return 1;
     if (!nob_walk_dir(TESTS_DIR PATH_SLASH EXEC_DIR, test_prepare_exec_entry, .data = &exec_records)) return 1;
 
+    qsort(parse_records.items, parse_records.count, sizeof(Test_Record), test_record_compare);
+    qsort(exec_records.items, exec_records.count, sizeof(Test_Record), test_record_compare);
+
     // Using supplied test paths, reporting if test path not found.
     if (*argc != 0) {
         int    len   = *argc;
@@ -2013,14 +2132,14 @@ int test_command(int *argc, char ***argv) {
         const char *name;
 
         nob_da_foreach(Test_Record, r, &parse_records) {
-            r->status = EXCLUDED;
+            r->excluded = true;
             name = get_file_name(r->path);
             
             for (int j = 0; j < len; j++) {
                 if (names[j] == NULL) continue;
                 
                 if (strcmp(names[j], name) == 0) {
-                    r->status = PENDING;
+                    r->excluded = false;
                     names[j]  = NULL;
                     continue;
                 }
@@ -2028,14 +2147,14 @@ int test_command(int *argc, char ***argv) {
         }
 
         nob_da_foreach(Test_Record, r, &exec_records) {
-            r->status = EXCLUDED;
+            r->excluded = true;
             name = get_file_name(r->path);
 
             for (int j = 0; j < len; j++) {
                 if (names[j] == NULL) continue;
 
                 if (strcmp(names[j], name) == 0) {
-                    r->status = PENDING;
+                    r->excluded = false;
                     names[j]  = NULL;
                     continue;
                 }
@@ -2091,56 +2210,72 @@ int test_command(int *argc, char ***argv) {
     nob_da_free(meta_sources);
 
     // Executing tests, test with unreadable doc comment is not run and stays ignored.
-    int failed = 0;
-    int excluded = 0;
-
+    // Integration tests are run by every runner, except "--gnu" tests that are run only by gnu runner.
     nob_da_foreach(Test_Record, r, &parse_records) {
-        if (r->status == EXCLUDED) {
-            excluded++;
-            continue;
+        if (!r->excluded) r->unreadable = !test_scan_record(r);
+    }
+
+    for (int runner = 0; runner < RUNNER_COUNT; runner++) {
+        nob_da_foreach(Test_Record, r, &parse_records) {
+            if (r->excluded || r->unreadable || r->results[runner].status == NOT_RUN) continue;
+
+            uint64_t start = nob_nanos_since_unspecified_epoch();
+            test_execute_parse(r, runner, &cmd);
+            r->results[runner].duration_ms = (nob_nanos_since_unspecified_epoch() - start) / (NOB_NANOS_PER_SEC / 1000);
         }
-
-        uint64_t start = nob_nanos_since_unspecified_epoch();
-
-        if (test_scan_record(r)) {
-            test_execute_parse(r, &cmd, r->gnu 
-                    ? BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH"gnu_runner" 
-                    : BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH"runner"
-                    );
-        }
-
-        r->duration_ms = (nob_nanos_since_unspecified_epoch() - start) / (NOB_NANOS_PER_SEC / 1000);
-        if (r->status != SUCCESS) failed += 1;
     }
 
     nob_da_foreach(Test_Record, r, &exec_records) {
-        if (r->status == EXCLUDED) {
-            excluded++;
-            continue;
-        }
+        if (r->excluded) continue;
 
         uint64_t start = nob_nanos_since_unspecified_epoch();
-
         if (test_scan_record(r)) {
             test_execute_exec(r, &cmd);
         }
-
-        r->duration_ms = (nob_nanos_since_unspecified_epoch() - start) / (NOB_NANOS_PER_SEC / 1000);
-        if (r->status != SUCCESS) failed += 1;
+        r->results[RUNNER_STD].duration_ms = (nob_nanos_since_unspecified_epoch() - start) / (NOB_NANOS_PER_SEC / 1000);
     }
 
-    // Showing test results
-    fprintf(stderr, "\n");
-    test_print_results(&parse_records, failed > 0);
-    test_print_results(&exec_records, failed > 0);
-    fprintf(stderr, "\n");
-    
-    int64_t total = parse_records.count + exec_records.count - excluded;
-    if (failed > 0) {
-        nob_log(NOB_ERROR, "test: total [%"PRIu64"/%"PRIu64"] passed.", total - failed, total);
-    } else {
-        nob_log(NOB_INFO, "test: total [%"PRIu64"/%"PRIu64"] passed.", total - failed, total);
+    // Counting runs, every runner that ran a test is one run.
+    uint64_t passed[RUNNER_COUNT] = {0};
+    uint64_t total[RUNNER_COUNT]  = {0};
+    bool     failed = false;
+
+    Test_Records *all_records[] = { &parse_records, &exec_records };
+    for (size_t k = 0; k < NOB_ARRAY_LEN(all_records); k++) {
+        nob_da_foreach(Test_Record, r, all_records[k]) {
+            if (r->excluded) continue;
+            if (!test_record_passed(r)) failed = true;
+
+            for (int runner = 0; runner < RUNNER_COUNT; runner++) {
+                if (r->results[runner].status == NOT_RUN) continue;
+                total[runner]  += 1;
+                passed[runner] += r->results[runner].status == SUCCESS;
+            }
+        }
     }
+
+    // Showing test results, if any test failed only failed tests are shown.
+    fprintf(stderr, "\n");
+    int name_width       = test_results_name_width(INTEGRATION_DIR, &parse_records, failed);
+    int exec_name_width  = test_results_name_width(EXEC_DIR, &exec_records, failed);
+    if (exec_name_width > name_width) name_width = exec_name_width;
+    name_width += 4;
+
+    test_print_results(INTEGRATION_DIR, &parse_records, failed, name_width);
+    test_print_results(EXEC_DIR, &exec_records, failed, name_width);
+
+    uint64_t all_passed = 0;
+    uint64_t all_total  = 0;
+    Nob_String_Builder per_runner = {0};
+    for (int runner = 0; runner < RUNNER_COUNT; runner++) {
+        all_passed += passed[runner];
+        all_total  += total[runner];
+        nob_sb_appendf(&per_runner, "%s%s [%"PRIu64"/%"PRIu64"]", runner == 0 ? "" : ", ", test_runner_to_lit(runner), passed[runner], total[runner]);
+    }
+    nob_sb_append_null(&per_runner);
+
+    nob_log(failed ? NOB_ERROR : NOB_INFO, "test: total [%"PRIu64"/%"PRIu64"] passed, %s.", all_passed, all_total, per_runner.items);
+    nob_sb_free(per_runner);
 
     // Results for the tests page of the documentation site.
     if (!nob_mkdir_if_not_exists(DOC_DIR)) return 1;
@@ -2150,7 +2285,7 @@ int test_command(int *argc, char ***argv) {
     NOB_FREE(cmd.items);
     arena_free(&arena_strings);
 
-    return failed > 0;
+    return failed;
 }
 
 // int record_command(int *argc, char ***argv) {

@@ -1,7 +1,6 @@
 /**
  * TEST: Parsing of struct forward declarations, and completions.
  */
-
 struct point *p1;
 
 struct point {

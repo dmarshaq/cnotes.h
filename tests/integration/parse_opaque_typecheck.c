@@ -14,22 +14,22 @@
  * assignment with opaque on either side. Initializers: opaque initializer values, positional,
  * member, array, range and nested designators on opaque type, opaque compound literal, opaque
  * values in struct and array initializers.
+ *
+ * AI: Generated.
  */
-// AI: Generated.
 struct Opaque_Test { int x; };
 struct Opaque_Test opaque_test_struct;
 int *opaque_test_ptr;
 int opaque_test_arr[4];
 
-/* --- sizeof of opaque isn't a constant, array becomes VLA-like ------- */
+// Sizeof of opaque isn't a constant, array becomes VLA-like.
 void test_opaque_sizeof(void) {
     char buffer[sizeof(__builtin_va_list)];
-    unsigned long size = sizeof(__builtin_va_list) + sizeof __builtin_opaque_value;
+    unsigned long size = sizeof(__builtin_va_list) + sizeof __builtin_opaque_value; // --diagnose unknown-builtin
     (void)buffer;
     (void)size;
 }
 
-/* --- binary ---------------------------------------------------------- */
 void test_opaque_binary(int i, double d) {
     int *p = opaque_test_ptr;
     long diff;
@@ -60,7 +60,6 @@ void test_opaque_binary(int i, double d) {
     (void)diff;
 }
 
-/* --- access ---------------------------------------------------------- */
 void test_opaque_access(void) {
     int i;
     i = __builtin_opaque_value.member;
@@ -73,10 +72,9 @@ void test_opaque_access(void) {
     (void)i;
 }
 
-/* --- call ------------------------------------------------------------ */
 int test_opaque_call(int i) {
     __builtin_va_list v;
-    i = __builtin_opaque_function();
+    i = __builtin_opaque_function(); // --diagnose unknown-builtin
     i = __builtin_opaque_function(i, &i, opaque_test_ptr, 1.5, "text");
     i = __builtin_opaque_function(__builtin_opaque_function(i));
     i = (*__builtin_opaque_function)(i);
@@ -85,7 +83,6 @@ int test_opaque_call(int i) {
     return __builtin_opaque_function(i) + 1;
 }
 
-/* --- unary and postfix ----------------------------------------------- */
 void test_opaque_unary(void) {
     __builtin_va_list v;
     int i;
@@ -104,7 +101,6 @@ void test_opaque_unary(void) {
     (void)p;
 }
 
-/* --- cast ------------------------------------------------------------ */
 void test_opaque_cast(void) {
     __builtin_va_list v;
     int i = (int)__builtin_opaque_value;
@@ -116,7 +112,6 @@ void test_opaque_cast(void) {
     (void)d;
 }
 
-/* --- ternary --------------------------------------------------------- */
 void test_opaque_ternary(int c) {
     int *p = opaque_test_ptr;
     struct Opaque_Test s = opaque_test_struct;
@@ -130,7 +125,6 @@ void test_opaque_ternary(int c) {
     (void)i;
 }
 
-/* --- assignment ------------------------------------------------------ */
 void test_opaque_assignment(int i, double d) {
     __builtin_va_list v;
     int *p = opaque_test_ptr;
@@ -152,7 +146,7 @@ void test_opaque_assignment(int i, double d) {
     (void)s;
 }
 
-/* --- initializers and designators ------------------------------------ */
+// Initializers and designators
 struct Opaque_Test opaque_test_designated = { .x = __builtin_opaque_value };
 void test_opaque_initializers(int i) {
     __builtin_va_list a = __builtin_opaque_value;

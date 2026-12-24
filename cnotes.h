@@ -1,4 +1,4 @@
-/*  cnotes - v0.4.0 - MIT License - https://github.com/dmarshaq/cnotes.h
+/*  cnotes - v0.4.0 - MIT License - https://github.com/dmarshaq/cnotes.hannotation);
 
     A header-only library for building C meta programs, static analysis tools, 
     and source transformation pipelines - operating directly on pre-processed .i files.
@@ -168,6 +168,10 @@
 #define CN_ARRAY_GET(array, index) \
     (CN_ASSERT((size_t)index < CN_ARRAY_LENGTH(array)), array[(size_t)index])
 
+#define CN_INFO     0
+#define CN_WARNING  1
+#define CN_ERROR    2 
+
 /**
  * ============================================
  * SECTION: Logging
@@ -180,9 +184,9 @@
  * SINCE: 0.3.0 
  */
 typedef enum {
-    CN_INFO,
-    CN_WARNING,
-    CN_ERROR,
+    CN_LOG_INFO    = CN_INFO,
+    CN_LOG_WARNING = CN_WARNING,
+    CN_LOG_ERROR   = CN_ERROR,
     CN_NO_LOGS,
 } Cn_Log_Level;
 
@@ -229,6 +233,16 @@ CNDEF Cn_Log_Handler cn_null_log_handler;
  * SINCE: 0.3.0
  */
 CNDEF void cn_log(Cn_Log_Level level, const char *format, ...);
+
+/**
+ * Logs specified message as an error and aborts the program, flushing `stdout` and `stderr`.
+ *
+ * Message goes through `cn_log_handler`, so if error messages are filtered it won't be visible,
+ * but the program will still get aborted.
+ *
+ * SINCE: 0.4.0
+ */
+CNDEF void cn_panic(const char *format, ...);
 
 /**
  * ============================================
@@ -1712,7 +1726,6 @@ CNDEF void cn__hash_set_free(Cn_Hash_Set_Header *header);
  * SECTION: Source & Location
  * ============================================
  */
-
 /**
  * Struct definition that reprsents source location, 
  * storing full information about source and offsets.
@@ -1731,14 +1744,12 @@ typedef struct {
  * Struct definition that represents file location, 
  * storing `file:line:col:` values.
  *
- * Used to track file location for the diagnostics.
- *
  * SINCE: 0.3.0
  */
 typedef struct {
     Cn_String file;
-    int64_t line;
-    int64_t column;
+    int64_t   line;
+    int64_t   column;
 } Cn_Location;
 
 /**
@@ -1995,16 +2006,16 @@ typedef struct {
  * SINCE: 0.3.0
  */
 typedef struct {
-    int64_t cursor;
-    int64_t bol;
-    int64_t line;
-    Cn_String file;
-    Cn_String content;
-    int64_t head_idx;
-    int64_t tail_idx;
-    int64_t current_idx;
-    Cn_Token queue[CN_LEXER_QUEUE_COUNT];
-    Cn_Lexer_Blacklist blacklist;
+    int64_t             cursor;
+    int64_t             bol;
+    int64_t             line;
+    Cn_String           file;
+    Cn_String           content;
+    int64_t             head_idx;
+    int64_t             tail_idx;
+    int64_t             current_idx;
+    Cn_Token            queue[CN_LEXER_QUEUE_COUNT];
+    Cn_Lexer_Blacklist  blacklist;
 } Cn_Lexer;
 
 /**
@@ -2101,9 +2112,9 @@ CNDEF void cn_lexer_log_tokens(Cn_Lexer *lexer, int64_t n);
 CNDEF bool cn_lexer_changed(Cn_Lexer *lexer, Cn_Lexer *saved);
 
 /**
- * Gets name of the token `type`, used in messages.
+ * Gets name of the token `kind`, used in messages.
  *
- * RETURNS: Static string of the token type.
+ * RETURNS: Static string of the token kind.
  *
  * SINCE: 0.3.0
  */
@@ -4526,12 +4537,48 @@ CNDEF int cn_get_expression_precedence(void *expression);
  */
 
 /**
- * Enum for each possible diagnostic code.
+ * Id for each one of the cnotes diagnostic groups.
  *
- * SINCE: 0.3.0
+ * SINCE: 0.4.0
  */
 typedef enum {
-    CN_DC_ZERO = 0,
+    CN_DG_NONE             = 0,
+    CN_DG_UNKNOWN_BUILTIN,
+    CN__DG_COUNT,
+} Cn_Diagnostic_Group_Id;
+
+/**
+ * Diagnostic group, each diagnostic has one, and if 
+ * group is `soft` it can be turned off.
+ *
+ * SINCE: 0.4.0
+ */
+typedef struct {
+    Cn_String name;
+    bool      disabled;
+} Cn_Diagnostic_Group;
+
+/**
+ * Disables specific diagnostic group.
+ *
+ * Diagnostics from that group won't be emitted.
+ *
+ * SINCE: 0.4.0
+ */
+CNDEF void cn_diagnostic_disable_group(Cn_Diagnostic_Group_Id group);
+
+/**
+ * Enum for each possible library diagnostic.
+ *
+ * Usually each diagnostic call gets unique entry.
+ *
+ * SINCE: 0.4.0
+ */
+typedef enum {
+    CN__DC_ZERO,
+
+
+    // Old list, deprecated
     CN_DC_DUPLICATE_TYPE_SPECIFIER,
     CN_DC_EXPECTED_TOKEN,
     CN_DC_EXPECTED_EXPRESSION,
@@ -4552,21 +4599,43 @@ typedef enum {
     CN_DC_EXPECTED_AST_NODE,
     CN_DC_UNEXPECTED_FUNCTION,
     CN_DC_ILLEGAL_ATTRIBUTE,
-    CN_DC_UNKNOWN_BUILTIN,
     CN_DC_STATIC_ASSERTION_FAILED,
     CN_DC_MISSING_DECLARATOR,
     CN_DC_INVALID_DESIGNATOR,
     CN_DC_INVALID_FAM,
     CN_DC_INVALID_LITERAL,
+
+    // New list.
+    CN_DC_UNKNOWN_BUILTIN,
+    CN_DC_STRUCT_REDEFINITION,
+    CN_DC_BINDING_KIND_MISMATCH,
     CN__DC_COUNT,
+} Cn_Diagnostic_Code_Id;
+
+/**
+ * Represents single diagnostic code, each diagnostic call gets one.
+ *
+ * If specified group id is not `0`, and is disabled, diagnostic will
+ * be ignored.
+ *
+ * SINCE: 0.4.0
+ */
+typedef struct {
+    Cn_String              name;
+    Cn_Diagnostic_Group_Id group;
 } Cn_Diagnostic_Code;
 
 /**
- * Array that maps `Cn_Diagnostic_Code` to diagnostic code messages.
+ * Struct that represents domain of for diagnostic codes.
+ * Each diagnostic code is used as index inside specific domain.
  *
- * SINCE: 0.3.0
+ * SINCE: 0.4.0
  */
-extern const Cn_String CN_DIAGNOSTIC_CODES[CN__DC_COUNT];
+typedef struct {
+    const char      *name;
+    const Cn_Diagnostic_Code *codes;
+    int64_t                   codes_length;
+} Cn_Diagnostic_Domain;
 
 /**
  * Enum for diagnostic level that is given to each diagnostic message. 
@@ -4574,9 +4643,9 @@ extern const Cn_String CN_DIAGNOSTIC_CODES[CN__DC_COUNT];
  * SINCE: 0.3.0
  */
 typedef enum {
-    CN_DIAGNOSTIC_INFO    = 0,
-    CN_DIAGNOSTIC_WARNING = 1,
-    CN_DIAGNOSTIC_ERROR   = 2,
+    CN_DIAGNOSTIC_INFO    = CN_INFO,
+    CN_DIAGNOSTIC_WARNING = CN_WARNING,
+    CN_DIAGNOSTIC_ERROR   = CN_ERROR,
 } Cn_Diagnostic_Level;
 
 /**
@@ -4595,16 +4664,66 @@ extern Cn_Diagnostic_Level cn_diagnostic_min_level;
  * SINCE: 0.3.0
  */
 typedef struct {
-    int64_t offset;
-    int64_t length;
+    int64_t   offset;
+    int64_t   length;
+    Cn_String remark;
 } Cn_Diagnostic_Annotation;
+
+/**
+ * Represents diagnostic's span box.
+ *
+ * SINCE: 0.4.0
+ */
+typedef struct {
+    int64_t                   line; // Line number of the first line in the span.
+    Cn_String                 text;
+    Cn_Diagnostic_Annotation *annotations;
+    size_t                    annotations_length;
+} Cn_Diagnostic_Span;
+
+/**
+ * Forward declaration of attached note to the diagnostic.
+ *
+ * SINCE: 0.4.0
+ */
+typedef struct cn_diagnostic_note Cn_Diagnostic_Note;
+
+/**
+ * Attached note to the diagnostic.
+ * 
+ * Does contain things as regular diagnositc except for the domain, code and level.
+ *
+ * SINCE: 0.4.0
+ */
+struct cn_diagnostic_note {
+    Cn_Location         loc;
+    Cn_String           message;
+    Cn_Diagnostic_Span  span;
+    Cn_Diagnostic_Note *next;
+};
+
+/**
+ * Diagnostic struct, contains everything a proper diagnostic needs.
+ *
+ * SINCE: 0.4.0
+ */
+typedef struct {
+    Cn_Diagnostic_Level level;
+    Cn_Location         loc;
+    const char         *domain;
+    Cn_String           code;
+    Cn_String           group;
+    Cn_String           message;
+    Cn_Diagnostic_Span  span;
+    Cn_Diagnostic_Note *note;
+} Cn_Diagnostic;
 
 /**
  * Type definition of diagnostic handler, `cn_diagnostic_handler` is declared with this type.
  *
  * SINCE: 0.3.0
  */
-typedef void (Cn_Diagnostic_Handler)(Cn_Diagnostic_Level level, Cn_Location *loc, Cn_Diagnostic_Code code, Cn_String span, Cn_Diagnostic_Annotation annotations[], size_t annotations_length, const char *format, va_list args);
+typedef void (Cn_Diagnostic_Handler)(Cn_Diagnostic *diagnostic);
 
 /**
  * Current diagnostic handler, set to `cn_default_diagnostic_handler` by default.
@@ -4627,6 +4746,7 @@ CNDEF Cn_Diagnostic_Handler cn_default_diagnostic_handler;
  */
 CNDEF Cn_Diagnostic_Handler cn_null_diagnostic_handler;
 
+
 /**
  * Passes formatted diagnostic message to the current diagnostic handler.
  *
@@ -4634,15 +4754,87 @@ CNDEF Cn_Diagnostic_Handler cn_null_diagnostic_handler;
  *
  * SINCE: 0.3.0
  */
-CNDEF void cn_diagnostic_src(Cn_Diagnostic_Level level, Cn_Location *loc, Cn_Source *src, Cn_Diagnostic_Code code, const char *format, ...);
+[[deprecated("No longer used is being replaced by `cn_diagnostic`.")]]
+CNDEF void cn_diagnostic_src(Cn_Diagnostic_Level level, Cn_Location *loc, Cn_Source *src, Cn_Diagnostic_Code_Id code, const char *format, ...);
 
 /**
  * Reports diagnostic using current diagnostic handler per node.
  *
  * SINCE: 0.3.0
  */
-CNDEF void cn_diagnostic_node(Cn_Diagnostic_Level level, void *node, Cn_Diagnostic_Code code, const char *format, ...);
+[[deprecated("No longer used is being replaced by `cn_diagnostic`.")]]
+CNDEF void cn_diagnostic_node(Cn_Diagnostic_Level level, void *node, Cn_Diagnostic_Code_Id code, const char *format, ...);
 
+
+/**
+ * Starts building new diagnostic with formatted message, it becomes the current diagnostic.
+ *
+ * Diagnostic is built by builder functions called between `cn_diagnostic_begin` and `cn_diagnostic_end`,
+ * they always work on the current diagnostic.
+ *
+ * IMPORTANT: Only one diagnostic can be built at a time, starting new one before `cn_diagnostic_end` 
+ * is an error. Diagnostic and everything built in it is valid only until `cn_diagnostic_end` finishes.
+ *
+ * RETURNS: `true` if diagnostic is started, `false` if it is silenced, then nothing 
+ * is built and `cn_diagnostic_end` must not be called.
+ *
+ * SINCE: 0.4.0
+ */
+CNDEF bool cn_diagnostic_begin(Cn_Location loc, Cn_Diagnostic_Level level, Cn_Diagnostic_Domain *domain, Cn_Diagnostic_Code_Id code, const char *format, ...);
+
+/**
+ * Sends the current diagnostic to `cn_diagnostic_handler` and frees everything built in it once finished.
+ *
+ * IMPORTANT: Must be called once for every `cn_diagnostic_begin` that returned `true`.
+ *
+ * SINCE: 0.4.0
+ */
+CNDEF void cn_diagnostic_end(void);
+
+/**
+ * Builds diagnostic in the statement or block that follows, 
+ * `cn_diagnostic_end` is called after it automatically.
+ *
+ * Takes the same arguments as `cn_diagnostic_begin`, block is skipped if diagnostic is silenced.
+ *
+ * IMPORTANT: Block must not be left by `break`, `return` or `goto`, 
+ * it skips `cn_diagnostic_end` and leaves diagnostic unfinished.
+ * Macro is a `for` loop, so `break` inside the block leaves the block, not an outer loop or `switch`.
+ *
+ * SINCE: 0.4.0
+ */
+#define cn_diagnostic(location, level, domain, code, ...) \
+    for (bool cn__diagnostic_open = cn_diagnostic_begin((location), (level), (domain), (code), __VA_ARGS__); \
+         cn__diagnostic_open; \
+         cn__diagnostic_open = (cn_diagnostic_end(), false))
+
+/**
+ * Attaches span to the most recent part of diagnostic.
+ *
+ * SINCE: 0.4.0
+ */
+CNDEF void cn_diagnostic_span(Cn_Source source, int64_t src_line);
+
+/**
+ * Highlights the source of `node` with formatted remark, in the snippet of the most recent part
+ * of the current diagnostic: the last attached note, or the diagnostic itself if there is no note.
+ *
+ * PARAM format: Remark of the highlight, `""` empty string for a highlight without remark.
+ *
+ * IMPORTANT: Highlighted source must be inside the `span` it is added to.
+ *
+ * SINCE: 0.4.0
+ */
+CNDEF void cn_diagnostic_annotate(Cn_Source src, const char *format, ...);
+
+/**
+ * Attaches note with formatted message and no location to the current diagnostic.
+ *
+ * NOTE: Note becomes the most recent part of the diagnostic, it has no snippet, so it can't be annotated.
+ *
+ * SINCE: 0.4.0
+ */
+CNDEF void cn_diagnostic_note(Cn_Location loc, const char *format, ...);
 
 /**
  * ============================================
@@ -4755,6 +4947,15 @@ typedef struct {
  * SINCE: 0.3.0
  */
 #define cn_binding_get(idx)    (cn__tu_data->binding_list + (idx))
+
+/**
+ * Gets name of the binding `kind`, used in messages.
+ *
+ * RETURNS: Static string of the binding kind.
+ *
+ * SINCE: 0.4.0
+ */
+CNDEF const char *cn_binding_kind_name(Cn_Binding_Kind kind);
 
 /**
  * Adds `binding` to the binding list, and puts its index into `binding_table` under its name.
@@ -4910,6 +5111,7 @@ typedef enum {
  *      Set to `true` if AST modifications occured.
  *
  * PARAM first: 
+ *      
  *      Is `true` if and only if this is the first call of this specific hook.
  *
  * NOTE: The reason why `node_ptr` is `Cn_Ast_Node **` is because the hook
@@ -4936,7 +5138,7 @@ typedef Cn_Hook_Response (Cn_Hook_Ast_Parsed)(Cn_Ast_Node **node_ptr, bool *ast_
 typedef Cn_Hook_Response (Cn_Hook_Tu_Start)(Cn_Ast_Node **null_ptr);
 
 /**
- * Meta programming hook that is called right after parsing of translation unit ends.
+ * Meta-programming hook that is called right after parsing of translation unit ends.
  *
  * Exaclty the same as `Cn_Hook_Tu_Start`, it guarantees that given `*null_ptr == NULL` is `true`.
  * Difference is that it allows appending of AST into translation unit instead of prepending, 
@@ -4950,14 +5152,47 @@ typedef Cn_Hook_Response (Cn_Hook_Tu_Start)(Cn_Ast_Node **null_ptr);
 typedef Cn_Hook_Response (Cn_Hook_Tu_End)(Cn_Ast_Node **null_ptr);
 
 /**
+ * Lexing hook, called right after new token was lexed right before it is enqueued in the lexer.
+ *
+ * Lexing can go far ahead of the parsing, this hook is called on the most fresh token,
+ * just before it is put into lexer stream. If hook returns error response, library will error
+ * and panic, aborting the process.
+ *
+ * NOTE: As of right not this hook is purely to introspect tokens, so copy of an actual token
+ * is returned.
+ *
+ * SINCE: 0.4.0
+ */
+typedef Cn_Hook_Response (Cn_Hook_Lex_Token)(Cn_Token token);
+
+/**
+ * Diagnostic hook, is called right after new diagnostic was emitted.
+ *
+ * It is called step before diagnostic is sent to the diagnostic handler,
+ * so any hook can intrsopect and change the contents, the life time of the
+ * memory used by diagnostic is limited till the end of diagnostic handler.
+ * See `cn_diagnostic_end` for more info.
+ *
+ * PARAM silence_diagnostic [out]: 
+ *
+ *      Set to `true` if you want to keep diagnostic from getting into diagnostic
+ *      handler and to keep it from affecting the global state.
+ *
+ * SINCE: 0.4.0
+ */
+typedef Cn_Hook_Response (Cn_Hook_Diagnostic)(Cn_Diagnostic *diagnostic, bool *silence_diagnostic);
+
+/**
  * Struct of dynamic arrays of hooks.
  *
  * SINCE: 0.3.0
  */
 typedef struct {
-    Cn_Hook_Ast_Parsed         **ast_parsed_hooks;
-    Cn_Hook_Tu_Start           **tu_start_hooks;
-    Cn_Hook_Tu_End             **tu_end_hooks;  
+    Cn_Hook_Ast_Parsed **ast_parsed_hooks;
+    Cn_Hook_Tu_Start   **tu_start_hooks;
+    Cn_Hook_Tu_End     **tu_end_hooks;  
+    Cn_Hook_Lex_Token  **lex_token_hooks;
+    Cn_Hook_Diagnostic **diagnostic_hooks;
 } Cn_Hooks;
 
 /**
@@ -4989,7 +5224,6 @@ typedef bool (Cn_Extension)(Cn_Hooks *);
 #define cn_extension_register(...) cn__extension_register((Cn_Extension *[]) { __VA_ARGS__ }, sizeof((Cn_Extension *[]) { __VA_ARGS__ }) / sizeof(Cn_Extension *))
 
 CNDEF bool cn__extension_register(Cn_Extension *extensions[], int64_t length);
-
 
 /**
  * ============================================
@@ -7503,16 +7737,24 @@ CNDEF Cn_String cn__tu_emit_and_rollback(Cn_Ast_Node *node, Cn_Tu_Saved *state);
 /**
  * Flags that can be passed to `cn_tu_init` to enable or disable some behaviour.
  *
- * SINCE: 0.3.0
+ * MEMBER CN_TU_NO_CODE_OUTPUT: Disables emittion of AST back into C code after
+ * processing translation unit.
+ *
+ * MEMBER CN_TU_LEXER_IGNORE_ERRORS: Makes lexer ignore diangostic errors, meaning 
+ * it won't stop lexing even if parsing completely stops, 
+ * lexer will finish till EOF is reached.
+ *
+ * MEMBER CN_TU_PRINT_TOKENS: Creates a separate instance of lexer that goes through
+ * source code and logs each token, uses `cn_lexer_print_tokens` underneath.
+ * Keep in mind while that happens all lexing hooks will execute as usual.
+ *
+ * SINCE: 0.4.0
  */
 typedef enum {
-    CN_TU_PRINT_SOURCE   = 0x1,
-    CN_TU_PRINT_TOKENS   = 0x2,
-    CN_TU_PRINT_AST      = 0x4,
-    CN_TU_PRINT_TYPES    = 0x8,
-    CN_TU_PRINT_BINDINGS = 0x10,
-    CN_TU_NO_CODE_OUTPUT = 0x20,
-    CN__TU_OPT_SOURCE    = 0x40,
+    CN_TU_NO_CODE_OUTPUT        = 0x1,
+    CN_TU_LEXER_IGNORE_ERRORS   = 0x2,
+    CN_TU_PRINT_TOKENS          = 0x4,
+    CN__TU_OPT_SOURCE           = 0x8,
 } Cn_Tu_Flags;
 
 /**
@@ -7615,7 +7857,7 @@ CNDEF void cn_tu_log_bindings(Cn_Translation_Unit *tu);
  * IMPLEMENTATION SECTION: Logging
  * ============================================
  */
-Cn_Log_Level cn_log_min_level = CN_INFO;
+Cn_Log_Level cn_log_min_level = CN_LOG_INFO;
 
 Cn_Log_Handler *cn_log_handler = &cn_default_log_handler;
 
@@ -7625,13 +7867,13 @@ CNDEF void cn_default_log_handler(Cn_Log_Level level, const char *format, va_lis
         return;
 
     switch (level) {
-        case CN_INFO:
+        case CN_LOG_INFO:
             fprintf(stderr, CN_ANSI_BRIGHT_BLUE"[INFO]" CN_ANSI_RESET " ");
             break;
-        case CN_WARNING:
+        case CN_LOG_WARNING:
             fprintf(stderr, CN_ANSI_YELLOW"[WARNING]" CN_ANSI_RESET " ");
             break;
-        case CN_ERROR:
+        case CN_LOG_ERROR:
             fprintf(stderr, CN_ANSI_BRIGHT_RED"[ERROR]" CN_ANSI_RESET " ");
             break;
         case CN_NO_LOGS: 
@@ -7655,6 +7897,17 @@ CNDEF void cn_log(Cn_Log_Level level, const char *format, ...) {
     va_start(args, format);
     cn_log_handler(level, format, args);
     va_end(args);
+}
+
+CNDEF _Noreturn void cn_panic(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    cn_log_handler(CN_ERROR, format, args);
+    va_end(args);
+
+    fflush(stdout);
+    fflush(stderr);
+    abort();
 }
 
 /**
@@ -8040,7 +8293,7 @@ CNDEF Cn_String_Builder cn__sb_make(int64_t initial_capacity) {
     char *data = CN_REALLOC(NULL, initial_capacity);
 
     if (data == NULL){
-        cn_log(CN_ERROR, "Couldn't allocate memory of size: %lld bytes, for the string builder.", initial_capacity);
+        cn_log(CN_LOG_ERROR, "Couldn't allocate memory of size: %lld bytes, for the string builder.", initial_capacity);
         return (Cn_String_Builder) {0};
     }
 
@@ -8185,7 +8438,7 @@ CNDEF Cn_Arena cn_arena_make(size_t capacity) {
     void *mem = realloc(NULL, capacity);
 
     if (mem == NULL) {
-        cn_log(CN_ERROR, "Couldn't malloc %zu bytes of memory for the arena.", capacity);
+        cn_log(CN_LOG_ERROR, "Couldn't malloc %zu bytes of memory for the arena.", capacity);
         return (Cn_Arena) {0};
     }
 
@@ -8204,7 +8457,7 @@ CNDEF void *cn_arena_alloc(Cn_Arena *arena, size_t size) {
     arena->ptr += size;
 
     if (arena->ptr > arena->allocation + arena->capacity) {
-        cn_log(CN_ERROR, "Couldn't allocate %zu bytes of memory from the arena, this allocation exceeded arena's capacity.", size);
+        cn_log(CN_LOG_ERROR, "Couldn't allocate %zu bytes of memory from the arena, this allocation exceeded arena's capacity.", size);
         return NULL;
     }
 
@@ -8219,7 +8472,7 @@ CNDEF void *cn_arena_realloc(Cn_Arena *arena, void *mem, size_t new_size) {
 CNDEF void cn_arena_free(Cn_Arena *arena, void *mem) {
     CN_UNUSED(arena);
     CN_UNUSED(mem);
-    cn_log(CN_WARNING, "Coudln't free memory in arena, arena doesn't implement free mechanism, use free_all instead, or destroy arena completely.");
+    cn_log(CN_LOG_WARNING, "Coudln't free memory in arena, arena doesn't implement free mechanism, use free_all instead, or destroy arena completely.");
 }
 
 CNDEF void cn_arena_free_all(Cn_Arena *arena) {
@@ -8265,7 +8518,7 @@ CNDEF void *cn_chained_arena_alloc(Cn_Chained_Arena *arena, size_t size) {
             size_t capacity = size > arena->block_capacity ? size : arena->block_capacity;
 
             if (capacity > arena->block_capacity) {
-                cn_log(CN_WARNING, "Oversized allocation of %zu bytes in chained arena of %zu bytes block capacity, block of %zu bytes was allocated to hold it.", size, arena->block_capacity, capacity);
+                cn_log(CN_LOG_WARNING, "Oversized allocation of %zu bytes in chained arena of %zu bytes block capacity, block of %zu bytes was allocated to hold it.", size, arena->block_capacity, capacity);
             }
 
             Cn_Chained_Arena_Block_Header *block = realloc(NULL, sizeof(Cn_Chained_Arena_Block_Header) + capacity);
@@ -8298,7 +8551,7 @@ CNDEF void *cn_chained_arena_realloc(Cn_Chained_Arena *arena, void *mem, size_t 
 CNDEF void cn_chained_arena_free(Cn_Chained_Arena *arena, void *mem) {
     CN_UNUSED(arena);
     CN_UNUSED(mem);
-    cn_log(CN_WARNING, "Coudln't free memory in chained arena, chained arena doesn't implement free mechanism, use free_all instead, or destroy chained arena completely.");
+    cn_log(CN_LOG_WARNING, "Coudln't free memory in chained arena, chained arena doesn't implement free mechanism, use free_all instead, or destroy chained arena completely.");
 }
 
 CNDEF void cn_chained_arena_free_all(Cn_Chained_Arena *arena) {
@@ -8404,7 +8657,7 @@ static Cn_Pool_Block *cn__pool_block_make(size_t capacity) {
     Cn_Pool_Block *block = realloc(NULL, sizeof(Cn_Pool_Block));
 
     if (block == NULL) {
-        cn_log(CN_ERROR, "Couldn't malloc %zu bytes of memory for the pool block.", sizeof(Cn_Pool_Block));
+        cn_log(CN_LOG_ERROR, "Couldn't malloc %zu bytes of memory for the pool block.", sizeof(Cn_Pool_Block));
         return NULL;
     }
 
@@ -8492,7 +8745,7 @@ CNDEF void *cn_pool_alloc(Cn_Pool *pool, size_t size) {
         }
     }
 
-    cn_log(CN_ERROR, "Couldn't allocate %zu bytes of memory from the pool, no block has big enough capacity per allocation.", size);
+    cn_log(CN_LOG_ERROR, "Couldn't allocate %zu bytes of memory from the pool, no block has big enough capacity per allocation.", size);
     return NULL;
 }
 
@@ -8503,7 +8756,7 @@ CNDEF void *cn_pool_realloc(Cn_Pool *pool, void *mem, size_t new_size) {
     Cn_Pool_Block *block = cn_pool_allocation_info(pool, mem, &slot);
 
     if (block == NULL) {
-        cn_log(CN_WARNING, "Couldn't realloc memory in the pool, supplied pointer doesn't point to the memory allocated by it.");
+        cn_log(CN_LOG_WARNING, "Couldn't realloc memory in the pool, supplied pointer doesn't point to the memory allocated by it.");
         return NULL;
     }
 
@@ -8526,7 +8779,7 @@ CNDEF void cn_pool_free(Cn_Pool *pool, void *mem) {
     Cn_Pool_Block *block = cn_pool_allocation_info(pool, mem, &slot);
 
     if (block == NULL) {
-        cn_log(CN_WARNING, "Couldn't free memory in the pool, supplied pointer doesn't point to the memory allocated by it.");
+        cn_log(CN_LOG_WARNING, "Couldn't free memory in the pool, supplied pointer doesn't point to the memory allocated by it.");
         return;
     }
 
@@ -8603,7 +8856,7 @@ CNDEF void cn_std_free(Cn_Allocator *allocator, void *mem) {
 
 CNDEF void cn_std_free_all(Cn_Allocator *allocator) {
     CN_UNUSED(allocator);
-    cn_log(CN_WARNING, "Coudln't free all memory in std allocator, std allocator doesn't implement free all mechanism, use free instead.");
+    cn_log(CN_LOG_WARNING, "Coudln't free all memory in std allocator, std allocator doesn't implement free all mechanism, use free instead.");
 }
 
 Cn_Allocator cn__std_allocator = {
@@ -8651,7 +8904,7 @@ CNDEF void *cn__array_list_make(int64_t item_size, int64_t capacity) {
     Cn_Array_List_Header *header = (Cn_Array_List_Header *)CN_REALLOC(NULL, sizeof(Cn_Array_List_Header) + item_size * capacity);
 
     if (header == NULL) {
-        cn_log(CN_ERROR, "Couldn't allocate more memory of size: %lld bytes, for the array list.", sizeof(Cn_Array_List_Header) + item_size * capacity);
+        cn_log(CN_LOG_ERROR, "Couldn't allocate more memory of size: %lld bytes, for the array list.", sizeof(Cn_Array_List_Header) + item_size * capacity);
         return NULL;
     }
 
@@ -8698,7 +8951,7 @@ CNDEF void cn__array_list_resize_to_fit(void **list, int64_t requiered_length) {
         header = (Cn_Array_List_Header *)CN_REALLOC(header, sizeof(Cn_Array_List_Header) + header->capacity * capacity_multiplier * header->item_size);
         
         if (header == NULL) {
-            cn_log(CN_ERROR, "Couldn't reallocate more memory to fit new size of: %lld bytes, for the array list.", sizeof(Cn_Array_List_Header) + header->capacity * capacity_multiplier * header->item_size);
+            cn_log(CN_LOG_ERROR, "Couldn't reallocate more memory to fit new size of: %lld bytes, for the array list.", sizeof(Cn_Array_List_Header) + header->capacity * capacity_multiplier * header->item_size);
             return;
         }
 
@@ -8767,7 +9020,7 @@ CNDEF int64_t cn__hash_table_probe_insert(void *data, Cn_Hash_Table_Header *head
         }
     }
     
-    cn_log(CN_ERROR, "No valid entry in the hash table.");
+    cn_log(CN_LOG_ERROR, "No valid entry in the hash table.");
     return -1;
 }
 
@@ -8809,7 +9062,7 @@ CNDEF void *cn__hash_table_make(int64_t key_size, int64_t item_size, int64_t cap
     Cn_Hash_Table_Header *header = (Cn_Hash_Table_Header *)CN_REALLOC(NULL, sizeof(Cn_Hash_Table_Header) + (item_size + sizeof(Cn_Hash_Table_Slot) + key_size) * capacity);
 
     if (header == NULL) {
-        cn_log(CN_ERROR, "Couldn't allocate more memory of size: %ld bytes, for the hash table.", sizeof(Cn_Hash_Table_Header) + (item_size + sizeof(Cn_Hash_Table_Slot) + key_size) * capacity);
+        cn_log(CN_LOG_ERROR, "Couldn't allocate more memory of size: %ld bytes, for the hash table.", sizeof(Cn_Hash_Table_Header) + (item_size + sizeof(Cn_Hash_Table_Slot) + key_size) * capacity);
         return NULL;
     }
     
@@ -8861,7 +9114,7 @@ CNDEF void cn__hash_table_resize_to_fit(void **table, int64_t requiered_length) 
         Cn_Hash_Table_Header *h = (Cn_Hash_Table_Header *)CN_REALLOC(NULL, sizeof(Cn_Hash_Table_Header) + (header->capacity * capacity_multiplier + 1) * (header->item_size + sizeof(Cn_Hash_Table_Slot) + header->key_size)); // Adding 1 to make next capacity odd.
 
         if (h == NULL) {
-            cn_log(CN_ERROR, "Couldn't allocate more memory to fit new size of: %ld bytes, for the hash table.", sizeof(Cn_Hash_Table_Header) + (header->capacity * capacity_multiplier + 1) * (header->item_size + sizeof(Cn_Hash_Table_Slot)));
+            cn_log(CN_LOG_ERROR, "Couldn't allocate more memory to fit new size of: %ld bytes, for the hash table.", sizeof(Cn_Hash_Table_Header) + (header->capacity * capacity_multiplier + 1) * (header->item_size + sizeof(Cn_Hash_Table_Slot)));
             return;
         }
 
@@ -8942,7 +9195,7 @@ CNDEF int64_t cn__hash_table_push_key(void **table, void *key) {
         }
     }
 
-    cn_log(CN_ERROR, "No free hash table slot for the new key in the hash table.");
+    cn_log(CN_LOG_ERROR, "No free hash table slot for the new key in the hash table.");
     return -1;
 }
 
@@ -9017,7 +9270,7 @@ CNDEF int64_t cn__hash_set_probe_insert(void *data, Cn_Hash_Set_Header *header, 
         }
     }
     
-    cn_log(CN_ERROR, "No valid entry in the hash set.");
+    cn_log(CN_LOG_ERROR, "No valid entry in the hash set.");
     return -1;
 }
 
@@ -9036,7 +9289,7 @@ CNDEF Cn_Hash_Set_Header *cn__hash_set_resize_to_fit(Cn_Hash_Set_Header *header,
         Cn_Hash_Set_Header *h = (Cn_Hash_Set_Header *)CN_REALLOC(NULL, sizeof(Cn_Hash_Set_Header) + header->item_size + (header->item_size + sizeof(Cn_Hash_Set_Slot)) * (header->capacity * capacity_multiplier + 1));
 
         if (h == NULL) {
-            cn_log(CN_ERROR, "Couldn't allocate more memory to fit new size of: %ld bytes, for the hash set.", sizeof(Cn_Hash_Set_Header) + header->item_size + (header->item_size + sizeof(Cn_Hash_Set_Slot)) * (header->capacity * capacity_multiplier + 1));
+            cn_log(CN_LOG_ERROR, "Couldn't allocate more memory to fit new size of: %ld bytes, for the hash set.", sizeof(Cn_Hash_Set_Header) + header->item_size + (header->item_size + sizeof(Cn_Hash_Set_Slot)) * (header->capacity * capacity_multiplier + 1));
             return NULL;
         }
 
@@ -9102,7 +9355,7 @@ CNDEF void *cn__hash_set_make(int64_t item_size, int64_t capacity, Cn_Hash_Funct
     Cn_Hash_Set_Header *header = (Cn_Hash_Set_Header *)CN_REALLOC(NULL, sizeof(Cn_Hash_Set_Header) + item_size + (item_size + sizeof(Cn_Hash_Set_Slot)) * (capacity + 1));
 
     if (header == NULL) {
-        cn_log(CN_ERROR, "Couldn't allocate more memory of size: %lld bytes, for the hash set.", sizeof(Cn_Hash_Set_Header) + item_size + (item_size + sizeof(Cn_Hash_Set_Slot)) * (capacity + 1));
+        cn_log(CN_LOG_ERROR, "Couldn't allocate more memory of size: %lld bytes, for the hash set.", sizeof(Cn_Hash_Set_Header) + item_size + (item_size + sizeof(Cn_Hash_Set_Slot)) * (capacity + 1));
         return NULL;
     }
 
@@ -9152,7 +9405,7 @@ CNDEF void cn__hash_set_put(Cn_Hash_Set_Header *header, void **set) {
         }
     }
 
-    cn_log(CN_ERROR, "Couldn't find free slot for the item in hash set.");
+    cn_log(CN_LOG_ERROR, "Couldn't find free slot for the item in hash set.");
 }
 
 CNDEF bool cn__hash_set_contains(Cn_Hash_Set_Header *header) {
@@ -9551,7 +9804,8 @@ CNDEF Cn_Token cn__lexer_lex(Cn_Lexer *l) {
 
     if (cn__lexer_eof(l)) {
         token.kind = CN_TOKEN_EOF;
-        return token;
+        
+        goto finish;
     }
 
     if (cn__valid_number_start(l->content.data[l->cursor])) {
@@ -9607,7 +9861,7 @@ CNDEF Cn_Token cn__lexer_lex(Cn_Lexer *l) {
             cn__lexer_get_integer_suffix(l, &token);
         }
 
-        return token;
+        goto finish;
     }
 number_lexer_fail:
 
@@ -9644,12 +9898,12 @@ number_lexer_fail:
                 l->file = file;
                 l->line = line;
                 
-                return token;
+                goto finish;
             }
             token.src.length++;
         }
 
-        return token;
+        goto finish;
     }
 
 
@@ -9682,7 +9936,7 @@ number_lexer_fail:
             token.src.length++;
             l->cursor++;
 
-            return token;
+            goto finish;
         }
 
         if (l->content.data[l->cursor - 1] == '\'') {
@@ -9706,7 +9960,7 @@ number_lexer_fail:
             token.src.length++;
             l->cursor++;
 
-            return token;
+            goto finish;
         }
 
         CN_UNREACHABLE("Unreachable quote case in lexer.");
@@ -9731,7 +9985,7 @@ number_lexer_fail:
                 token.src.length++;
             }
 
-            return token;
+            goto finish;
         }
 
         // Multiline comment.
@@ -9750,7 +10004,7 @@ number_lexer_fail:
             token.src.length++;
             l->cursor++;
 
-            return token;
+            goto finish;
         }
 
         // No comment, backtrack.
@@ -9765,7 +10019,7 @@ number_lexer_fail:
                 token.kind = CN_LITERAL_TOKENS[i].kind;
                 token.src.length = CN_LITERAL_TOKENS[i].literal.length;
                 l->cursor += token.src.length;
-                return token;
+                goto finish;
             }
         }
     }
@@ -9786,12 +10040,20 @@ number_lexer_fail:
             }
         }
         
-        return token;
+        goto finish;
     }
     
     token.src.length++;
     l->cursor++;
 
+finish:
+
+    for (int64_t i = 0; i < cn_array_list_length(&cn_hooks.lex_token_hooks); i++) {
+        Cn_Hook_Response response = cn_hooks.lex_token_hooks[i](token);
+        if (response & CN_HOOK_RESPONSE_ERROR) 
+            cn_panic("Lexing hook failed on '%s' token kind.", cn_token_kind_name(token.kind));
+    }
+    
     return token;
 }
 
@@ -9891,7 +10153,7 @@ CNDEF Cn_Token cn_lexer_peek(Cn_Lexer *lexer, int64_t offset) {
 
 CNDEF void cn_lexer_log_tokens(Cn_Lexer *lexer, int64_t n) {
     Cn_Lexer copy = *lexer;
-    cn_log(CN_INFO, "Tokenized:" CN_ANSI_CYAN);
+    cn_log(CN_LOG_INFO, "Tokenized:" CN_ANSI_CYAN);
     do {
         fprintf(stderr, "TOKEN:     %s\n", cn_token_kind_name(cn_lexer_token(&copy).kind));
         cn_lexer_next_token(&copy);
@@ -10464,7 +10726,7 @@ CNDEF Cn_String cn_type_stringify(Cn_String buffer, const Cn_Type *type, Cn_Stri
     if (needs_space)    total += 1;
 
     if (total > buffer.length) {
-        cn_log(CN_ERROR, "cn_type_stringify: buffer too small, needed %lld got %lld", total, buffer.length);
+        cn_log(CN_LOG_ERROR, "cn_type_stringify: buffer too small, needed %lld got %lld", total, buffer.length);
         cn_sb_free(&left);
         cn_sb_free(&right);
         return CN_STR(0, NULL);
@@ -11476,7 +11738,7 @@ CNDEF Cn_Ast_Nodes cn_get_attribute_specifiers(void *node) {
  *
  * RETURNS: Pointer to the member, `NULL` if node kind has no such member.
  */
-CNDEF Cn_Type **cn__get_expression_type_member(Cn_Ast_Node *expression) {
+CNDEF Cn_Type **cn__find_expression_type_member(Cn_Ast_Node *expression) {
     Cn_Ast_Info *info = cn_ast_info(expression->kind);
 
     for (int64_t i = 0; i < info->members_count; i++) {
@@ -11492,11 +11754,10 @@ CNDEF Cn_Type *cn_get_expression_type(void *expression) {
     CN_ASSERT(expression != NULL);
     Cn_Ast_Node *node = expression;
 
-    Cn_Type **type = cn__get_expression_type_member(node);
-    if (type == NULL) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_EXPRESSION, "Expected expression to get it's resulting type.");
-        return NULL;
-    }
+    Cn_Type **type = cn__find_expression_type_member(node);
+
+    if (type == NULL) 
+        cn_panic("%s: Couldn't find member that stores resulting type of `expression` node.", __func__);
 
     return *type;
 }
@@ -11504,6 +11765,7 @@ CNDEF Cn_Type *cn_get_expression_type(void *expression) {
 CNDEF int cn_get_expression_precedence(void *expression) {
     CN_ASSERT(expression != NULL);
     Cn_Ast_Node *node = expression;
+    
 
     switch (node->kind) {
         case CN_AST_PRIMARY:
@@ -11516,17 +11778,17 @@ CNDEF int cn_get_expression_precedence(void *expression) {
         case CN_AST_ACCESS:
         case CN_AST_CALL:
         case CN_AST_COMPOUND:
-        case CN_AST_POSTFIX:  return CN_AST_POSTFIX_OPERATOR_PRECEDENCE;
+        case CN_AST_POSTFIX:      return CN_AST_POSTFIX_OPERATOR_PRECEDENCE;
         case CN_AST_UNARY:
         case CN_AST_CAST:
-        case CN_AST_SIZEOF:   return CN_AST_UNARY_OPERATOR_PRECEDENCE;
-        case CN_AST_BINARY:   return CN_AST_BINARY_OPERATORS[cn_ast_as(Binary, node)->operator].precedence;
-        case CN_AST_TERNARY:  return 2;
-        case CN_AST_ASSIGN:   return CN_AST_ASSIGNMENT_OPERATOR_PRECEDENCE;
-        default:
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_EXPRESSION, "Expected expression to get it's precedence.");
-            return -1;
+        case CN_AST_SIZEOF:       return CN_AST_UNARY_OPERATOR_PRECEDENCE;
+        case CN_AST_BINARY:       return CN_AST_BINARY_OPERATORS[cn_ast_as(Binary, node)->operator].precedence;
+        case CN_AST_TERNARY:      return 2;
+        case CN_AST_ASSIGN:       return CN_AST_ASSIGNMENT_OPERATOR_PRECEDENCE;
+        default: break;
     }
+
+    cn_panic("%s: Expected `expression` node to get it's precedence.", __func__);
 }
 
 /**
@@ -11535,196 +11797,365 @@ CNDEF int cn_get_expression_precedence(void *expression) {
  * ============================================
  */
 
-const Cn_String CN_DIAGNOSTIC_CODES[CN__DC_COUNT] = {
-    [CN_DC_DUPLICATE_TYPE_SPECIFIER]        = CN_STR_BUFFER("Duplicate type specifier"),
-    [CN_DC_EXPECTED_TOKEN]                  = CN_STR_BUFFER("Expected token"),
-    [CN_DC_EXPECTED_EXPRESSION]             = CN_STR_BUFFER("Expected expression"),
-    [CN_DC_UNEXPECTED_TOKEN]                = CN_STR_BUFFER("Unexpected token"),
-    [CN_DC_INVALID_DECLARATOR]              = CN_STR_BUFFER("Invalid declarator"),
-    [CN_DC_INVALID_TYPE_NAME]               = CN_STR_BUFFER("Invalid type name"),
-    [CN_DC_MULTIPLE_STORAGE_SPECIFIERS]     = CN_STR_BUFFER("Multiple storage specifiers"),
-    [CN_DC_MISSING_DECLARATION_SPECIFIER]   = CN_STR_BUFFER("Missing declaration specifier"),
-    [CN_DC_INVALID_TYPE_SPECIFIER]          = CN_STR_BUFFER("Invalid type specifier"),
-    [CN_DC_IMPLICIT_INT]                    = CN_STR_BUFFER("Implicit int"),
-    [CN_DC_REDEFINITION]                    = CN_STR_BUFFER("Redefinition"),
-    [CN_DC_INCOMPLETE_TYPE]                 = CN_STR_BUFFER("Incomplete type"),
-    [CN_DC_INVALID_SYMBOL]                  = CN_STR_BUFFER("Invalid symbol"),
-    [CN_DC_ILLEGAL_TYPE]                    = CN_STR_BUFFER("Illegal type"),
-    [CN_DC_INVALID_CONSTANT_EXPRESSION]     = CN_STR_BUFFER("Invalid constant expression"),
-    [CN_DC_ILLEGAL_BINDING]                 = CN_STR_BUFFER("Illegal binding"),
-    [CN_DC_FROM]                            = CN_STR_BUFFER("Comming from"),
-    [CN_DC_EXPECTED_AST_NODE]               = CN_STR_BUFFER("Expected ast node"),
-    [CN_DC_UNEXPECTED_FUNCTION]             = CN_STR_BUFFER("Unexpected function definition"),
-    [CN_DC_ILLEGAL_ATTRIBUTE]               = CN_STR_BUFFER("Illegal attribute"),
-    [CN_DC_UNKNOWN_BUILTIN]                 = CN_STR_BUFFER("Unknown builtin"),
-    [CN_DC_STATIC_ASSERTION_FAILED]         = CN_STR_BUFFER("Static assertion failed"),
-    [CN_DC_MISSING_DECLARATOR]              = CN_STR_BUFFER("Missing declarator"),
-    [CN_DC_INVALID_DESIGNATOR]              = CN_STR_BUFFER("Invalid designator"),
-    [CN_DC_INVALID_FAM]                     = CN_STR_BUFFER("Invalid flexible array member"),
-    [CN_DC_INVALID_LITERAL]                 = CN_STR_BUFFER("Invalid literal"),
+Cn_Chained_Arena cn__diagnostic_arena   = {0};
+Cn_Diagnostic    cn__current_diagnostic = {0};
+Cn_Diagnostic_Annotation *cn__diagnostic_annotations = NULL;
+
+Cn_Diagnostic_Domain CN__DIAGNOSTIC_DOMAIN = {
+    .name = "cnotes",
+    .codes = (const Cn_Diagnostic_Code[CN__DC_COUNT]) {
+        [CN_DC_UNKNOWN_BUILTIN]                 
+            = { CN_STR_BUFFER("unknown-builtin"),           CN_DG_UNKNOWN_BUILTIN },
+        [CN_DC_STRUCT_REDEFINITION]             
+            = { CN_STR_BUFFER("struct-redefinition"),       CN_DG_NONE },
+        [CN_DC_BINDING_KIND_MISMATCH]             
+            = { CN_STR_BUFFER("binding-kind-mismatch"),     CN_DG_NONE },
+    },
+    .codes_length = CN__DC_COUNT,
 };
+
+Cn_Diagnostic_Group CN__DIAGNOSTIC_GROUPS[CN__DG_COUNT] = {
+        [CN_DG_NONE]            = {0},
+        [CN_DG_UNKNOWN_BUILTIN] = { CN_STR_BUFFER("unknown-builtin"),   false },
+};
+
+CNDEF void cn_diagnostic_disable_group(Cn_Diagnostic_Group_Id group) {
+    CN_ASSERT(group < CN__DG_COUNT && group > 0);
+    CN__DIAGNOSTIC_GROUPS[group].disabled = true;
+}
 
 Cn_Diagnostic_Level cn_diagnostic_min_level = CN_DIAGNOSTIC_INFO;
 
 Cn_Diagnostic_Handler *cn_diagnostic_handler = &cn_default_diagnostic_handler;
 
-CNDEF void cn_default_diagnostic_handler(Cn_Diagnostic_Level level, Cn_Location *loc, Cn_Diagnostic_Code code, Cn_String span, Cn_Diagnostic_Annotation annotations[], size_t annotations_length, const char *format, va_list args) {
-    if (level < cn_diagnostic_min_level) return;
-    const char *ansi_color = "";
-
-    switch (level) {
-        case CN_DIAGNOSTIC_INFO:
-            ansi_color = CN_ANSI_BRIGHT_BLUE CN_ANSI_BOLD ;
-            fprintf(stderr, CN_ANSI_BRIGHT_BLUE CN_ANSI_BOLD "info: "CN_ANSI_RESET);
-            break;
-        case CN_DIAGNOSTIC_WARNING:
-            ansi_color = CN_ANSI_YELLOW CN_ANSI_BOLD ;
-            fprintf(stderr, CN_ANSI_YELLOW CN_ANSI_BOLD "warning: "CN_ANSI_RESET);
-            break;
-        case CN_DIAGNOSTIC_ERROR:
-            ansi_color = CN_ANSI_BRIGHT_RED CN_ANSI_BOLD ;
-            fprintf(stderr, CN_ANSI_BRIGHT_RED CN_ANSI_BOLD "error: "CN_ANSI_RESET);
-            break;
-    }
-
-    if (loc->line == 0 && loc->column == 0) {
-        fprintf(stderr, CN_ANSI_BOLD"%.*s"CN_ANSI_RESET" ", CN_STR_UNPACK(loc->file));
-    } else {
-        fprintf(stderr, CN_ANSI_BOLD"%.*s:%"PRId64":%"PRId64":"CN_ANSI_RESET" ", CN_STR_UNPACK(loc->file), loc->line, loc->column);
-    }
-
-    if (!cn_str_is_empty(CN_DIAGNOSTIC_CODES[code])) {
-        fprintf(stderr, "%.*s: ", CN_STR_UNPACK(CN_DIAGNOSTIC_CODES[code]));
-    } else {
-        fprintf(stderr, CN_ANSI_BRIGHT_BLACK"[CN%04d]"CN_ANSI_RESET": ", code);
-    }
-    
-
-    // Simple sorting + overlap resolution.
-    {
-        Cn_Diagnostic_Annotation temp;
-        size_t min;
-        int64_t overlap = 0;
-        for (size_t j = 0; j < annotations_length - 1; j++) {
-            min = j;
-            for (size_t i = j + 1; i < annotations_length; i++) {
-                if (annotations[i].offset < annotations[min].offset) {
-                    min = i;
-                }
-            }
-
-            if (min != j) {
-                temp = annotations[j];
-                annotations[j] = annotations[min];
-                annotations[min] = temp;
-
-            }
-
-            if (annotations[j].offset <= overlap) {
-                // First annotation always wins, if overlap.
-                annotations[j].length = 0;
-            } else {
-                overlap = annotations[j].offset + annotations[j].length;
-            }
+/**
+ * Computes display column of byte `offset` in `line`.
+ *
+ * Tabs are displayed as `CN_INDENT`, and multibyte UTF-8 characters take one column.
+ */
+CNDEF int64_t cn__diagnostic_display_column(Cn_String line, int64_t offset) {
+    int64_t column = 0;
+    for (int64_t i = 0; i < offset && i < line.length; i++) {
+        if (line.data[i] == '\t') {
+            column += sizeof(CN_INDENT) - 1;
+        } else if (((unsigned char)line.data[i] & 0xC0) != 0x80) {
+            column++;
         }
     }
+    return column;
+}
 
-    vfprintf(stderr, format, args);
-    fputs(CN_LINE_END CN_LINE_END, stderr);
+/**
+ * Prints `file:line:col: level: message`, without line ending.
+ */
+CNDEF void cn__diagnostic_print_header(Cn_Location loc, const char *level, const char *color, Cn_String message) {
+    if (loc.line == 0 && loc.column == 0) {
+        fprintf(stderr, CN_ANSI_BOLD"%.*s:"CN_ANSI_RESET" ", CN_STR_UNPACK(loc.file));
+    } else {
+        fprintf(stderr, CN_ANSI_BOLD"%.*s:%"PRId64":%"PRId64":"CN_ANSI_RESET" ", CN_STR_UNPACK(loc.file), loc.line, loc.column);
+    }
 
-    // Printing span line by line, offseting by 1 indent level.
-    int64_t eol;
+    fprintf(stderr, "%s%s:"CN_ANSI_RESET" %.*s", color, level, CN_STR_UNPACK(message));
+}
+
+/**
+ * Prints highlights and remarks under the `line`, `annotations` must be sorted by offset
+ * and start inside the `line`, which begins at `line_offset` in the span.
+ *
+ * Remark of the last annotation is printed next to its highlight, the rest are printed below:
+ *
+ *       | ^^^^^    ^^^^^^ last remark
+ *       | |
+ *       | first remark
+ */
+CNDEF void cn__diagnostic_print_annotations(Cn_String line, int64_t line_offset, Cn_Diagnostic_Annotation *annotations, size_t annotations_length, const char *color) {
+    const char *gutter = CN_ANSI_BRIGHT_BLACK"      | "CN_ANSI_RESET;
+
+    // Highlights, part of the annotation that is outside of the line is cut.
+    int64_t printed = 0;
+    int64_t start = 0;
+    int64_t end = 0;
+    fprintf(stderr, "%s%s", gutter, color);
+    for (size_t i = 0; i < annotations_length; i++) {
+        int64_t offset = annotations[i].offset - line_offset;
+        start = cn__diagnostic_display_column(line, offset);
+        end   = cn__diagnostic_display_column(line, offset + annotations[i].length);
+        if (end <= start) end = start + 1;
+
+        for (; printed < start; printed++) fputc(' ', stderr);
+        for (; printed < end; printed++)   fputc('^', stderr);
+    }
+
+    // If last annotation is nested in the previous one, its remark can't be next to the highlight.
+    size_t remaining = annotations_length;
+    if (end == printed) {
+        remaining--;
+        if (!cn_str_is_empty(annotations[remaining].remark)) {
+            fprintf(stderr, " %.*s", CN_STR_UNPACK(annotations[remaining].remark));
+        }
+    }
+    fputs(CN_ANSI_RESET CN_LINE_END, stderr);
+
+    // Remaining remarks from right to left, one row each, first one is preceded by a row of connectors.
+    int row = 0;
+    for (; remaining > 0; remaining--) {
+        Cn_Diagnostic_Annotation *current = &annotations[remaining - 1];
+        if (cn_str_is_empty(current->remark)) continue;
+
+        int64_t current_column = cn__diagnostic_display_column(line, current->offset - line_offset);
+
+        for (; row < 2; row++) {
+            fprintf(stderr, "%s%s", gutter, color);
+
+            int64_t column = 0;
+            for (size_t i = 0; i < remaining - 1; i++) {
+                if (cn_str_is_empty(annotations[i].remark)) continue;
+
+                start = cn__diagnostic_display_column(line, annotations[i].offset - line_offset);
+                if (start < column || start >= current_column) continue;
+
+                fprintf(stderr, "%*s|", (int)(start - column), "");
+                column = start + 1;
+            }
+
+            fprintf(stderr, "%*s", (int)(current_column - column), "");
+            if (row == 0) {
+                fputc('|', stderr);
+            } else {
+                fprintf(stderr, "%.*s", CN_STR_UNPACK(current->remark));
+            }
+            fputs(CN_ANSI_RESET CN_LINE_END, stderr);
+        }
+        row = 1;
+    }
+}
+
+/**
+ * Prints `span` line by line with its annotations, prints nothing if `span` is empty.
+ *
+ * NOTE: Sorts annotations of the `span` by offset.
+ */
+CNDEF void cn__diagnostic_print_span(Cn_Diagnostic_Span *span, const char *color) {
+    Cn_Diagnostic_Annotation *annotations = span->annotations;
+    size_t annotations_length = span->annotations_length;
+
+    for (size_t i = 1; i < annotations_length; i++) {
+        Cn_Diagnostic_Annotation current = annotations[i];
+        size_t j = i;
+        for (; j > 0 && annotations[j - 1].offset > current.offset; j--) {
+            annotations[j] = annotations[j - 1];
+        }
+        annotations[j] = current;
+    }
+
+    // Annotations that start before the span can't be displayed.
+    while (annotations_length > 0 && annotations->offset < 0) {
+        annotations++;
+        annotations_length--;
+    }
+
+    Cn_String text = span->text;
+    int64_t line_number = span->line;
     int64_t line_offset = 0;
-    Cn_String line;
-    int64_t consumed;
-    while (span.length > 0) {
+    while (text.length > 0) {
         // Splitting on '\n' and stripping trailing '\r', so both LF and CRLF sources are handled.
         // Last line without line ending is printed as well.
-        eol = cn_str_find_left(span, CN_STR_LIT("\n"));
-        if (eol == -1) {
-            line = span;
-            consumed = span.length;
-        } else {
-            line = cn_str_get_chars(span, eol);
-            consumed = eol + 1;
-        }
+        int64_t eol = cn_str_find_char_left(text, '\n');
+        int64_t consumed = eol == -1 ? text.length : eol + 1;
+        Cn_String line = cn_str_get_chars(text, eol == -1 ? text.length : eol);
         if (line.length > 0 && line.data[line.length - 1] == '\r') {
             line.length--;
         }
-        span = cn_str_eat_chars(span, consumed);
+        text = cn_str_eat_chars(text, consumed);
 
-        // Applying annotations.
-        fputs(CN_INDENT, stderr);
-        int64_t printed = 0;
-        Cn_String snippet = {0};
-        while (annotations_length > 0 && annotations->offset < line.length + line_offset) {
-            if (annotations->length == 0) {
-                goto annotations_next;
+        fprintf(stderr, CN_ANSI_BRIGHT_BLACK"%5"PRId64" | "CN_ANSI_RESET, line_number);
+        for (int64_t i = 0; i < line.length; i++) {
+            if (line.data[i] == '\t') {
+                fputs(CN_INDENT, stderr);
+            } else {
+                fputc(line.data[i], stderr);
             }
-
-            int64_t inline_offset = annotations->offset - line_offset;
-            if (inline_offset < 0) {
-                goto annotations_next;
-            }
-
-            // Printing till annotation.
-            if (inline_offset > printed) {
-                snippet = cn_str_substring(line, printed, inline_offset);
-                fprintf(stderr, "%.*s", CN_STR_UNPACK(snippet));
-                printed += inline_offset;
-            }
-
-            // Printing annotated snippet.
-            int64_t length = annotations->length < line.length - printed ? annotations->length : line.length - printed;
-            snippet = cn_str_substring(line, printed, printed + length);
-            fprintf(stderr, "%s%.*s"CN_ANSI_RESET, ansi_color, CN_STR_UNPACK(snippet));
-            printed += length;
-
-
-annotations_next:
-            annotations++;
-            annotations_length--;
         }
-
-        if (printed < line.length) {
-            snippet = cn_str_substring(line, printed, line.length);
-            fprintf(stderr, "%.*s", CN_STR_UNPACK(snippet));
-        }
-
         fputs(CN_LINE_END, stderr);
 
+        // Annotation right after the last character belongs to the last line.
+        int64_t line_end = line_offset + consumed + (text.length == 0 ? 1 : 0);
+        size_t count = 0;
+        while (count < annotations_length && annotations[count].offset < line_end) count++;
+
+        if (count > 0) {
+            cn__diagnostic_print_annotations(line, line_offset, annotations, count, color);
+            annotations += count;
+            annotations_length -= count;
+        }
+
         line_offset += consumed;
+        line_number++;
     }
-
-    fputs(CN_ANSI_RESET CN_LINE_END, stderr);
 }
 
-CNDEF void cn_null_diagnostic_handler(Cn_Diagnostic_Level level, Cn_Location *loc, Cn_Diagnostic_Code code, Cn_String span, Cn_Diagnostic_Annotation annotations[], size_t annotations_length, const char *format, va_list args) {
-    CN_UNUSED(level);
-    CN_UNUSED(loc);
-    CN_UNUSED(code);
-    CN_UNUSED(span);
-    CN_UNUSED(annotations);
-    CN_UNUSED(annotations_length);
-    CN_UNUSED(format);
-    CN_UNUSED(args);
-}
+CNDEF void cn_default_diagnostic_handler(Cn_Diagnostic *diagnostic) {
+    const char *level = "";
+    const char *color = "";
 
-CNDEF void cn__diagnostic_src(Cn_Diagnostic_Level level, Cn_Location *loc, Cn_Source *src, Cn_Diagnostic_Code code, const char *format, va_list args) {
-    switch (level) {
+    switch (diagnostic->level) {
+        case CN_DIAGNOSTIC_INFO:
+            level = "info";
+            color = CN_ANSI_BRIGHT_BLUE CN_ANSI_BOLD;
+            break;
         case CN_DIAGNOSTIC_WARNING:
-            cn__tu_data->warning_count++;
+            level = "warning";
+            color = CN_ANSI_YELLOW CN_ANSI_BOLD;
             break;
         case CN_DIAGNOSTIC_ERROR:
+            level = "error";
+            color = CN_ANSI_BRIGHT_RED CN_ANSI_BOLD;
+            break;
+    }
+
+    cn__diagnostic_print_header(diagnostic->loc, level, color, diagnostic->message);
+    fprintf(stderr, CN_ANSI_BRIGHT_BLACK" [%s:%.*s]"CN_ANSI_RESET, diagnostic->domain, CN_STR_UNPACK(diagnostic->code));
+    if (!cn_str_is_empty(diagnostic->group)) {
+        fprintf(stderr, " %s[-W%.*s]"CN_ANSI_RESET, color, CN_STR_UNPACK(diagnostic->group));
+    }
+    fputs(CN_LINE_END, stderr);
+    cn__diagnostic_print_span(&diagnostic->span, color);
+
+    const char *note_color = CN_ANSI_BRIGHT_CYAN CN_ANSI_BOLD;
+    for (Cn_Diagnostic_Note *note = diagnostic->note; note != NULL; note = note->next) {
+        cn__diagnostic_print_header(note->loc, "note", note_color, note->message);
+        fputs(CN_LINE_END, stderr);
+        cn__diagnostic_print_span(&note->span, note_color);
+    }
+}
+
+
+CNDEF void cn_diagnostic_src(Cn_Diagnostic_Level level, Cn_Location *loc, Cn_Source *src, Cn_Diagnostic_Code_Id code, const char *format, ...) {
+    CN_UNUSED(level);
+    CN_UNUSED(loc);
+    CN_UNUSED(src);
+    CN_UNUSED(code);
+    CN_UNUSED(format);
+}
+
+CNDEF void cn_diagnostic_node(Cn_Diagnostic_Level level, void * idx, Cn_Diagnostic_Code_Id code, const char *format, ...) {
+    CN_UNUSED(level);
+    CN_UNUSED(idx);
+    CN_UNUSED(code);
+    CN_UNUSED(format);
+}
+
+CNDEF Cn_String cn__diagnostic_format_alloc(const char *format, va_list args) {
+    va_list args_copy;
+    va_copy(args_copy, args);
+
+    // 1. Measuring
+    int64_t needed_length = vsnprintf(NULL, 0, format, args_copy) + 1;
+    va_end(args_copy);
+
+    // 2. Allocating buffer
+    // Size is rounded up to 8 bytes, so notes allocated after it in the same arena stay aligned.
+    void *message_buffer = cn_chained_arena_alloc(&cn__diagnostic_arena, (needed_length + 7) & ~(int64_t)7);
+
+    // 3. Write the formatted string into the buffer
+    vsnprintf(message_buffer, needed_length, format, args);
+
+    return CN_STR(needed_length - 1, message_buffer);
+}
+
+CNDEF bool cn_diagnostic_begin(Cn_Location loc, Cn_Diagnostic_Level level, Cn_Diagnostic_Domain *domain, Cn_Diagnostic_Code_Id code, const char *format, ...) {
+    if (level < cn_diagnostic_min_level)                            return false;
+    if (CN__DIAGNOSTIC_GROUPS[domain->codes[code].group].disabled)  return false;
+
+    if (cn__diagnostic_arena.block == NULL) {
+        cn__diagnostic_arena = cn_chained_arena_make(2048);
+    }
+
+    if (cn__diagnostic_annotations == NULL) {
+        cn__diagnostic_annotations = cn_array_list_make(Cn_Diagnostic_Annotation, 4);
+    }
+
+    va_list args;
+    va_start(args, format);
+    Cn_String message = cn__diagnostic_format_alloc(format, args);
+    va_end(args);
+    
+    cn__current_diagnostic = (Cn_Diagnostic) {
+        .level   = level,
+        .loc     = loc,
+        .domain  = domain->name,
+        .code    = domain->codes[code].name,
+        .group   = CN__DIAGNOSTIC_GROUPS[domain->codes[code].group].name,
+        .message = message,
+        .span    = (Cn_Diagnostic_Span) {0},
+        .note    = NULL,
+    };
+
+    return true;
+}
+
+CNDEF void cn_diagnostic_end(void) {
+    // Setting annotations to each span respectively.
+    // No new annotation will be added so this is safe to do.
+    Cn_Diagnostic_Span *span = &cn__current_diagnostic.span;
+    Cn_Diagnostic_Note *next = cn__current_diagnostic.note;
+    int64_t offset = 0;
+    while (true) {
+
+        span->annotations = cn__diagnostic_annotations + offset;
+        offset += span->annotations_length;
+
+        if (next == NULL) break;
+        span = &next->span;
+        next = next->next;
+    }
+
+    bool silence_diagnostic = false;
+    for (int64_t i = 0; i < cn_array_list_length(&cn_hooks.diagnostic_hooks); i++) {
+        Cn_Hook_Response response = cn_hooks.diagnostic_hooks[i](&cn__current_diagnostic, &silence_diagnostic);
+        if (silence_diagnostic) goto finish;
+
+        if (response & CN_HOOK_RESPONSE_ERROR) 
+            cn_panic("Diagnostic hook failed.");
+    }
+
+    switch (cn__current_diagnostic.level) {
+        case CN_DIAGNOSTIC_ERROR:
             cn__tu_data->error_count++;
+            break;
+        case CN_DIAGNOSTIC_WARNING:
+            cn__tu_data->warning_count++;
             break;
         default:
             break;
     }
 
+    cn_diagnostic_handler(&cn__current_diagnostic);
+
+finish:
+    cn_chained_arena_free_all(&cn__diagnostic_arena);
+    cn__current_diagnostic = (Cn_Diagnostic) {0};
+    cn_array_list_clear(&cn__diagnostic_annotations);
+}
+
+CNDEF Cn_Diagnostic_Span *cn__diagnostic_get_current_span() {
+    Cn_Diagnostic_Span *target = &cn__current_diagnostic.span;
+    Cn_Diagnostic_Note *next = cn__current_diagnostic.note;
+    while (next != NULL) {
+        target = &next->span;
+        next = next->next;
+    }
+
+    return target;
+}
+
+CNDEF void cn_diagnostic_span(Cn_Source src, int64_t src_line) {
+    Cn_Diagnostic_Span *target = cn__diagnostic_get_current_span();
+
+    // Finding text that span covers.
     int64_t index;
 
-    Cn_String span_left = cn_str_get_chars(src->source, src->offset);
+    Cn_String span_left = cn_str_get_chars(src.source, src.offset);
     // Line boundaries are found by '\n', works for both LF and CRLF sources.
     index = cn_str_find_right(span_left, CN_STR_LIT("\n"));
     if (index != -1) {
@@ -11733,42 +12164,56 @@ CNDEF void cn__diagnostic_src(Cn_Diagnostic_Level level, Cn_Location *loc, Cn_So
 
     span_left = cn_str_eat_spaces(span_left);
 
-    Cn_String span_right = cn_str_eat_chars(src->source, src->offset);
+    Cn_String span_right = cn_str_eat_chars(src.source, src.offset);
     index = cn_str_find_left(span_right, CN_STR_LIT("\n"));
     if (index != -1) {
         span_right = cn_str_get_chars(span_right, index + 1);
     }
 
-    Cn_String span = CN_STR(span_left.length + span_right.length, span_left.data);
-
-    Cn_Diagnostic_Annotation annotations[1] = {
-        { .offset = src->offset - (span_left.data - src->source.data), .length = src->length }
-    };
-    cn_diagnostic_handler(level, loc, code, span, annotations, CN_ARRAY_LENGTH(annotations), format, args);
+    // Not allocated, because text is taken directly from source.
+    target->text = CN_STR(span_left.length + span_right.length, span_left.data);
+    target->line = src_line;
 }
 
-CNDEF void cn_diagnostic_src(Cn_Diagnostic_Level level, Cn_Location *loc, Cn_Source *src, Cn_Diagnostic_Code code, const char *format, ...) {
+CNDEF void cn_diagnostic_annotate(Cn_Source src, const char *format, ...) {
+    Cn_Diagnostic_Span *target = cn__diagnostic_get_current_span();
+
     va_list args;
     va_start(args, format);
-    cn__diagnostic_src(level, loc, src, code, format, args);
+    Cn_String remark = cn__diagnostic_format_alloc(format, args);
     va_end(args);
+
+    Cn_Diagnostic_Annotation annotation = { 
+        .offset = src.offset - (target->text.data - src.source.data), 
+        .length = src.length,
+        .remark = remark,
+    };
+
+    cn_array_list_append(&cn__diagnostic_annotations, annotation);
+    target->annotations_length++;
 }
 
-CNDEF void cn_diagnostic_node(Cn_Diagnostic_Level level, void * idx, Cn_Diagnostic_Code code, const char *format, ...) {
-    CN_ASSERT(idx != NULL);
-
-    Cn_Ast_Node *node = idx;
-
-    if (!(node->flags & CN_AST_SYNTHETIC)) {
-        va_list args;
-        va_start(args, format);
-        cn__diagnostic_src(level, &node->loc, &node->src, code, format, args);
-        va_end(args);
-        return;
+CNDEF void cn_diagnostic_note(Cn_Location loc, const char *format, ...) {
+    Cn_Diagnostic_Note **target = &cn__current_diagnostic.note;
+    while (*target != NULL) {
+        target = &(*target)->next;
     }
+
+    va_list args;
+    va_start(args, format);
+    Cn_String message = cn__diagnostic_format_alloc(format, args);
+    va_end(args);
     
-    cn_log(CN_ERROR, "Ast based diagnostics are now implemented differently, diagnostic that was called doesn't have source.");
-    exit(1);
+    Cn_Diagnostic_Note *note = cn_chained_arena_alloc(&cn__diagnostic_arena, sizeof(Cn_Diagnostic_Note));
+
+    *note = (Cn_Diagnostic_Note) {
+        .loc     = loc,
+        .message = message,
+        .span    = (Cn_Diagnostic_Span) {0},
+        .next    = NULL,
+    };
+
+    *target = note;
 }
 
 /**
@@ -11776,6 +12221,20 @@ CNDEF void cn_diagnostic_node(Cn_Diagnostic_Level level, void * idx, Cn_Diagnost
  * IMPLEMENTATION SECTION: Binding
  * ============================================
  */
+
+CNDEF const char *cn_binding_kind_name(Cn_Binding_Kind kind) {
+    switch(kind) {
+        case CN_BINDING_TAG:            return "tag";
+        case CN_BINDING_VARIABLE:       return "variable";
+        case CN_BINDING_FUCNTION:       return "function";
+        case CN_BINDING_TYPEDEF:        return "typedef";
+        case CN_BINDING_ENUM_CONSTANT:  return "enum constant";
+        case CN_BINDING_LABEL:          return "label";
+        case CN_BINDING_BUILTIN:        return "builtin";
+    }
+
+    return "<invalid binding>";
+}
 
 CNDEF Cn_Binding_Idx cn_binding_table_put(Cn_Binding binding, Cn_Binding_Idx **binding_table) {
     if (binding.kind == CN_BINDING_LABEL)
@@ -11795,8 +12254,10 @@ CNDEF Cn_Binding_Idx cn_binding_table_get(Cn_String name, Cn_Binding_Idx **bindi
 /**
  * Helper function, diagnoses error if binding a conflicts with binding b based 
  * on kind or type.
- * NOTE: Expects a and b to be in the same scope and contain the same name.
  *
+ * NOTE: Expects a and b to be in the same scope and contain the same name.
+ * Assumes b comes after a in scope.
+ * 
  * RETURNS: `true` if there is conflict, `false` otherwise.
  */
 CNDEF bool cn__binding_conflict(Cn_Binding *a, Cn_Binding *b) {
@@ -11805,7 +12266,14 @@ CNDEF bool cn__binding_conflict(Cn_Binding *a, Cn_Binding *b) {
 
     // Different binding kind.
     if (a->kind != b->kind) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, b->src, CN_DC_ILLEGAL_BINDING, "'%.*s' redeclared as different kind of symbol.", CN_STR_UNPACK(a->name));
+        cn_diagnostic(b->src->loc, CN_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_BINDING_KIND_MISMATCH, "'%.*s' redeclared as different kind of symbol.", CN_STR_UNPACK(a->name)) {
+            cn_diagnostic_span(b->src->src, b->src->loc.line);
+            cn_diagnostic_annotate(b->src->src, "%s kind", cn_binding_kind_name(b->kind));
+
+            cn_diagnostic_note(a->src->loc, "Previous '%.*s' declaration is here.", CN_STR_UNPACK(b->name));
+            cn_diagnostic_span(a->src->src, a->src->loc.line);
+            cn_diagnostic_annotate(a->src->src, "%s kind", cn_binding_kind_name(a->kind));
+        }
         return true;
     }
 
@@ -12188,9 +12656,11 @@ CNDEF bool cn__extension_register(Cn_Extension *extensions[], int64_t length) {
     static bool enabled = false;
     if (!enabled) {
         // Allocating hook lists.
-        cn_hooks.ast_parsed_hooks           = cn_array_list_make(Cn_Hook_Ast_Parsed *, 8);
-        cn_hooks.tu_start_hooks             = cn_array_list_make(Cn_Hook_Tu_Start *, 8);
-        cn_hooks.tu_end_hooks               = cn_array_list_make(Cn_Hook_Tu_End *, 8);
+        cn_hooks.ast_parsed_hooks   = cn_array_list_make(Cn_Hook_Ast_Parsed *,  8);
+        cn_hooks.tu_start_hooks     = cn_array_list_make(Cn_Hook_Tu_Start *,    8);
+        cn_hooks.tu_end_hooks       = cn_array_list_make(Cn_Hook_Tu_End *,      8);
+        cn_hooks.lex_token_hooks    = cn_array_list_make(Cn_Hook_Lex_Token *,   8);
+        cn_hooks.diagnostic_hooks   = cn_array_list_make(Cn_Hook_Diagnostic *,  8);
 
         for (int64_t i = 0; i < length; i++) {
             if (extensions[i] != NULL) {
@@ -13013,8 +13483,15 @@ CNDEF const Cn_Type *cn__analyze_type_from_struct(Cn_Ast_Node *ts, bool is_in_de
 
     if (contains_definition) {
         if (type->flags & CN_TYPE_COMPLETE) {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, ts, CN_DC_REDEFINITION, "Redefinition of 'struct %.*s' is not allowed within the same scope.", CN_STR_UNPACK(tag));
-            cn_diagnostic_node(CN_DIAGNOSTIC_INFO, binding->src, CN_DC_REDEFINITION, "Previous struct definition is here.");
+            cn_diagnostic(ts->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_STRUCT_REDEFINITION, "Redefinition of 'struct %.*s' is not allowed within the same scope.", CN_STR_UNPACK(tag)) {
+                cn_diagnostic_span(ts->src, ts->loc.line);
+                cn_diagnostic_annotate(ts->src, "struct %.*s", CN_STR_UNPACK(tag));
+                
+                cn_diagnostic_note(binding->src->loc, "Previous struct definition is here.");
+                cn_diagnostic_span(binding->src->src, binding->src->loc.line);
+                cn_diagnostic_annotate(binding->src->src, "previous struct %.*s", CN_STR_UNPACK(tag));
+            }
+
             goto error;
         }
  
@@ -14806,7 +15283,12 @@ CNDEF const Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
                         idx = cn_binding_declare_builtin(name, literal);
                         if (idx == CN_BINDING_NIL_IDX) goto error;
 
-                        cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, literal, CN_DC_UNKNOWN_BUILTIN, "Detected '%.*s' as unknown builtin, it is binded, but no type information can be extracted from it.", CN_STR_UNPACK(name));
+                        cn_diagnostic(literal->loc, CN_DIAGNOSTIC_WARNING, &CN__DIAGNOSTIC_DOMAIN, CN_DC_UNKNOWN_BUILTIN, "Detected '%.*s' as unknown builtin, it is binded, but no type information can be extracted from it.", CN_STR_UNPACK(name)) {
+                            cn_diagnostic_span(literal->src, literal->loc.line);
+                            cn_diagnostic_annotate(literal->src, "unknown builtin");
+                        }
+
+                        // cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, literal, CN_DC_UNKNOWN_BUILTIN, "Detected '%.*s' as unknown builtin, it is binded, but no type information can be extracted from it.", CN_STR_UNPACK(name));
                     } else 
                     if (cn_str_is(name, CN_STR_LIT("__func__"))             || 
                         cn_str_is(name, CN_STR_LIT("__FUNCTION__"))         ||
@@ -16165,7 +16647,7 @@ CNDEF void cn__emit_vformat(Cn_Emitter *e, const char *fmt, va_list args) {
     va_end(args_copy);
 
     if (n < 0) {
-        cn_log(CN_ERROR, "Emitted format string hit formatting error.");
+        cn_log(CN_LOG_ERROR, "Emitted format string hit formatting error.");
         return; // Formatting error.
     }
 
@@ -16174,7 +16656,7 @@ CNDEF void cn__emit_vformat(Cn_Emitter *e, const char *fmt, va_list args) {
         return;
     }
 
-    cn_log(CN_ERROR, "Emitted format string exceeds 256 bytes. Why? Don't do it.");
+    cn_log(CN_LOG_ERROR, "Emitted format string exceeds 256 bytes. Why? Don't do it.");
 }
 
 CNDEF void cn__emit_format(Cn_Emitter *e, const char *fmt, ...) {
@@ -17474,8 +17956,6 @@ CNDEF bool cn_parse_optional(Cn_Lexer *lexer, Cn_Token_Kind kind) {
 }
 
 CNDEF Cn_Ast_Translation_Unit *cn_parse_translation_unit(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Translation_Unit node = { .kind = CN_AST_TRANSLATION_UNIT, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     // Pushing first scope that will act as a global scope.
@@ -17573,13 +18053,10 @@ CNDEF Cn_Ast_Translation_Unit *cn_parse_translation_unit(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_External_Declaration *cn_parse_external_declaration(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_External_Declaration node = { .kind = CN_AST_EXTERNAL_DECLARATION, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
 #ifdef CN_GNU
@@ -17636,13 +18113,10 @@ CNDEF Cn_Ast_External_Declaration *cn_parse_external_declaration(Cn_Lexer *lexer
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_function_or_declaration(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Location loc = cn_lexer_token(lexer).loc;
     Cn_Source src = cn_lexer_token(lexer).src;
 
@@ -17756,13 +18230,10 @@ CNDEF Cn_Ast_Node *cn_parse_function_or_declaration(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_finish_declaration(Cn_Lexer *lexer, Cn_Ast_Nodes attribute_specifiers) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Declaration node = {
         .kind = CN_AST_DECLARATION,
         .loc = cn_lexer_token(lexer).loc,
@@ -17812,13 +18283,10 @@ CNDEF Cn_Ast_Node *cn_parse_finish_declaration(Cn_Lexer *lexer, Cn_Ast_Nodes att
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Static_Assert *cn_parse_static_assert(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Static_Assert node = { .kind = CN_AST_STATIC_ASSERT, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_parse_expect(lexer, CN_TOKEN_STATIC_ASSERT)) goto error;
@@ -17846,7 +18314,6 @@ CNDEF Cn_Ast_Static_Assert *cn_parse_static_assert(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
@@ -17901,8 +18368,6 @@ CNDEF bool cn_parse_starts_type(Cn_Lexer *lexer) {
 }
 
 CNDEF Cn_Ast_Node *cn_parse_statement(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     bool ok;
     Cn_Ast_Nodes attribute_specifiers = cn_parse_attribute_specifiers(lexer, &ok);
     if (!ok) goto error;
@@ -17911,7 +18376,6 @@ CNDEF Cn_Ast_Node *cn_parse_statement(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
@@ -18033,8 +18497,6 @@ error:
 }
 
 CNDEF Cn_Ast_Block *cn_parse_block(Cn_Lexer *lexer, bool use_current_scope) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Block node = { .kind = CN_AST_BLOCK, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_parse_expect(lexer, CN_TOKEN_CURLY_OPEN)) goto error;
@@ -18059,13 +18521,10 @@ CNDEF Cn_Ast_Block *cn_parse_block(Cn_Lexer *lexer, bool use_current_scope) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Block_Item *cn_parse_block_item(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Block_Item node = { .kind = CN_AST_BLOCK_ITEM, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     // Static assertion is a declaration, but it can't be prefixed by anything.
@@ -18132,13 +18591,10 @@ CNDEF Cn_Ast_Block_Item *cn_parse_block_item(Cn_Lexer *lexer) {
     
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_if_statement(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_If node = { .kind = CN_AST_IF, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_IF)) {
@@ -18174,13 +18630,10 @@ CNDEF Cn_Ast_Node *cn_parse_if_statement(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_switch_statement(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Switch node = { .kind = CN_AST_SWITCH, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_SWITCH)) {
@@ -18210,13 +18663,10 @@ CNDEF Cn_Ast_Node *cn_parse_switch_statement(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_while_statement(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_While node = { .kind = CN_AST_WHILE, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_parse_expect(lexer, CN_TOKEN_WHILE)) goto error;
@@ -18238,13 +18688,10 @@ CNDEF Cn_Ast_Node *cn_parse_while_statement(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_do_while(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Do_While node = { .kind = CN_AST_DO_WHILE, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_parse_expect(lexer, CN_TOKEN_DO)) goto error;
@@ -18270,13 +18717,10 @@ CNDEF Cn_Ast_Node *cn_parse_do_while(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_for_statement(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_For node = { .kind = CN_AST_FOR, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_parse_expect(lexer, CN_TOKEN_FOR)) goto error;
@@ -18360,12 +18804,10 @@ CNDEF Cn_Ast_Node *cn_parse_for_statement(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_goto_statement(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
 
     Cn_Ast_Goto node = { .kind = CN_AST_GOTO, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
@@ -18385,13 +18827,10 @@ CNDEF Cn_Ast_Node *cn_parse_goto_statement(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_return_statement(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Return node = { .kind = CN_AST_RETURN, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_RETURN)) {
@@ -18415,13 +18854,10 @@ CNDEF Cn_Ast_Node *cn_parse_return_statement(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_break_statement(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Break node = { .kind = CN_AST_BREAK, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_BREAK)) {
@@ -18436,13 +18872,10 @@ CNDEF Cn_Ast_Node *cn_parse_break_statement(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_continue_statement(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Continue node = { .kind = CN_AST_CONTINUE, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_CONTINUE)) {
@@ -18457,13 +18890,10 @@ CNDEF Cn_Ast_Node *cn_parse_continue_statement(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_label(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Label node = { .kind = CN_AST_LABEL, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
     if (cn_parse_optional(lexer, CN_TOKEN_CASE)) {
         node.flags |= CN_AST_LABEL_IS_CASE;
@@ -18494,13 +18924,10 @@ CNDEF Cn_Ast_Node *cn_parse_label(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_expression_statement(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Expression_Statement node = { .kind = CN_AST_EXPRESSION_STATEMENT, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
     
     if (!cn_parse_optional(lexer, CN_TOKEN_SEMICOLON)) {
@@ -18523,13 +18950,10 @@ CNDEF Cn_Ast_Node *cn_parse_expression_statement(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Nodes cn_parse_arguments(Cn_Lexer *lexer, bool *ok) {
-    Cn_Lexer original_state = *lexer;
-
     int64_t mark = cn_ast_stack_mark();
 
     while (true) {
@@ -18546,14 +18970,11 @@ CNDEF Cn_Ast_Nodes cn_parse_arguments(Cn_Lexer *lexer, bool *ok) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
 }
 
 CNDEF Cn_Ast_Node *cn_parse_expression_increasing_precedence(Cn_Lexer *lexer, void * left, int min_precedence, Cn_Parse_Expression_Flags flags) {;
-    Cn_Lexer original_state = *lexer;
-
     // Ternary operator case. TODO: Make macro so its not hardcoded precedence 2.
     if (cn_lexer_expect(lexer, CN_TOKEN_QUESTION)) {
         if (2 < min_precedence) {
@@ -18712,13 +19133,10 @@ CNDEF Cn_Ast_Node *cn_parse_expression_increasing_precedence(Cn_Lexer *lexer, vo
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
  
 CNDEF Cn_Ast_Node *cn_parse_expression(Cn_Lexer *lexer, int min_precedence, Cn_Parse_Expression_Flags flags) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Node *left = cn_parse_expression_leaf(lexer, flags);
     if (left == NULL) goto error;
 
@@ -18739,13 +19157,10 @@ CNDEF Cn_Ast_Node *cn_parse_expression(Cn_Lexer *lexer, int min_precedence, Cn_P
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_expression_leaf(Cn_Lexer *lexer, Cn_Parse_Expression_Flags flags) {
-    Cn_Lexer original_state = *lexer;
-
     // Checking if parenthesized expression, handling cast expression in here too.
     if (cn_lexer_expect(lexer, CN_TOKEN_PARAN_OPEN)) {
         cn_lexer_next_token(lexer);
@@ -18916,13 +19331,10 @@ CNDEF Cn_Ast_Node *cn_parse_expression_leaf(Cn_Lexer *lexer, Cn_Parse_Expression
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Offsetof *cn_parse_offsetof(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Offsetof node = { .kind = CN_AST_OFFSETOF, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_parse_expect(lexer, CN_TOKEN_OFFSETOF)) goto error;
@@ -18969,13 +19381,10 @@ CNDEF Cn_Ast_Offsetof *cn_parse_offsetof(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Type_Equals *cn_parse_type_equals(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Type_Equals node = { .kind = CN_AST_TYPE_EQUALS, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_parse_expect(lexer, CN_TOKEN_CN_TYPE_EQUALS)) goto error;
@@ -18996,14 +19405,11 @@ CNDEF Cn_Ast_Type_Equals *cn_parse_type_equals(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 #ifdef CN_GNU
 CNDEF Cn_Ast_Gnu_Types_Compatible *cn_parse_gnu_types_compatible(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Gnu_Types_Compatible node = { .kind = CN_AST_GNU_TYPES_COMPATIBLE, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_parse_expect(lexer, CN_TOKEN_GNU_TYPES_COMPATIBLE_P)) goto error;
@@ -19023,13 +19429,10 @@ CNDEF Cn_Ast_Gnu_Types_Compatible *cn_parse_gnu_types_compatible(Cn_Lexer *lexer
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Gnu_Va_Arg *cn_parse_gnu_va_arg(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Gnu_Va_Arg node = { .kind = CN_AST_GNU_VA_ARG, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_parse_expect(lexer, CN_TOKEN_GNU_VA_ARG)) goto error;
@@ -19049,14 +19452,11 @@ CNDEF Cn_Ast_Gnu_Va_Arg *cn_parse_gnu_va_arg(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 #endif // CN_GNU
 
 CNDEF Cn_Ast_Nodes cn_parse_finish_init_declarators(Cn_Lexer *lexer, void * declarator, bool *ok, void *declaration_specifiers) {
-    Cn_Lexer original_state = *lexer;
-
     int64_t mark = cn_ast_stack_mark();
 
     Cn_Ast_Init_Declarator *child = cn_parse_finish_init_declarator(lexer, declarator, declaration_specifiers);
@@ -19076,14 +19476,11 @@ CNDEF Cn_Ast_Nodes cn_parse_finish_init_declarators(Cn_Lexer *lexer, void * decl
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
 }
 
 CNDEF Cn_Ast_Nodes cn_parse_init_declarators(Cn_Lexer *lexer, bool *ok, void *declaration_specifiers) {
-    Cn_Lexer original_state = *lexer;
-
     bool decl_ok;
     Cn_Ast_Declarator *declarator = cn_parse_declarator(lexer, &decl_ok);
     if (!decl_ok) goto error;
@@ -19097,14 +19494,11 @@ CNDEF Cn_Ast_Nodes cn_parse_init_declarators(Cn_Lexer *lexer, bool *ok, void *de
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
 }
 
 CNDEF Cn_Ast_Init_Declarator *cn_parse_finish_init_declarator(Cn_Lexer *lexer, Cn_Ast_Declarator *declarator, void *declaration_specifiers) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Init_Declarator node = { .kind = CN_AST_INIT_DECLARATOR, .loc = ((Cn_Ast_Node *)declarator)->loc, .src = ((Cn_Ast_Node *)declarator)->src };
 
     node.declarator = cn_ast_as(Declarator, declarator);
@@ -19156,13 +19550,10 @@ CNDEF Cn_Ast_Init_Declarator *cn_parse_finish_init_declarator(Cn_Lexer *lexer, C
     
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Init_Declarator *cn_parse_init_declarator(Cn_Lexer *lexer, void *declaration_specifiers) {
-    Cn_Lexer original_state = *lexer;
-
     bool ok;
     Cn_Ast_Declarator *declarator = cn_parse_declarator(lexer, &ok);
     if (!ok) goto error;
@@ -19176,13 +19567,10 @@ CNDEF Cn_Ast_Init_Declarator *cn_parse_init_declarator(Cn_Lexer *lexer, void *de
     
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Initializer *cn_parse_initializer(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Initializer node = { .kind = CN_AST_INITIALIZER, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (cn_lexer_expect(lexer, CN_TOKEN_CURLY_OPEN)) {
@@ -19199,13 +19587,10 @@ CNDEF Cn_Ast_Initializer *cn_parse_initializer(Cn_Lexer *lexer) {
     
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Nodes cn_parse_designations(Cn_Lexer *lexer, bool *ok) {
-    Cn_Lexer original_state = *lexer;
-
     if (!cn_parse_expect(lexer, CN_TOKEN_CURLY_OPEN)) goto error;
 
     int64_t mark = cn_ast_stack_mark();
@@ -19226,13 +19611,10 @@ CNDEF Cn_Ast_Nodes cn_parse_designations(Cn_Lexer *lexer, bool *ok) {
 error:
     CN__TRACE_ERROR;
     *ok = false;
-    *lexer = original_state;
     return (Cn_Ast_Nodes) {0};
 }
 
 CNDEF Cn_Ast_Designation *cn_parse_designation(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Designation node = { .kind = CN_AST_DESIGNATION, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (cn_parse_starts_designator(lexer)) {
@@ -19253,13 +19635,10 @@ CNDEF Cn_Ast_Designation *cn_parse_designation(Cn_Lexer *lexer) {
     
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Nodes cn_parse_designators(Cn_Lexer *lexer, bool *ok) {
-    Cn_Lexer original_state = *lexer;
-
     int64_t mark = cn_ast_stack_mark();
     
     while (true) {
@@ -19276,13 +19655,10 @@ CNDEF Cn_Ast_Nodes cn_parse_designators(Cn_Lexer *lexer, bool *ok) {
 error:
     CN__TRACE_ERROR;
     *ok = false;
-    *lexer = original_state;
     return (Cn_Ast_Nodes) {0};
 }
 
 CNDEF Cn_Ast_Designator *cn_parse_designator(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Designator node = { .kind = CN_AST_DESIGNATOR, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (cn_parse_optional(lexer, CN_TOKEN_DOT)) {
@@ -19313,7 +19689,6 @@ CNDEF Cn_Ast_Designator *cn_parse_designator(Cn_Lexer *lexer) {
     
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
@@ -19322,8 +19697,6 @@ CNDEF bool cn_parse_starts_designator(Cn_Lexer *lexer) {
 }
 
 CNDEF Cn_Ast_Declarator *cn_parse_declarator(Cn_Lexer *lexer, bool *ok) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Declarator node = { .kind = CN_AST_DECLARATOR, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     Cn_Ast_Node *child;
@@ -19363,13 +19736,10 @@ CNDEF Cn_Ast_Declarator *cn_parse_declarator(Cn_Lexer *lexer, bool *ok) {
 error:
     CN__TRACE_ERROR;
     *ok = false;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Pointer *cn_parse_pointer(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Pointer node = { .kind = CN_AST_POINTER, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
     
     if (!cn_parse_expect(lexer, CN_TOKEN_ASTERISK)) goto error;
@@ -19413,13 +19783,10 @@ CNDEF Cn_Ast_Pointer *cn_parse_pointer(Cn_Lexer *lexer) {
     
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_direct_declarator(Cn_Lexer *lexer, bool *is_abstract) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Node *direct_declarator;
 
     // '(' attribute_specifier? declarator ')' case.
@@ -19524,13 +19891,10 @@ CNDEF Cn_Ast_Node *cn_parse_direct_declarator(Cn_Lexer *lexer, bool *is_abstract
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Identifier *cn_parse_identifier(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Identifier node = { .kind = CN_AST_IDENTIFIER, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_IDENTIFIER)) {
@@ -19546,13 +19910,10 @@ CNDEF Cn_Ast_Identifier *cn_parse_identifier(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Integer *cn_parse_integer(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Integer node = { .kind = CN_AST_INTEGER, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_INTEGER_VALUE)) {
@@ -19572,13 +19933,10 @@ CNDEF Cn_Ast_Integer *cn_parse_integer(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Float *cn_parse_float(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Float node = { .kind = CN_AST_FLOAT, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_FLOAT_VALUE)) {
@@ -19598,15 +19956,12 @@ CNDEF Cn_Ast_Float *cn_parse_float(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF bool cn__literal_split(Cn_Location *loc, Cn_Source *src, char quote, Cn_Ast_String_Prefix *prefix_out, Cn_String *body_out);
 
 CNDEF Cn_Ast_Char *cn_parse_character(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Char node = { .kind = CN_AST_CHAR, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     Cn_String_Builder sb = cn_sb_make(CN_SB_STACK_STORAGE_CAP);
@@ -19678,13 +20033,10 @@ CNDEF Cn_Ast_Char *cn_parse_character(Cn_Lexer *lexer) {
 error:
     CN__TRACE_ERROR;
     cn_sb_free(&sb);
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_String *cn_parse_string(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_String node = { .kind = CN_AST_STRING, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     Cn_String_Builder sb = cn_sb_make(CN_SB_STACK_STORAGE_CAP);
@@ -19746,13 +20098,10 @@ CNDEF Cn_Ast_String *cn_parse_string(Cn_Lexer *lexer) {
 error:
     CN__TRACE_ERROR;
     cn_sb_free(&sb);
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Declaration_Specifiers *cn_parse_declaration_specifiers(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Declaration_Specifiers node = { .kind = CN_AST_DECLARATION_SPECIFIERS, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
 #ifdef CN_GNU
@@ -19822,13 +20171,10 @@ CNDEF Cn_Ast_Declaration_Specifiers *cn_parse_declaration_specifiers(Cn_Lexer *l
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF int cn_parse_try_storage_specifier(Cn_Lexer *lexer, Cn_Ast_Storage_Specifier_Flags *output) {
-    Cn_Lexer original_state = *lexer;
-
     switch(cn_lexer_token(lexer).kind) {
         case CN_TOKEN_STATIC:
             {
@@ -19880,13 +20226,10 @@ error_multiple_storage_specifier:
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return 2;
 }
 
 CNDEF int cn_parse_try_qualifier(Cn_Lexer *lexer, Cn_Ast_Qualifier_Flags *output) {
-    Cn_Lexer original_state = *lexer;
-
     switch(cn_lexer_token(lexer).kind) {
         case CN_TOKEN_CONST:
             {
@@ -19919,13 +20262,10 @@ CNDEF int cn_parse_try_qualifier(Cn_Lexer *lexer, Cn_Ast_Qualifier_Flags *output
             return 1;
     }
 
-    *lexer = original_state;
     return 2;
 }
 
 CNDEF int cn_parse_try_function_specifier(Cn_Lexer *lexer, Cn_Ast_Function_Specifier_Flags *output) {
-    Cn_Lexer original_state = *lexer;
-
     switch(cn_lexer_token(lexer).kind) {
         case CN_TOKEN_INLINE:
             {
@@ -19943,13 +20283,10 @@ CNDEF int cn_parse_try_function_specifier(Cn_Lexer *lexer, Cn_Ast_Function_Speci
             return 1;
     }
 
-    *lexer = original_state;
     return 2;
 }
 
 CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specifier) {
-    Cn_Lexer original_state = *lexer;
-
     // Checking if token is primitive type kind.
     for (Cn_Ast_Type_Kind kind = CN_AST_TYPE_INT; kind < CN_ARRAY_LENGTH(CN_AST_TYPE_KINDS); kind++) {
         if (cn_lexer_expect(lexer, CN_AST_TYPE_KINDS[kind])) {
@@ -20133,13 +20470,10 @@ CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specif
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return 2;
 }
 
 CNDEF Cn_Ast_Type_Name *cn_parse_type_name(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Type_Name node = { .kind = CN_AST_TYPE_NAME, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     Cn_Ast_Specifier_Qualifier *specifier_qualifier = cn_parse_specifier_qualifier(lexer);
@@ -20164,13 +20498,10 @@ CNDEF Cn_Ast_Type_Name *cn_parse_type_name(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Specifier_Qualifier *cn_parse_specifier_qualifier(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Specifier_Qualifier node = { .kind = CN_AST_SPECIFIER_QUALIFIER, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
 
@@ -20224,13 +20555,10 @@ CNDEF Cn_Ast_Specifier_Qualifier *cn_parse_specifier_qualifier(Cn_Lexer *lexer) 
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Nodes cn_parse_parameter_declarations(Cn_Lexer *lexer, bool *variadic, bool *ok) {
-    Cn_Lexer original_state = *lexer;
-
     *variadic = false;
     int64_t mark = cn_ast_stack_mark();
 
@@ -20264,14 +20592,11 @@ CNDEF Cn_Ast_Nodes cn_parse_parameter_declarations(Cn_Lexer *lexer, bool *variad
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
 }
 
 CNDEF Cn_Ast_Parameter_Declaration *cn_parse_parameter_declaration(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Parameter_Declaration node = { .kind = CN_AST_PARAMETER_DECLARATION, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     node.declaration_specifiers = cn_parse_declaration_specifiers(lexer);
@@ -20290,13 +20615,10 @@ CNDEF Cn_Ast_Parameter_Declaration *cn_parse_parameter_declaration(Cn_Lexer *lex
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_struct_or_union_specifier(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     // Assumes `Cn_Ast_Struct_Specifier` and `Cn_Ast_Union_Specifier` have identical layouts,
     // only 'kind' tells them apart, so one local serves for both.
     Cn_Ast_Struct_Specifier node = { .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
@@ -20358,13 +20680,10 @@ CNDEF Cn_Ast_Node *cn_parse_struct_or_union_specifier(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Member_Declaration *cn_parse_member_declaration(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Member_Declaration node = { .kind = CN_AST_MEMBER_DECLARATION, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     bool ok;
@@ -20392,13 +20711,10 @@ CNDEF Cn_Ast_Member_Declaration *cn_parse_member_declaration(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Nodes cn_parse_member_declarators(Cn_Lexer *lexer, bool *ok) {
-    Cn_Lexer original_state = *lexer;
-
     int64_t mark = cn_ast_stack_mark();
 
     while (true) {
@@ -20416,13 +20732,10 @@ CNDEF Cn_Ast_Nodes cn_parse_member_declarators(Cn_Lexer *lexer, bool *ok) {
 error:
     CN__TRACE_ERROR;
     *ok = false;
-    *lexer = original_state;
     return (Cn_Ast_Nodes) {0};
 }
 
 CNDEF Cn_Ast_Member_Declarator *cn_parse_member_declarator(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Member_Declarator node = { .kind = CN_AST_MEMBER_DECLARATOR, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_COLON)) {
@@ -20457,13 +20770,10 @@ CNDEF Cn_Ast_Member_Declarator *cn_parse_member_declarator(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Node *cn_parse_enum_specifier(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Enum_Specifier node = { .kind = CN_AST_ENUM_SPECIFIER, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
     
     if (!cn_parse_expect(lexer, CN_TOKEN_ENUM)) goto error;
@@ -20543,13 +20853,10 @@ CNDEF Cn_Ast_Node *cn_parse_enum_specifier(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Enumerator *cn_parse_enumerator(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Enumerator node = { .kind = CN_AST_ENUMERATOR, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (cn_lexer_expect(lexer, CN_TOKEN_IDENTIFIER)) {
@@ -20578,13 +20885,10 @@ CNDEF Cn_Ast_Enumerator *cn_parse_enumerator(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Nodes cn_parse_attribute_specifiers(Cn_Lexer *lexer, bool *ok) {
-    Cn_Lexer original_state = *lexer;
-
     int64_t mark = cn_ast_stack_mark();
 
     while (true) {
@@ -20600,14 +20904,11 @@ CNDEF Cn_Ast_Nodes cn_parse_attribute_specifiers(Cn_Lexer *lexer, bool *ok) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
 }
 
 CNDEF Cn_Ast_Attribute_Specifier *cn_parse_attribute_specifier(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Attribute_Specifier node = { .kind = CN_AST_ATTRIBUTE_SPECIFIER, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
     
     if (!cn_parse_expect(lexer, CN_TOKEN_SQR_BRACES_OPEN)) goto error;
@@ -20627,13 +20928,10 @@ CNDEF Cn_Ast_Attribute_Specifier *cn_parse_attribute_specifier(Cn_Lexer *lexer) 
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Nodes cn_parse_attributes(Cn_Lexer *lexer, bool *ok) {
-    Cn_Lexer original_state = *lexer;
-
     int64_t mark = cn_ast_stack_mark();
 
     Cn_Ast_Attribute *attribute = cn_parse_attribute(lexer);
@@ -20653,14 +20951,11 @@ CNDEF Cn_Ast_Nodes cn_parse_attributes(Cn_Lexer *lexer, bool *ok) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
 }
 
 CNDEF Cn_Ast_Attribute *cn_parse_attribute(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Attribute node = { .kind = CN_AST_ATTRIBUTE, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
     
     // Extracting vendor identifier.
@@ -20690,7 +20985,6 @@ CNDEF Cn_Ast_Attribute *cn_parse_attribute(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
@@ -20702,7 +20996,6 @@ CNDEF bool cn_parse_gnu_extension(Cn_Lexer *lexer) {
 }
 
 CNDEF Cn_Ast_Gnu_Typeof *cn_parse_gnu_typeof(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
     Cn_Ast_Gnu_Typeof node = { .kind = CN_AST_GNU_TYPEOF, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_parse_expect(lexer, CN_TOKEN_GNU_TYPEOF)) goto error;
@@ -20729,13 +21022,10 @@ CNDEF Cn_Ast_Gnu_Typeof *cn_parse_gnu_typeof(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Nodes cn_parse_gnu_attribute_specifiers(Cn_Lexer *lexer, bool *ok) {
-    Cn_Lexer original_state = *lexer;
-
     int64_t mark = cn_ast_stack_mark();
 
     while (cn_lexer_expect(lexer, CN_TOKEN_GNU_ATTRIBUTE)) {
@@ -20749,14 +21039,11 @@ CNDEF Cn_Ast_Nodes cn_parse_gnu_attribute_specifiers(Cn_Lexer *lexer, bool *ok) 
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
 }
 
 CNDEF Cn_Ast_Nodes cn_parse_mixed_attribute_specifiers(Cn_Lexer *lexer, bool *ok) {
-    Cn_Lexer original_state = *lexer;
-
     int64_t mark = cn_ast_stack_mark();
 
     while (true) {
@@ -20779,14 +21066,11 @@ CNDEF Cn_Ast_Nodes cn_parse_mixed_attribute_specifiers(Cn_Lexer *lexer, bool *ok
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
 }
 
 CNDEF Cn_Ast_Attribute_Specifier *cn_parse_gnu_attribute_specifier(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Attribute_Specifier node = { .kind = CN_AST_ATTRIBUTE_SPECIFIER, .flags = CN_AST_ATTRIBUTE_SPECIFIER_IS_GNU, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_parse_expect(lexer, CN_TOKEN_GNU_ATTRIBUTE)) goto error;
@@ -20807,13 +21091,10 @@ CNDEF Cn_Ast_Attribute_Specifier *cn_parse_gnu_attribute_specifier(Cn_Lexer *lex
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Gnu_Asm_Statement *cn_parse_gnu_asm_statement(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Gnu_Asm_Statement node = { .kind = CN_AST_GNU_ASM_STATEMENT, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_parse_expect(lexer, CN_TOKEN_GNU_ASM)) goto error;
@@ -20883,13 +21164,10 @@ CNDEF Cn_Ast_Gnu_Asm_Statement *cn_parse_gnu_asm_statement(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF int cn_parse_try_gnu_asm_qualifier(Cn_Lexer *lexer, Cn_Ast_Gnu_Asm_Qualifier_Flags *output) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Gnu_Asm_Qualifier_Flags qualifier;
 
     switch(cn_lexer_token(lexer).kind) {
@@ -20911,13 +21189,10 @@ CNDEF int cn_parse_try_gnu_asm_qualifier(Cn_Lexer *lexer, Cn_Ast_Gnu_Asm_Qualifi
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return 2;
 }
 
 CNDEF Cn_Ast_Nodes cn_parse_gnu_asm_operands(Cn_Lexer *lexer, bool *ok) {
-    Cn_Lexer original_state = *lexer;
-
     int64_t mark = cn_ast_stack_mark();
 
     // Empty operand list.
@@ -20943,14 +21218,11 @@ CNDEF Cn_Ast_Nodes cn_parse_gnu_asm_operands(Cn_Lexer *lexer, bool *ok) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
 }
 
 CNDEF Cn_Ast_Gnu_Asm_Operand *cn_parse_gnu_asm_operand(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Gnu_Asm_Operand node = { .kind = CN_AST_GNU_ASM_OPERAND, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     // Optional symbolic name.
@@ -20983,13 +21255,10 @@ CNDEF Cn_Ast_Gnu_Asm_Operand *cn_parse_gnu_asm_operand(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 
 CNDEF Cn_Ast_Nodes cn_parse_gnu_asm_clobbers(Cn_Lexer *lexer, bool *ok) {
-    Cn_Lexer original_state = *lexer;
-
     int64_t mark = cn_ast_stack_mark();
 
     // Empty clobber list.
@@ -21015,14 +21284,11 @@ CNDEF Cn_Ast_Nodes cn_parse_gnu_asm_clobbers(Cn_Lexer *lexer, bool *ok) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
 }
 
 CNDEF Cn_Ast_Nodes cn_parse_gnu_asm_goto_labels(Cn_Lexer *lexer, bool *ok) {
-    Cn_Lexer original_state = *lexer;
-
     int64_t mark = cn_ast_stack_mark();
 
     Cn_Ast_Identifier *label = cn_parse_identifier(lexer);
@@ -21042,14 +21308,11 @@ CNDEF Cn_Ast_Nodes cn_parse_gnu_asm_goto_labels(Cn_Lexer *lexer, bool *ok) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     *ok = false;
     return (Cn_Ast_Nodes) {0};
 }
 
 CNDEF Cn_Ast_Gnu_Asm_Label *cn_parse_gnu_asm_label(Cn_Lexer *lexer) {
-    Cn_Lexer original_state = *lexer;
-
     Cn_Ast_Gnu_Asm_Label node = { .kind = CN_AST_GNU_ASM_LABEL, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_parse_expect(lexer, CN_TOKEN_GNU_ASM)) goto error;
@@ -21068,7 +21331,6 @@ CNDEF Cn_Ast_Gnu_Asm_Label *cn_parse_gnu_asm_label(Cn_Lexer *lexer) {
 
 error:
     CN__TRACE_ERROR;
-    *lexer = original_state;
     return NULL;
 }
 #endif // CN_GNU
@@ -21403,10 +21665,11 @@ CNDEF void cn__literal_error(Cn_Location *loc, Cn_Source *src, const char *at, i
         narrowed.length = length;
     }
 
-    va_list args;
-    va_start(args, format);
-    cn__diagnostic_src(CN_DIAGNOSTIC_ERROR, loc, &narrowed, CN_DC_INVALID_LITERAL, format, args);
-    va_end(args);
+    CN_TODO("literal error.");
+    // va_list args;
+    // va_start(args, format);
+    // cn__diagnostic_src(CN_DIAGNOSTIC_ERROR, loc, &narrowed, CN_DC_INVALID_LITERAL, format, args);
+    // va_end(args);
 }
 
 /**
@@ -21709,7 +21972,7 @@ CNDEF Cn_Ast_Code *cn__build_format(const char *file, int64_t line, const char *
     va_end(args_copy);
 
     if (needed < 0) {
-        cn_log(CN_ERROR, "Couldn't figure out needed length of build format string.");
+        cn_log(CN_LOG_ERROR, "Couldn't figure out needed length of build format string.");
         va_end(args);
         return NULL;
     }
@@ -22269,7 +22532,7 @@ CNDEF bool cn__tu_init_opt(Cn_Translation_Unit *tu, char *intermidiate_path, Cn_
         }
 
         if (tu->output_path == NULL) {
-            cn_log(CN_ERROR, "No output path specified for translation unit, make sure to use CN_TU_NO_CODE_OUTPUT, if you intend to have no output.\n");
+            cn_log(CN_LOG_ERROR, "No output path specified for translation unit, make sure to use CN_TU_NO_CODE_OUTPUT, if you intend to have no output.\n");
             return false;
         }
     }
@@ -22283,14 +22546,14 @@ CNDEF bool cn__tu_init_opt(Cn_Translation_Unit *tu, char *intermidiate_path, Cn_
         tu->data.source = opt.source;
     } else {
         if (tu->path == NULL) {
-            cn_log(CN_ERROR, "No input path specified for translation unit, either provide source in optional, or specify path to input file.\n");
+            cn_log(CN_LOG_ERROR, "No input path specified for translation unit, either provide source in optional, or specify path to input file.\n");
             return false;
         }
 
         // Reading the whole .i file into memory.
         FILE *file = fopen(tu->path, "rb");
         if (file == NULL) {
-            cn_log(CN_ERROR, "Couldn't open the file '%s'.\n", tu->path);
+            cn_log(CN_LOG_ERROR, "Couldn't open the file '%s'.\n", tu->path);
             return false;
         }
 
@@ -22300,13 +22563,13 @@ CNDEF bool cn__tu_init_opt(Cn_Translation_Unit *tu, char *intermidiate_path, Cn_
 
         void *buffer = CN_REALLOC(NULL, size);
         if (buffer == NULL) {
-            cn_log(CN_ERROR, "Memory allocation for string buffer failed while reading the file '%s'.\n", tu->path);
+            cn_log(CN_LOG_ERROR, "Memory allocation for string buffer failed while reading the file '%s'.\n", tu->path);
             fclose(file);
             return false;
         }
 
         if (fread(buffer, 1, size, file) != size) {
-            cn_log(CN_ERROR, "Failure reading the file '%s'.\n", tu->path);
+            cn_log(CN_LOG_ERROR, "Failure reading the file '%s'.\n", tu->path);
             fclose(file);
             free(buffer);
             return false;
@@ -22329,11 +22592,6 @@ const Cn_Lexer_Blacklist cn__default_blacklist = {
 };
 
 CNDEF int cn_tu_process(Cn_Translation_Unit *tu) {
-    // Printing source.
-    if (tu->flags & CN_TU_PRINT_SOURCE) {
-        cn_log(CN_INFO, "Received:\n" CN_ANSI_BRIGHT_BLACK "%.*s" CN_ANSI_RESET, CN_STR_UNPACK(cn__tu_data->source));
-    }
-
     Cn_Lexer lexer = {0};
 
     // Printing tokens.
@@ -22348,31 +22606,25 @@ CNDEF int cn_tu_process(Cn_Translation_Unit *tu) {
 
     CN_ASSERT(cn__tu_data->scope_stack != NULL);
     Cn_Ast_Translation_Unit *tu_node = cn_parse_translation_unit(&lexer);
-    if (cn__tu_data->error_count > 0) return -1;
+    if (cn__tu_data->error_count > 0) {
+        
+        // Letting lexer go through till the EOF.
+        if (tu->flags & CN_TU_LEXER_IGNORE_ERRORS) {
+            do {
+                cn_lexer_next_token(&lexer);
+            } while (cn_lexer_token(&lexer).kind != CN_TOKEN_EOF);
+        }
+
+        return -1;
+    }
+
     CN_ASSERT(tu_node != NULL);
-
-    // Printing AST.
-    if (tu->flags & CN_TU_PRINT_AST) {
-        cn_log(CN_INFO, "Parsed:");
-        cn_ast_print(tu_node, 0);
-        fputc('\n', stderr);
-    }
-
-    // Printing type universe.
-    if (tu->flags & CN_TU_PRINT_TYPES) {
-        cn_tu_log_types(tu);
-    }
-
-    // Printing bindings.
-    if (tu->flags & CN_TU_PRINT_BINDINGS) {
-        cn_tu_log_bindings(tu);
-    }
 
     // Emit full AST back to the same .i file.
     if (!(tu->flags & CN_TU_NO_CODE_OUTPUT)) {
         FILE *out = fopen(tu->output_path, "wb");
         if (out == NULL) {
-            cn_log(CN_ERROR, "Failed to open '%s' for writing.", tu->output_path);
+            cn_log(CN_LOG_ERROR, "Failed to open '%s' for writing.", tu->output_path);
             return -1;
         }
 
@@ -22392,8 +22644,8 @@ CNDEF void cn_tu_free(Cn_Translation_Unit *tu) {
 }
 
 CNDEF void cn_tu_log_types(Cn_Translation_Unit *tu) {
-    if (CN_INFO >= cn_log_min_level) {
-        cn_log(CN_INFO, "Type universe:" CN_ANSI_BLUE);
+    if (CN_LOG_INFO >= cn_log_min_level) {
+        cn_log(CN_LOG_INFO, "Type universe:" CN_ANSI_BLUE);
 
         void *block = tu->data.type_arena.block;
         Cn_Chained_Arena_Block_Header *h;
@@ -22413,9 +22665,9 @@ CNDEF void cn_tu_log_types(Cn_Translation_Unit *tu) {
 }
 
 CNDEF void cn_tu_log_bindings(Cn_Translation_Unit *tu) {
-    if (CN_INFO >= cn_log_min_level) {
+    if (CN_LOG_INFO >= cn_log_min_level) {
         // First binding is NIL, so skip index 0.
-        cn_log(CN_INFO, "Bindings:" CN_ANSI_BRIGHT_YELLOW);
+        cn_log(CN_LOG_INFO, "Bindings:" CN_ANSI_BRIGHT_YELLOW);
         for (int i = 1; i < cn_array_list_length(&tu->data.binding_list); i++) {
             switch (tu->data.binding_list[i].kind) {
                 case CN_BINDING_VARIABLE:
