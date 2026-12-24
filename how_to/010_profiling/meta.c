@@ -1,6 +1,6 @@
 // The driver is the same one `005_defer` uses, with a second extension added to it.
 #define CN_IMPLEMENTATION
-#include "cnotes.h"
+#include "../../cnotes.h"
 
 // Forward declaring both extensions, `timer_extension` lives in `timer.c` and `defer_extension` in
 // `defer.c`, which is the same file `005_defer` uses.
@@ -25,6 +25,8 @@ int main(int argc, char **argv) {
         if (argc == 0) break;
 
         Cn_Translation_Unit tu = {0};
+        cn_diagnostic_min_level = CN_DIAGNOSTIC_ERROR;
+
         if (!cn_tu_init(&tu, *argv)) return 1;
 
         if (cn_tu_process(&tu) != 0) {

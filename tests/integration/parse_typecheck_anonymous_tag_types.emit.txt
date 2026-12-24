@@ -1,0 +1,25 @@
+struct S {
+    union {
+        int a, x;
+    };
+};
+union U {
+    struct {
+        float b, y;
+        union {
+            float o, i;
+        };
+    };
+    struct K {
+        const char *name;
+    } k;
+};
+int main() {
+    struct S s;
+    union U u;
+    struct K k;
+    s.a = (int)u.b;
+    u.i = u.o;
+    k.name = u.k.name;
+    return 0;
+}

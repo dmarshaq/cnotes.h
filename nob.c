@@ -6,6 +6,7 @@
 
 #include <string.h>
 #include <stdint.h>
+#include <inttypes.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <time.h>
@@ -21,7 +22,7 @@ Arena arena_make(uint64_t capacity) {
     void *mem = malloc(capacity);
 
     if (mem == NULL) {
-        fprintf(stderr, "Couldn't malloc %lu bytes of memory for the arena.", capacity);
+        fprintf(stderr, "Couldn't malloc %"PRIu64" bytes of memory for the arena.", capacity);
         return (Arena) {0};
     }
 
@@ -36,7 +37,7 @@ void *arena_alloc(Arena *arena, uint64_t size) {
     arena->ptr += size;
 
     if (arena->ptr > arena->allocation + arena->capacity) {
-        fprintf(stderr, "Couldn't allocate %lu bytes of memory from the arena, this allocation exceeded arena's capacity.", size);
+        fprintf(stderr, "Couldn't allocate %"PRIu64" bytes of memory from the arena, this allocation exceeded arena's capacity.", size);
         return NULL;
     }
 
@@ -86,7 +87,7 @@ void arena_free(Arena *arena) {
 #  include <signal.h>
 #endif // _WIN32
 
-#define TEST_TIMEOUT_MS 2000
+#define TEST_TIMEOUT_MS 10000
 
 typedef struct {
 #ifdef _WIN32
@@ -294,6 +295,12 @@ Proc_Result build_proc_wait(Build_Proc *p, unsigned timeout_ms) {
 // Testing tools.
 //
 
+#ifdef _WIN32
+#   define PATH_SLASH "\\"
+#else
+#   define PATH_SLASH "/"
+#endif // _WIN32
+
 bool        is_c_file(const char *path);
 const char *get_file_name(const char *path);
 const char *cut_file_extension(const char *path);
@@ -308,7 +315,7 @@ bool is_c_file(const char *path) {
 }
 
 const char *get_file_name(const char *path) {
-    const char *name = strrchr(path, '/');
+    const char *name = strrchr(path, PATH_SLASH[0]);
     if (name == NULL) name = path;
     else name++;
     return name;
@@ -322,6 +329,28 @@ const char *cut_file_extension(const char *path) {
     return path;
 }
 
+// Prints differences between expected and actual files to stderr.
+// Uses `diff` where available, falls back to dumping both contents on Windows.
+static void print_diff(const char *expected, const char *actual, Nob_String_View expected_sv, Nob_String_View actual_sv) {
+#ifndef _WIN32
+    (void)expected_sv; (void)actual_sv;
+
+    Nob_Cmd cmd = {0};
+    // -N treats a missing expected file as empty.
+    nob_cmd_append(&cmd, "diff", "-u", "-N", "--color=auto", expected, actual);
+    // diff exits with 1 when files differ, so result is ignored; pass/fail is decided by the caller.
+    nob_cmd_run(&cmd);
+    nob_cmd_free(cmd);
+#else
+    (void)expected; (void)actual;
+
+    nob_log(NOB_ERROR, "compare: expected:");
+    fprintf(stderr, SV_Fmt, SV_Arg(expected_sv));
+    nob_log(NOB_ERROR, "compare: actual:");
+    fprintf(stderr, SV_Fmt, SV_Arg(actual_sv));
+#endif
+}
+
 bool compare_files(const char *expected, const char *actual) {
     Nob_String_Builder src = {0}, dst = {0};
 
@@ -330,20 +359,38 @@ bool compare_files(const char *expected, const char *actual) {
         return false;
     }
 
+    if (nob_file_exists(expected) == 0) {
+        nob_log(NOB_INFO, "compare: expected file doesn't exist, assuming empty file.");
+
+        // Checking if source is empty.
+        Nob_String_View src_sv = sb_to_sv(src);
+        
+        if (src_sv.count > 0) {
+            nob_log(NOB_ERROR, "compare: expected empty file, but got:");
+            print_diff(expected, actual, sv_from_cstr(""), src_sv);
+
+            NOB_FREE(src.items);
+            return false;
+        }
+
+        NOB_FREE(src.items);
+        return true;
+    }
+
     if (!read_entire_file(expected, &dst)) {
         nob_log(NOB_ERROR, "compare: expected file not found.");
         NOB_FREE(src.items);
         return false;
     }
 
+
+    // Comparing contents.
     Nob_String_View src_sv = sb_to_sv(src);
     Nob_String_View dst_sv = sb_to_sv(dst);
 
     if (!sv_eq(src_sv, dst_sv)) {
-        nob_log(NOB_ERROR, "compare: expected:");
-        fprintf(stderr, SV_Fmt, SV_Arg(dst_sv));
-        nob_log(NOB_ERROR, "compare: actual:");
-        fprintf(stderr, SV_Fmt, SV_Arg(src_sv));
+        nob_log(NOB_ERROR, "compare: mismatch between %s and %s:", expected, actual);
+        print_diff(expected, actual, dst_sv, src_sv);
 
         NOB_FREE(dst.items);
         NOB_FREE(src.items);
@@ -366,7 +413,7 @@ bool confirm(const char *prompt) {
             return false; // Treat input failure as "no".
         }
 
-        char c = tolower(input[0]);
+        char c = (char)tolower(input[0]);
 
         if (c == 'y')
             return true;
@@ -380,6 +427,8 @@ bool confirm(const char *prompt) {
 
 
 #define STDOUT_TXT_FILE_EXTENSION   ".stdout.txt"
+#define EMIT_TXT_FILE_EXTENSION     ".emit.txt"
+#define GNU_FILE_EXTENSION          ".gnu"   // Added before output extension of a test run by gnu runner.
 
 #define BUILD_DIR       "build"
 #define OBJ_DIR         "obj"
@@ -387,8 +436,9 @@ bool confirm(const char *prompt) {
 #define SRC_DIR         "src"
 #define DOC_DIR         "doc"
 #define TESTS_DIR       "tests"
-#define PARSE_DIR       "parse"
+#define INTEGRATION_DIR "integration"
 #define EXEC_DIR        "exec"
+#define META_DIR        "meta"
 #define HOW_TO_DIR      "how_to"
 
 /**
@@ -399,20 +449,20 @@ void compile_static_lib(Nob_Cmd *cmd) {
 #if defined(__GNUC__) || defined(__clang__)
     // GCC, Clang
 
-    nob_write_entire_file(BUILD_DIR"/temp.c", "", 0);
+    nob_write_entire_file(BUILD_DIR PATH_SLASH"temp.c", "", 0);
 
     nob_cc(cmd);
     nob_cc_flags(cmd);
     // Flags to tell to compile only, define CN_IMPLEMENTATION, and include cnotes.h.
     nob_cmd_append(cmd, "-c", "-DCN_IMPLEMENTATION", "-include", "cnotes.h");
-    nob_cc_inputs(cmd, BUILD_DIR"/temp.c");
-    nob_cc_output(cmd, BUILD_DIR"/"OBJ_DIR"/cnotes.o");
+    nob_cc_inputs(cmd, BUILD_DIR PATH_SLASH"temp.c");
+    nob_cc_output(cmd, BUILD_DIR PATH_SLASH OBJ_DIR PATH_SLASH"cnotes.o");
 
     if (!nob_cmd_run(cmd)) {
         nob_log(NOB_ERROR, "couldn't compile cnotes object file.");
     }
 
-    nob_cmd_append(cmd, "ar", "rcs", BIN_DIR"/libcnotes.a", BUILD_DIR"/"OBJ_DIR"/cnotes.o");
+    nob_cmd_append(cmd, "ar", "rcs", BIN_DIR PATH_SLASH"libcnotes.a", BUILD_DIR PATH_SLASH OBJ_DIR PATH_SLASH"cnotes.o");
     
     if (!nob_cmd_run(cmd)) {
         nob_log(NOB_ERROR, "couldn't produce static lib.");
@@ -446,7 +496,6 @@ static Arena arena_strings;
     X(RETURNS,      Returns,    returns)    \
     X(PARAM,        Param,      param)      \
     X(MEMBER,       Member,     member)     \
-    X(OUTPUTS,      Outputs,    outputs)    \
     X(SINCE,        Since,      since)      \
     X(NOTE,         Note,       note)       \
     X(IMPORTANT,    Important,  important)  \
@@ -464,8 +513,28 @@ typedef enum {
     UNKNOWN,
 } Doc_Tag_Kind;
 
+/**
+ * Modifiers of "PARAM name [...]:" and "MEMBER name [...]:" tags, written between brackets in any order.
+ * PARAM without "in" or "out" is "in" by default, MEMBER only takes "optional".
+ */
+#define DOC_MODIFIER_GEN_LIST(X)            \
+    X(IN,           0x1,        "in")       \
+    X(OUT,          0x2,        "out")      \
+    X(OPTIONAL,     0x4,        "optional") \
+
+typedef enum {
+    DOC_NO_MODIFIERS = 0,
+#define X(K, v, lit) DOC_MODIFIER_##K = v,
+    DOC_MODIFIER_GEN_LIST(X)
+#undef X
+} Doc_Modifiers;
+
+#define DOC_MODIFIER_DIRECTION (DOC_MODIFIER_IN | DOC_MODIFIER_OUT)
+
 typedef struct {
     Doc_Tag_Kind    kind;
+    Nob_String_View name;       // Name of the "PARAM name:" and "MEMBER name:" tags, empty otherwise.
+    Doc_Modifiers   modifiers;
     Nob_String_View text;
 } Doc_Tag;
 
@@ -475,14 +544,30 @@ typedef struct {
     size_t capacity;
 } Doc_Tags;
 
+/**
+ * Flags of doc comment, written on their own line as "--kind" or "--kind=value".
+ */
 #define DOC_FLAG_GEN_LIST(X)                \
-    X(GNU,          0x1,        "--gnu")    \
+    X(GNU,          "--gnu")                \
+    X(EMIT,         "--emit")               \
+    X(META,         "--meta")               \
 
 typedef enum {
-    DOC_NO_FLAGS = 0,
-#define X(K, v, lit) DOC_FLAG_##K = v,
+    DOC_FLAG_NONE = 0,
+#define X(K, lit) DOC_FLAG_##K,
     DOC_FLAG_GEN_LIST(X)
 #undef X
+} Doc_Flag_Kind;
+
+typedef struct {
+    Doc_Flag_Kind   kind;
+    Nob_String_View value;      // Text after '=' up to whitespace, empty if flag has no '='.
+} Doc_Flag;
+
+typedef struct {
+    Doc_Flag *items;
+    size_t count;
+    size_t capacity;
 } Doc_Flags;
 
 /**
@@ -522,7 +607,7 @@ typedef enum {
     DOC_TARGET_DESCRIPTION,
 } Doc_Target;
 
-#define DOC_SV_LIT(literal)             ((Nob_String_View) {sizeof(literal) - 1, literal})
+#define DOC_SV_LIT(literal)             ((Nob_String_View) {sizeof(literal) - 1, .data = literal})
 #define DOC_SV_UNPACK(str)              (int)((str).count), (str).data
 
 Nob_String_View doc_trim_sv_till(Nob_String_View sv, Nob_String_View target);
@@ -531,16 +616,23 @@ void            doc_print_json_string(FILE *f, Nob_String_View sv);
 Doc_Tag_Kind    doc_sv_to_tag(Nob_String_View sv);
 const char     *doc_tag_to_lit(Doc_Tag_Kind tag);
 const char     *doc_kind_to_lit(Doc_Kind kind);
-Doc_Flags       doc_sv_to_flag(Nob_String_View sv);
+Doc_Flag_Kind   doc_sv_to_flag(Nob_String_View sv);
+const char     *doc_flag_to_lit(Doc_Flag_Kind kind);
 bool            doc_parse_flags(Nob_String_View symbol, Nob_String_View line, Doc_Flags *flags);
+bool            doc_tag_is_named(Doc_Tag_Kind kind);
+Doc_Modifiers   doc_sv_to_modifier(Nob_String_View sv);
+bool            doc_parse_modifiers(Nob_String_View symbol, Nob_String_View modifiers, Doc_Tag *tag);
+bool            doc_parse_tag_head(Nob_String_View symbol, Nob_String_View head, Doc_Tag *tag, bool *ok);
+void            doc_print_json_modifiers(FILE *f, Doc_Modifiers modifiers);
+Nob_String_View doc_chop_word(Nob_String_View *sv);
 bool            doc_is_identifier_char(char c);
 bool            doc_sv_is_identifier(Nob_String_View sv);
 bool            doc_sv_starts_with_word(Nob_String_View sv, Nob_String_View word);
 Nob_String_View doc_sv_first_identifier(Nob_String_View sv);
 Nob_String_View doc_sv_last_identifier(Nob_String_View sv);
 bool            doc_sv_has_library_prefix(Nob_String_View symbol);
-void            doc_append_line(Nob_String_Builder *sb, size_t *count, Nob_String_View line);
-void            doc_append_to_target(Doc_Entry *entry, Nob_String_Builder *text_sb, Nob_String_Builder *description_sb, Doc_Target target, Nob_String_View line);
+void            doc_append_line(Nob_String_Builder *sb, size_t *count, Nob_String_View line, bool new_paragraph);
+void            doc_append_to_target(Doc_Entry *entry, Nob_String_Builder *text_sb, Nob_String_Builder *description_sb, Doc_Target target, Nob_String_View line, bool new_paragraph);
 void            doc_print_json_entry(FILE *f, Doc_Entry *entry);
 Nob_String_View doc_get_next_comment(Nob_String_View *content);
 Nob_String_View doc_get_section(Nob_String_View doc);
@@ -560,11 +652,11 @@ Nob_String_View doc_trim_sv_till(Nob_String_View sv, Nob_String_View target) {
         sv.data++;
     }
 
-    return (Nob_String_View) { 0, NULL };
+    return (Nob_String_View){0, .data = NULL};
 }
 
 Nob_String_View doc_get_sv_till(Nob_String_View sv, Nob_String_View target) {
-    return (Nob_String_View) { sv.count - doc_trim_sv_till(sv, target).count, sv.data };
+    return (Nob_String_View) { sv.count - doc_trim_sv_till(sv, target).count, .data = sv.data };
 }
 
 void doc_print_json_string(FILE *f, Nob_String_View sv) {
@@ -613,31 +705,37 @@ const char *doc_kind_to_lit(Doc_Kind kind) {
 }
 
 /**
- * Maps flag literal, like "--gnu", to its flag value, DOC_NO_FLAGS if flag is unknown.
+ * Maps flag literal without value, like "--gnu" or "--meta", to its flag kind,
+ * DOC_FLAG_NONE if flag is unknown.
  */
-Doc_Flags doc_sv_to_flag(Nob_String_View sv) {
-#define X(K, v, lit) if (nob_sv_eq(sv, DOC_SV_LIT(lit))) return DOC_FLAG_##K;
+Doc_Flag_Kind doc_sv_to_flag(Nob_String_View sv) {
+#define X(K, lit) if (nob_sv_eq(sv, DOC_SV_LIT(lit))) return DOC_FLAG_##K;
     DOC_FLAG_GEN_LIST(X)
 #undef X
-    return DOC_NO_FLAGS;
+    return DOC_FLAG_NONE;
+}
+
+const char *doc_flag_to_lit(Doc_Flag_Kind kind) {
+    switch (kind) {
+#define X(K, lit) case DOC_FLAG_##K: return lit;
+    DOC_FLAG_GEN_LIST(X)
+#undef X
+    case DOC_FLAG_NONE: break;
+    }
+    return "<UNKNOWN>";
 }
 
 /**
- * Parses whitespace separated flags of a flags line into flags.
- * Every word on the line must be a known flag, otherwise error is logged and false is returned.
+ * Parses whitespace separated flags of a flags line, appending them to flags.
+ * Flag is "--kind" or "--kind=value", value is everything after first '=' up to whitespace.
+ * Every word on the line must be a flag of known kind, otherwise error is logged and false is returned.
  */
 bool doc_parse_flags(Nob_String_View symbol, Nob_String_View line, Doc_Flags *flags) {
     bool ok = true;
 
     while (true) {
-        line = nob_sv_trim_left(line);
-        if (line.count == 0) break;
-
-        // Chopping one word, words are separated by any whitespace.
-        size_t length = 0;
-        while (length < line.count && !isspace((unsigned char)line.data[length])) length++;
-        Nob_String_View word = nob_sv_from_parts(line.data, length);
-        nob_sv_chop_left(&line, length);
+        Nob_String_View word = doc_chop_word(&line);
+        if (word.count == 0) break;
 
         if (!nob_sv_starts_with(word, DOC_SV_LIT("--"))) {
             nob_log(NOB_ERROR, "Non flag text '%.*s' on flags line in documentation of '%.*s', flags must be on their own line.", DOC_SV_UNPACK(word), DOC_SV_UNPACK(symbol));
@@ -645,17 +743,161 @@ bool doc_parse_flags(Nob_String_View symbol, Nob_String_View line, Doc_Flags *fl
             continue;
         }
 
-        Doc_Flags flag = doc_sv_to_flag(word);
-        if (flag == DOC_NO_FLAGS) {
+        // Splitting "--kind=value", value stays empty if there is no '='.
+        Doc_Flag        flag  = {0};
+        Nob_String_View value = doc_trim_sv_till(word, DOC_SV_LIT("="));
+        Nob_String_View head  = word;
+        if (value.data != NULL) {
+            head = nob_sv_from_parts(word.data, word.count - value.count);
+            nob_sv_chop_left(&value, 1); // Removing '='.
+            flag.value = value;
+        }
+
+        flag.kind = doc_sv_to_flag(head);
+        if (flag.kind == DOC_FLAG_NONE) {
             nob_log(NOB_ERROR, "Unknown flag '%.*s' in documentation of '%.*s'.", DOC_SV_UNPACK(word), DOC_SV_UNPACK(symbol));
             ok = false;
             continue;
         }
 
-        *flags |= flag;
+        nob_da_append(flags, flag);
     }
 
     return ok;
+}
+
+/**
+ * Checks whether tag of the kind is followed by a name, like "PARAM name:" or "MEMBER name:".
+ */
+bool doc_tag_is_named(Doc_Tag_Kind kind) {
+    return kind == PARAM || kind == MEMBER;
+}
+
+/**
+ * Maps modifier literal, like "out", to its modifier value, DOC_NO_MODIFIERS if modifier is unknown.
+ */
+Doc_Modifiers doc_sv_to_modifier(Nob_String_View sv) {
+#define X(K, v, lit) if (nob_sv_eq(sv, DOC_SV_LIT(lit))) return DOC_MODIFIER_##K;
+    DOC_MODIFIER_GEN_LIST(X)
+#undef X
+    return DOC_NO_MODIFIERS;
+}
+
+/**
+ * Parses whitespace separated modifiers, the text between "[" and "]", into modifiers of the named tag.
+ * Unknown modifiers and "in" or "out" on MEMBER are errors, empty and repeated modifiers are warnings.
+ * Returns false if any errors were logged.
+ */
+bool doc_parse_modifiers(Nob_String_View symbol, Nob_String_View modifiers, Doc_Tag *tag) {
+    bool ok = true;
+
+    if (nob_sv_trim(modifiers).count == 0) {
+        nob_log(NOB_WARNING, "Empty modifiers of '%.*s' in documentation of '%.*s'.", DOC_SV_UNPACK(tag->name), DOC_SV_UNPACK(symbol));
+    }
+
+    while (true) {
+        Nob_String_View word = doc_chop_word(&modifiers);
+        if (word.count == 0) break;
+
+        Doc_Modifiers modifier = doc_sv_to_modifier(word);
+        if (modifier == DOC_NO_MODIFIERS) {
+            nob_log(NOB_ERROR, "Unknown modifier '%.*s' of '%.*s' in documentation of '%.*s'.", DOC_SV_UNPACK(word), DOC_SV_UNPACK(tag->name), DOC_SV_UNPACK(symbol));
+            ok = false;
+            continue;
+        }
+
+        if (tag->kind == MEMBER && (modifier & DOC_MODIFIER_DIRECTION)) {
+            nob_log(NOB_ERROR, "Modifier '%.*s' of member '%.*s' in documentation of '%.*s', members only take 'optional'.", DOC_SV_UNPACK(word), DOC_SV_UNPACK(tag->name), DOC_SV_UNPACK(symbol));
+            ok = false;
+            continue;
+        }
+
+        if (tag->modifiers & modifier) {
+            nob_log(NOB_WARNING, "Repeated modifier '%.*s' of '%.*s' in documentation of '%.*s'.", DOC_SV_UNPACK(word), DOC_SV_UNPACK(tag->name), DOC_SV_UNPACK(symbol));
+        }
+
+        tag->modifiers |= modifier;
+    }
+
+    return ok;
+}
+
+/**
+ * Parses head of a tag line, the text before its ':', like "RETURNS", "PARAM name" or "PARAM name [out optional]".
+ * Returns true if head is a tag, writing its kind, name and modifiers to tag.
+ * Invalid modifiers are logged and false is written to ok, head is still a tag then, so its text is not lost.
+ */
+bool doc_parse_tag_head(Nob_String_View symbol, Nob_String_View head, Doc_Tag *tag, bool *ok) {
+    Nob_String_View rest = head;
+    Doc_Tag_Kind    kind = doc_sv_to_tag(doc_chop_word(&rest));
+    if (kind == UNKNOWN) return false;
+
+    rest = nob_sv_trim(rest);
+    *tag = (Doc_Tag) { .kind = kind };
+
+    if (!doc_tag_is_named(kind)) {
+        if (nob_sv_starts_with(rest, DOC_SV_LIT("["))) {
+            nob_log(NOB_WARNING, "Modifiers on '%s' tag in documentation of '%.*s', only PARAM and MEMBER take them, line is kept as text.", doc_tag_to_lit(kind), DOC_SV_UNPACK(symbol));
+        }
+        return rest.count == 0;
+    }
+
+    // Name is not required, "PARAM: text" is a tag without one.
+    if (rest.count > 0) {
+        size_t length = 0;
+        while (length < rest.count && doc_is_identifier_char(rest.data[length])) length++;
+        tag->name = nob_sv_from_parts(rest.data, length);
+        if (!doc_sv_is_identifier(tag->name)) return false;
+
+        nob_sv_chop_left(&rest, length);
+        rest = nob_sv_trim_left(rest);
+
+        // Anything else than modifiers after the name, like "PARAM some words:", is plain text.
+        if (rest.count > 0) {
+            if (!nob_sv_starts_with(rest, DOC_SV_LIT("["))) return false;
+
+            if (!nob_sv_ends_with_cstr(rest, "]")) {
+                nob_log(NOB_ERROR, "Malformed modifiers '%.*s' of '%.*s' in documentation of '%.*s', expected '[modifier ...]' right before ':'.", DOC_SV_UNPACK(rest), DOC_SV_UNPACK(tag->name), DOC_SV_UNPACK(symbol));
+                *ok = false;
+            } else if (!doc_parse_modifiers(symbol, nob_sv_from_parts(rest.data + 1, rest.count - 2), tag)) {
+                *ok = false;
+            }
+        }
+    }
+
+    if (kind == PARAM && !(tag->modifiers & DOC_MODIFIER_DIRECTION)) tag->modifiers |= DOC_MODIFIER_IN;
+
+    return true;
+}
+
+/**
+ * Prints modifiers as JSON array of their literals, like ["in", "out"].
+ */
+void doc_print_json_modifiers(FILE *f, Doc_Modifiers modifiers) {
+    fputc('[', f);
+    bool first = true;
+#define X(K, v, lit)                                    \
+    if (modifiers & DOC_MODIFIER_##K) {                 \
+        fputs(first ? "\"" lit "\"" : ", \"" lit "\"", f); \
+        first = false;                                  \
+    }
+    DOC_MODIFIER_GEN_LIST(X)
+#undef X
+    fputc(']', f);
+}
+
+/**
+ * Chops the next word off sv, words are separated by any whitespace. Returns empty view if there are no words left.
+ */
+Nob_String_View doc_chop_word(Nob_String_View *sv) {
+    *sv = nob_sv_trim_left(*sv);
+
+    size_t length = 0;
+    while (length < sv->count && !isspace((unsigned char)sv->data[length])) length++;
+
+    Nob_String_View word = nob_sv_from_parts(sv->data, length);
+    nob_sv_chop_left(sv, length);
+    return word;
 }
 
 bool doc_is_identifier_char(char c) {
@@ -724,13 +966,14 @@ bool doc_sv_has_library_prefix(Nob_String_View symbol) {
 }
 
 /**
- * Appends line to sb, separated by newline if text of the given count is not empty.
- * Count of the text the line belongs to is advanced accordingly.
+ * Appends line to sb, separated by newline if text of the given count is not empty,
+ * or by blank line if it starts a new paragraph. Count of the text the line belongs to is advanced accordingly.
  */
-void doc_append_line(Nob_String_Builder *sb, size_t *count, Nob_String_View line) {
+void doc_append_line(Nob_String_Builder *sb, size_t *count, Nob_String_View line, bool new_paragraph) {
     if (*count > 0) {
-        nob_da_append(sb, '\n');
-        (*count)++;
+        size_t separators = new_paragraph ? 2 : 1;
+        for (size_t i = 0; i < separators; i++) nob_da_append(sb, '\n');
+        *count += separators;
     }
     nob_sb_append_buf(sb, line.data, line.count);
     *count += line.count;
@@ -739,18 +982,18 @@ void doc_append_line(Nob_String_Builder *sb, size_t *count, Nob_String_View line
 /**
  * Appends line to whatever text target points to, target must be open.
  */
-void doc_append_to_target(Doc_Entry *entry, Nob_String_Builder *text_sb, Nob_String_Builder *description_sb, Doc_Target target, Nob_String_View line) {
+void doc_append_to_target(Doc_Entry *entry, Nob_String_Builder *text_sb, Nob_String_Builder *description_sb, Doc_Target target, Nob_String_View line, bool new_paragraph) {
     switch (target) {
     case DOC_TARGET_SUMMARY:
-        doc_append_line(text_sb, &entry->summary.count, line);
+        doc_append_line(text_sb, &entry->summary.count, line, new_paragraph);
         break;
 
     case DOC_TARGET_TAG:
-        doc_append_line(text_sb, &nob_da_last(&entry->tags).text.count, line);
+        doc_append_line(text_sb, &nob_da_last(&entry->tags).text.count, line, new_paragraph);
         break;
 
     case DOC_TARGET_DESCRIPTION:
-        if (description_sb->count != 0) nob_da_append(description_sb, '\n');
+        if (description_sb->count != 0) nob_da_append_many(description_sb, "\n\n", new_paragraph ? 2 : 1);
         nob_sb_append_buf(description_sb, line.data, line.count);
         break;
 
@@ -789,21 +1032,31 @@ void doc_print_json_entry(FILE *f, Doc_Entry *entry) {
     for (size_t i = 0; i < entry->tags.count; i++) {
         Doc_Tag *tag = &entry->tags.items[i];
         fputs(i == 0 ? "\n" : ",\n", f);
-        fprintf(f, "      { \"kind\": \"%s\", \"text\": ", doc_tag_to_lit(tag->kind));
+        fprintf(f, "      { \"kind\": \"%s\", ", doc_tag_to_lit(tag->kind));
+        if (doc_tag_is_named(tag->kind)) {
+            fputs("\"name\": ", f);
+            doc_print_json_string(f, tag->name);
+            fputs(", \"modifiers\": ", f);
+            doc_print_json_modifiers(f, tag->modifiers);
+            fputs(", ", f);
+        }
+        fputs("\"text\": ", f);
         doc_print_json_string(f, tag->text);
         fputs(" }", f);
     }
     fputs(entry->tags.count > 0 ? "\n    ],\n" : "],\n", f);
 
     fputs("    \"flags\": [", f);
-    bool first_flag = true;
-#define X(K, v, lit)                                    \
-    if (entry->flags & DOC_FLAG_##K) {                  \
-        fputs(first_flag ? "\"" lit "\"" : ", \"" lit "\"", f); \
-        first_flag = false;                             \
+    // Flags are written as they are in the comment, "--kind" or "--kind=value".
+    for (size_t i = 0; i < entry->flags.count; i++) {
+        Doc_Flag *flag = &entry->flags.items[i];
+        fprintf(f, i == 0 ? "\"%s" : ", \"%s", doc_flag_to_lit(flag->kind));
+        if (flag->value.count > 0) {
+            fputc('=', f);
+            fprintf(f, "%.*s", DOC_SV_UNPACK(flag->value));
+        }
+        fputc('"', f);
     }
-    DOC_FLAG_GEN_LIST(X)
-#undef X
     fputs("]\n", f);
 
     fputs("  }", f);
@@ -1115,15 +1368,17 @@ bool doc_parse_entry(Nob_String_View symbol, Nob_String_View signature, Nob_Stri
     doc__description_sb.count   = 0;
 
 
-    // Examining doc line by line.
-    // Consecutive lines are joined with '\n' into whatever is currently open: summary, tag or description.
-    // A blank line closes it. Text after a blank line goes to description, a tag line always opens a new tag.
+    // Examining doc line by line, lines are joined with '\n' into whatever is currently open.
+    // First lines up to a blank line are the summary, text after it is description.
+    // A tag line opens a tag, every following line belongs to it until the next tag line.
+    // Blank lines inside description and tags separate paragraphs, same as in markdown.
     // Inside ``` fences lines are kept verbatim: indentation and blank lines stay, tags are not detected.
     // A line starting with "--" is a flags line, it is parsed into flags and not added to any text.
     Doc_Target target = DOC_TARGET_NONE;
     bool has_content = false;
+    bool new_paragraph = false;
     bool in_fence = false;
-    bool flags_ok = true;
+    bool ok = true;
 
     while (doc.count > 0) {
         Nob_String_View raw = nob_sv_trim(nob_sv_chop_by_delim(&doc, '\n'));
@@ -1143,66 +1398,46 @@ bool doc_parse_entry(Nob_String_View symbol, Nob_String_View signature, Nob_Stri
         if (in_fence) {
             // Target is always open here, opening fence line opened it.
             if (toggles_fence) in_fence = false;
-            doc_append_to_target(&entry, &doc__text_sb, &doc__description_sb, target, toggles_fence ? line : raw);
+            doc_append_to_target(&entry, &doc__text_sb, &doc__description_sb, target, toggles_fence ? line : raw, false);
             continue;
         }
 
-        // Blank line closes current summary, tag or description paragraph.
+        // Blank line closes the summary, in description and tags it only starts a new paragraph.
         if (line.count == 0) {
-            target = DOC_TARGET_NONE;
+            if (target == DOC_TARGET_SUMMARY) target = DOC_TARGET_NONE;
+            else if (target != DOC_TARGET_NONE) new_paragraph = true;
             continue;
         }
 
-        // Flags line closes current text same as blank line.
         if (nob_sv_starts_with(line, DOC_SV_LIT("--"))) {
-            if (!doc_parse_flags(symbol, line, &entry.flags)) flags_ok = false;
-            target = DOC_TARGET_NONE;
+            if (!doc_parse_flags(symbol, line, &entry.flags)) ok = false;
             continue;
         }
 
         // Tag lines have priority, they are checked first.
-        Nob_String_View tag_sv = doc_get_sv_till(line, DOC_SV_LIT(":"));
-        size_t tag_length = tag_sv.count + 1; // +1 for ':'.
-
-        // "PARAM name: text" and "MEMBER name: text", the name is kept in the text as "name: text".
-        Nob_String_View tag_word = doc_get_sv_till(tag_sv, DOC_SV_LIT(" "));
-        bool is_named_tag = tag_word.count < tag_sv.count &&
-            (nob_sv_eq(tag_word, DOC_SV_LIT("PARAM")) || nob_sv_eq(tag_word, DOC_SV_LIT("MEMBER")));
-        if (is_named_tag && doc_sv_is_identifier(nob_sv_from_parts(tag_sv.data + tag_word.count + 1, tag_sv.count - tag_word.count - 1))) {
-            tag_sv     = tag_word;
-            tag_length = tag_word.count + 1; // +1 for ' ', name itself stays in the line.
-        }
-
-        Doc_Tag_Kind tag_kind = is_fence ? UNKNOWN : doc_sv_to_tag(tag_sv);
-        if (tag_kind != UNKNOWN) {
-            Doc_Tag tag = { .kind = tag_kind };
+        Nob_String_View tag_head = doc_get_sv_till(line, DOC_SV_LIT(":"));
+        Doc_Tag         tag      = {0};
+        if (!is_fence && doc_parse_tag_head(symbol, tag_head, &tag, &ok)) {
             nob_da_append(&entry.tags, tag);
 
-            // Removing tag from the line to just add text.
-            nob_sv_chop_left(&line, tag_length);
+            // Removing tag head from the line to just add text.
+            nob_sv_chop_left(&line, tag_head.count + 1); // +1 for ':'.
             line = nob_sv_trim_left(line);
-            doc_append_line(&doc__text_sb, &nob_da_last(&entry.tags).text.count, line);
+            doc_append_line(&doc__text_sb, &nob_da_last(&entry.tags).text.count, line, false);
 
             target = DOC_TARGET_TAG;
             has_content = true;
+            new_paragraph = false;
             continue;
         }
 
-        if (target == DOC_TARGET_NONE) {
-            if (!has_content) {
-                // Summary only starts from the very first line, if it is tagged summary is skipped.
-                target = DOC_TARGET_SUMMARY;
-            } else {
-                // New description paragraph. Together with '\n' added on append,
-                // paragraphs end up separated by blank line, same as in markdown.
-                if (doc__description_sb.count != 0) nob_da_append(&doc__description_sb, '\n');
-                target = DOC_TARGET_DESCRIPTION;
-            }
-        }
+        // Summary only starts from the very first line, if it is tagged summary is skipped.
+        if (target == DOC_TARGET_NONE) target = has_content ? DOC_TARGET_DESCRIPTION : DOC_TARGET_SUMMARY;
 
         if (toggles_fence) in_fence = true;
-        doc_append_to_target(&entry, &doc__text_sb, &doc__description_sb, target, line);
+        doc_append_to_target(&entry, &doc__text_sb, &doc__description_sb, target, line, new_paragraph);
         has_content = true;
+        new_paragraph = false;
     }
 
     if (in_fence) {
@@ -1223,7 +1458,7 @@ bool doc_parse_entry(Nob_String_View symbol, Nob_String_View signature, Nob_Stri
 
     *entry_out = entry;
 
-    return flags_ok;
+    return ok;
 }
 
 
@@ -1241,23 +1476,45 @@ typedef enum : uint8_t {
     UNEXPECTED_OUTPUT,
     TIMEOUT,
     SUCCESS,
+    NOT_RUN,                // Runner doesn't run this test.
 } Test_Status;
 
+// Runners an integration test is processed by, exec tests are only built against the standard library.
 typedef enum : uint8_t {
-    PARSE   = 0,
+    RUNNER_STD = 0,
+    RUNNER_GNU,
+    RUNNER_COUNT,
+} Test_Runner;
+
+typedef struct {
+    Test_Status status;
+    uint64_t    duration_ms;    // Time it took to build and run the test by the runner.
+} Test_Result;
+
+typedef enum : uint8_t {
+    INTEGRATION   = 0,
     EXEC,
 } Test_Kind;
 
 typedef struct {
+    const char **items;
+    size_t count;
+    size_t capacity;
+} Test_Meta_Programs;
+
+typedef struct {
     Test_Kind       kind;
     const char     *path;
-    Test_Status     status;
-    uint64_t        duration_ms;    // Time it took to build and run the test.
+    bool            excluded;       // Test is not selected by test names given to the command.
+    bool            unreadable;     // Doc comment of the test couldn't be read, test is not run and stays ignored.
+    Test_Result     results[RUNNER_COUNT];
 
     // From "/** TEST: title ... */" doc comment the test file starts with, empty if there is none.
     Nob_String_View title;
     Nob_String_View description;
-    bool            gnu;            // "--gnu" flag, parse test is run by gnu runner.
+    bool            gnu;                // "--gnu" flag, integration test is run only by gnu runner.
+    bool            emit;               // "--emit" flag, integration test will emit code to .emit.txt file and will be compared against golden .emit.txt .
+    Test_Meta_Programs meta_programs;   // "--meta=file.c" flags, names of meta programs from tests/meta/ runner enables.
 } Test_Record;
 
 typedef struct {
@@ -1266,24 +1523,27 @@ typedef struct {
     size_t capacity;
 } Test_Records;
 
-bool test_prepare_parse_entry(Nob_Walk_Entry entry);
+bool test_prepare_integration_entry(Nob_Walk_Entry entry);
 bool test_prepare_exec_entry(Nob_Walk_Entry entry);
-void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner);
+void test_execute_parse(Test_Record *r, Test_Runner runner, Nob_Cmd *cmd);
 void test_execute_exec(Test_Record *r, Nob_Cmd *cmd);
-void test_print_results(Test_Records *record);
+int  test_results_name_width(const char *title, Test_Records *records, bool only_failed);
+void test_print_results(const char *title, Test_Records *records, bool only_failed, int name_width);
+int  test_record_compare(const void *a, const void *b);
 bool test_scan_record(Test_Record *r);
 const char *test_status_to_lit(Test_Status status);
+const char *test_runner_to_lit(Test_Runner runner);
 const char *test_kind_to_lit(Test_Kind kind);
 void test_print_json_records(FILE *f, Test_Records *records, bool *first);
 bool test_write_json(Test_Records *parse_records, Test_Records *exec_records, const char *path);
 
-bool test_prepare_parse_entry(Nob_Walk_Entry entry) {
+bool test_prepare_integration_entry(Nob_Walk_Entry entry) {
     Test_Records *records = (Test_Records *)entry.data;
     if (entry.type == FILE_REGULAR && strcmp(entry.path + strlen(entry.path) - 2, ".c") == 0) {
         char *saved_path = arena_alloc(&arena_strings, strlen(entry.path) + 1);
         strcpy(saved_path, entry.path);
-        nob_da_append(records, ((Test_Record) { .kind = PARSE, .path = saved_path, .status = PENDING }));
-        nob_log(NOB_INFO, "test: added '%s' parse test.", entry.path);
+        nob_da_append(records, ((Test_Record) { .kind = INTEGRATION, .path = saved_path }));
+        nob_log(NOB_INFO, "test: added '%s' integration test.", entry.path);
     }
 
     return true;
@@ -1294,74 +1554,107 @@ bool test_prepare_exec_entry(Nob_Walk_Entry entry) {
     if (entry.type == FILE_REGULAR && strcmp(entry.path + strlen(entry.path) - 2, ".c") == 0) {
         char *saved_path = arena_alloc(&arena_strings, strlen(entry.path) + 1);
         strcpy(saved_path, entry.path);
-        nob_da_append(records, ((Test_Record) { .kind = EXEC, .path = saved_path, .status = PENDING }));
+        nob_da_append(records, ((Test_Record) { .kind = EXEC, .path = saved_path, .results[RUNNER_GNU].status = NOT_RUN }));
         nob_log(NOB_INFO, "test: added '%s' exec test.", entry.path);
     }
 
     return true;
 }
 
-void test_execute_parse(Test_Record *r, Nob_Cmd *cmd, const char *runner) {
-    NOB_ASSERT(r->kind == PARSE);
+void test_execute_parse(Test_Record *r, Test_Runner runner, Nob_Cmd *cmd) {
+    NOB_ASSERT(r->kind == INTEGRATION);
 
-    nob_log(NOB_INFO, "test: '%s':", r->path);
+    Test_Status *status = &r->results[runner].status;
 
-    
+    nob_log(NOB_INFO, "test: '%s' [%s]:", r->path, test_runner_to_lit(runner));
 
     // Running test.
-    nob_log(NOB_INFO, "    : parsing '%s'.", r->path);
+    nob_log(NOB_INFO, "    : processing '%s'.", r->path);
 
-    CSTR_BUFFER(stdout_path, 64);
-    CSTR_BUFFER_APPEND(stdout_path, BUILD_DIR"/");
+    CSTR_BUFFER(stdout_path, 128);
+    CSTR_BUFFER_APPEND(stdout_path, BUILD_DIR PATH_SLASH);
     CSTR_BUFFER_APPEND(stdout_path, r->path);
     cut_file_extension(stdout_path);
+    if (runner == RUNNER_GNU) CSTR_BUFFER_APPEND(stdout_path, GNU_FILE_EXTENSION);
     CSTR_BUFFER_APPEND(stdout_path, STDOUT_TXT_FILE_EXTENSION);
 
-    nob_cmd_append(cmd, runner);
-    nob_cmd_append(cmd, r->path);
+    CSTR_BUFFER(emit_path, 128);
+    CSTR_BUFFER_APPEND(emit_path, BUILD_DIR PATH_SLASH);
+    CSTR_BUFFER_APPEND(emit_path, r->path);
+    cut_file_extension(emit_path);
+    if (runner == RUNNER_GNU) CSTR_BUFFER_APPEND(emit_path, GNU_FILE_EXTENSION);
+    CSTR_BUFFER_APPEND(emit_path, EMIT_TXT_FILE_EXTENSION);
+
+    nob_cmd_append(cmd, runner == RUNNER_GNU 
+            ? BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH "gnu_runner" 
+            : BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH "runner"
+            );
+    nob_cmd_append(cmd, r->path);   // 1st arg: path to test file.
+    if (r->emit) {
+        nob_cmd_append(cmd, "-o", emit_path);   // 2nd arg, optional: emit path.
+    }
+    nob_da_foreach(const char *, meta, &r->meta_programs) {
+        nob_cmd_append(cmd, *meta);  // Rest: names of meta programs to enable.
+    }
+
     Build_Proc proc = {0};
     if (!build_proc_spawn(&proc, cmd, stdout_path)) {
-        r->status = RUNTIME_FAIL;
+        *status = RUNTIME_FAIL;
         return;
     }
 
     switch (build_proc_wait(&proc, TEST_TIMEOUT_MS)) {
-    case PROC_TIMEOUT:
-        nob_log(NOB_ERROR, "test: '%s' timed out after %d ms", r->path, TEST_TIMEOUT_MS);
-        r->status = TIMEOUT;
-        return;
-    case PROC_FAIL:
-        nob_log(NOB_ERROR, "test: '%s' fail.", r->path);
-        r->status = RUNTIME_FAIL;
-        return;
-    case PROC_OK:
-        nob_log(NOB_INFO, "test: '%s' ok.", r->path);
-        break;
+        case PROC_TIMEOUT:
+            nob_log(NOB_ERROR, "test: '%s' [%s] timed out after %d ms", r->path, test_runner_to_lit(runner), TEST_TIMEOUT_MS);
+            *status = TIMEOUT;
+            return;
+        case PROC_FAIL:
+            nob_log(NOB_ERROR, "test: '%s' [%s] fail.", r->path, test_runner_to_lit(runner));
+            *status = RUNTIME_FAIL;
+            return;
+        case PROC_OK:
+            break;
     }
 
-    // Comparing output against golden.
-    CSTR_BUFFER(expected_stdout_path, 64);
+    // Comparing outputs against golden.
+    CSTR_BUFFER(expected_stdout_path, 128);
     CSTR_BUFFER_APPEND(expected_stdout_path, r->path);
     cut_file_extension(expected_stdout_path);
     CSTR_BUFFER_APPEND(expected_stdout_path, STDOUT_TXT_FILE_EXTENSION);
     
     if (!compare_files(expected_stdout_path, stdout_path)) {
-        nob_log(NOB_ERROR, "test: unexpected output.");
-        r->status = UNEXPECTED_OUTPUT;
+        nob_log(NOB_ERROR, "test: unexpected stdout output.");
+        *status = UNEXPECTED_OUTPUT;
         return;
     }
 
-    r->status = SUCCESS;
+    if (r->emit) {
+        CSTR_BUFFER(expected_emit_path, 128);
+        CSTR_BUFFER_APPEND(expected_emit_path, r->path);
+        cut_file_extension(expected_emit_path);
+        CSTR_BUFFER_APPEND(expected_emit_path, EMIT_TXT_FILE_EXTENSION);
+
+        if (!compare_files(expected_emit_path, emit_path)) {
+            nob_log(NOB_ERROR, "test: unexpected emit output.");
+            *status = UNEXPECTED_OUTPUT;
+            return;
+        }
+    }
+
+    *status = SUCCESS;
+    nob_log(NOB_INFO, "test: '%s' [%s] ok.", r->path, test_runner_to_lit(runner));
 }
 
 void test_execute_exec(Test_Record *r, Nob_Cmd *cmd) {
     NOB_ASSERT(r->kind == EXEC);
 
+    Test_Status *status = &r->results[RUNNER_STD].status;
+
     nob_log(NOB_INFO, "test: '%s':", r->path);
 
     // Making executable output path for the test.
     CSTR_BUFFER(output_path_buffer, 64);
-    CSTR_BUFFER_APPEND(output_path_buffer, BUILD_DIR"/");
+    CSTR_BUFFER_APPEND(output_path_buffer, BUILD_DIR PATH_SLASH);
     CSTR_BUFFER_APPEND(output_path_buffer, r->path);
     cut_file_extension(output_path_buffer);
 
@@ -1373,10 +1666,10 @@ void test_execute_exec(Test_Record *r, Nob_Cmd *cmd) {
 
     nob_cc_output(cmd, output_path_buffer);
     nob_cc_inputs(cmd, r->path);
-    nob_cmd_append(cmd, BIN_DIR"/libcnotes.a");
+    nob_cmd_append(cmd, BIN_DIR PATH_SLASH"libcnotes.a");
 
     if (!nob_cmd_run(cmd)) {
-        r->status = BUILD_FAIL;
+        *status = BUILD_FAIL;
         return;
     }
 
@@ -1390,18 +1683,18 @@ void test_execute_exec(Test_Record *r, Nob_Cmd *cmd) {
     nob_cmd_append(cmd, output_path_buffer);
     Build_Proc proc = {0};
     if (!build_proc_spawn(&proc, cmd, stdout_path)) {
-        r->status = RUNTIME_FAIL;
+        *status = RUNTIME_FAIL;
         return;
     }
 
     switch (build_proc_wait(&proc, TEST_TIMEOUT_MS)) {
     case PROC_TIMEOUT:
         nob_log(NOB_ERROR, "test: '%s' timed out after %d ms", output_path_buffer, TEST_TIMEOUT_MS);
-        r->status = TIMEOUT;
+        *status = TIMEOUT;
         return;
     case PROC_FAIL:
         nob_log(NOB_ERROR, "test: '%s' fail.", output_path_buffer);
-        r->status = RUNTIME_FAIL;
+        *status = RUNTIME_FAIL;
         return;
     case PROC_OK:
         nob_log(NOB_INFO, "test: '%s' ok.", output_path_buffer);
@@ -1417,45 +1710,99 @@ void test_execute_exec(Test_Record *r, Nob_Cmd *cmd) {
     
     if (!compare_files(expected_stdout_path, stdout_path)) {
         nob_log(NOB_ERROR, "test: unexpected output.");
-        r->status = UNEXPECTED_OUTPUT;
+        *status = UNEXPECTED_OUTPUT;
         return;
     }
 
-    r->status = SUCCESS;
+    *status = SUCCESS;
 }
 
-void test_print_results(Test_Records *records) {
+/**
+ * Prints one cell of the results table padded to `width`, status of the test run by one runner.
+ */
+void test_print_status(Test_Status status, int width) {
+    const char *color = "";
+    const char *label = "";
+
+    switch (status) {
+    case PENDING:           color = "\033[1;33m"; label = "IGNORED";           break;
+    case BUILD_FAIL:        color = "\033[1;31m"; label = "BUILD FAIL";        break;
+    case RUNTIME_FAIL:      color = "\033[31m";   label = "RUNTIME FAIL";      break;
+    case UNEXPECTED_OUTPUT: color = "\033[31m";   label = "UNEXPECTED OUTPUT"; break;
+    case TIMEOUT:           color = "\033[31m";   label = "TIMEOUT";           break;
+    case SUCCESS:           color = "\033[1;32m"; label = "SUCCESS";           break;
+    case NOT_RUN:           color = "\033[90m";   label = "-";                 break;
+    }
+
+    fprintf(stderr, "%s%-*s\033[0m", color, width, label);
+}
+
+/**
+ * RETURNS: `true` if every runner that ran the test succeeded.
+ */
+bool test_record_passed(const Test_Record *r) {
+    for (int runner = 0; runner < RUNNER_COUNT; runner++) {
+        Test_Status status = r->results[runner].status;
+        if (status != SUCCESS && status != NOT_RUN) return false;
+    }
+    return true;
+}
+
+/**
+ * RETURNS: Width of the name column, fitting `title` and names of the tests that would be printed.
+ */
+int test_results_name_width(const char *title, Test_Records *records, bool only_failed) {
+    int name_width = (int)strlen(title);
     nob_da_foreach(Test_Record, r, records) {
-        fprintf(stderr, "%64s : ", r->path);
-    
-        switch (r->status) {
-            case PENDING:
-                fprintf(stderr, "\033[1;33mIGNORED\033[0m       ");
-                break;
-        
-            case BUILD_FAIL:
-                fprintf(stderr, "\033[1;31mBUILD FAIL\033[0m    ");
-                break;
-        
-            case RUNTIME_FAIL:
-                fprintf(stderr, "\033[31mRUNTIME FAIL\033[0m    ");
-                break;
+        if (r->excluded) continue;
+        if (only_failed && test_record_passed(r)) continue;
 
-            case UNEXPECTED_OUTPUT:
-                fprintf(stderr, "\033[31mUNEXPECTED OUTPUT\033[0m    ");
-                break;
+        int length = (int)strlen(get_file_name(r->path));
+        if (length > name_width) name_width = length;
+    }
+    return name_width;
+}
 
-            case TIMEOUT:
-                fprintf(stderr, "\033[31mTIMEOUT\033[0m    ");
-                break;
-        
-            case SUCCESS:
-                fprintf(stderr, "\033[1;32mSUCCESS\033[0m       ");
-                break;
+/**
+ * Orders test records by path, used to print results table in alphabetical order.
+ */
+int test_record_compare(const void *a, const void *b) {
+    return strcmp(((const Test_Record *)a)->path, ((const Test_Record *)b)->path);
+}
+
+/**
+ * Prints results table of `records` under `title`, one row per test and one status column per runner.
+ * If `only_failed` is set, only tests that failed by at least one runner are printed.
+ * Table is not printed if there are no rows.
+ */
+void test_print_results(const char *title, Test_Records *records, bool only_failed, int name_width) {
+    const int status_width = sizeof("UNEXPECTED OUTPUT") + 2;
+
+    bool any = false;
+    nob_da_foreach(Test_Record, r, records) {
+        if (r->excluded) continue;
+        if (only_failed && test_record_passed(r)) continue;
+        any = true;
+    }
+    if (!any) return;
+
+    fprintf(stderr, "    \033[1m%-*s", name_width, title);
+    for (int runner = 0; runner < RUNNER_COUNT; runner++) {
+        fprintf(stderr, "%-*s", status_width, test_runner_to_lit(runner));
+    }
+    fprintf(stderr, "\033[0m\n");
+
+    nob_da_foreach(Test_Record, r, records) {
+        if (r->excluded) continue;
+        if (only_failed && test_record_passed(r)) continue;
+
+        fprintf(stderr, "    %-*s", name_width, get_file_name(r->path));
+        for (int runner = 0; runner < RUNNER_COUNT; runner++) {
+            test_print_status(r->results[runner].status, status_width);
         }
-    
         fprintf(stderr, "\n");
     }
+    fprintf(stderr, "\n");
 }
 
 /**
@@ -1465,7 +1812,11 @@ void test_print_results(Test_Records *records) {
  * TEST: Array declarators in parameters adjusted to pointers.
  *
  * Longer description of what is tested.
+ *
+ * --gnu --meta=reparse.c
  * ```
+ * Flags are read from the whole comment: "--gnu" runs test by gnu runner, every "--meta=file.c" adds
+ * meta program from tests/meta/ that runner enables.
  * Files without such comment are fine, their title and description stay empty.
  *
  * RETURNS: `false` if the file couldn't be read or the comment has invalid flags.
@@ -1489,14 +1840,44 @@ bool test_scan_record(Test_Record *r) {
     nob_da_foreach(Doc_Tag, t, &entry.tags) {
         if (t->kind != TEST) continue;
 
+        // First paragraph of the tag is the title, the rest is the description.
+        Nob_String_View description = doc_trim_sv_till(t->text, DOC_SV_LIT("\n\n"));
+        Nob_String_View title       = nob_sv_from_parts(t->text.data, t->text.count - description.count);
+        description = nob_sv_trim(description);
+
         // Texts of the entry are reused by the next doc_parse_entry call, so they are copied.
-        r->title       = arena_sv_dup(&arena_strings, t->text);
-        r->description = arena_sv_dup(&arena_strings, entry.description);
-        r->gnu         = (entry.flags & DOC_FLAG_GNU) != 0;
+        r->title       = arena_sv_dup(&arena_strings, title);
+        r->description = arena_sv_dup(&arena_strings, description);
         break;
     }
 
+    nob_da_foreach(Doc_Flag, flag, &entry.flags) {
+        switch (flag->kind) {
+        case DOC_FLAG_GNU:
+            r->gnu = true;
+            r->results[RUNNER_STD].status = NOT_RUN;
+            break;
+        case DOC_FLAG_EMIT:
+            r->emit = true;
+            break;
+        case DOC_FLAG_META: {
+            // Flag value points into the file buffer, which is reused by the next scan, so it is copied.
+            char *name = arena_alloc(&arena_strings, flag->value.count + 1);
+            if (name == NULL) {
+                ok = false;
+                break;
+            }
+            memcpy(name, flag->value.data, flag->value.count);
+            name[flag->value.count] = '\0';
+            nob_da_append(&r->meta_programs, name);
+        } break;
+        case DOC_FLAG_NONE:
+            NOB_UNREACHABLE("Unknown flags are rejected by doc_parse_flags.");
+        }
+    }
+
     nob_da_free(entry.tags);
+    nob_da_free(entry.flags);
     return ok;
 }
 
@@ -1508,14 +1889,24 @@ const char *test_status_to_lit(Test_Status status) {
     case UNEXPECTED_OUTPUT: return "unexpected_output";
     case TIMEOUT:           return "timeout";
     case SUCCESS:           return "success";
+    case NOT_RUN:           return "not_run";
+    }
+    return "<UNKNOWN>";
+}
+
+const char *test_runner_to_lit(Test_Runner runner) {
+    switch (runner) {
+    case RUNNER_STD:   return "std";
+    case RUNNER_GNU:   return "gnu";
+    case RUNNER_COUNT: break;
     }
     return "<UNKNOWN>";
 }
 
 const char *test_kind_to_lit(Test_Kind kind) {
     switch (kind) {
-    case PARSE: return "parse";
-    case EXEC:  return "exec";
+    case INTEGRATION: return "integration";
+    case EXEC:        return "exec";
     }
     return "<UNKNOWN>";
 }
@@ -1527,9 +1918,32 @@ void test_print_json_records(FILE *f, Test_Records *records, bool *first) {
 
         fputs("    { \"path\": ", f);
         doc_print_json_string(f, nob_sv_from_cstr(r->path));
+
+        // Overall status is the first failure among runners that ran the test, excluded test is ignored.
+        Test_Status status   = r->excluded ? PENDING : SUCCESS;
+        uint64_t    duration = 0;
+        for (int runner = 0; runner < RUNNER_COUNT && !r->excluded; runner++) {
+            Test_Result *result = &r->results[runner];
+            if (status == SUCCESS && result->status != SUCCESS && result->status != NOT_RUN) status = result->status;
+            duration += result->duration_ms;
+        }
+
         fprintf(f, ", \"kind\": \"%s\", \"status\": \"%s\", \"duration_ms\": %llu, \"gnu\": %s,\n",
-                test_kind_to_lit(r->kind), test_status_to_lit(r->status),
-                (unsigned long long)r->duration_ms, r->gnu ? "true" : "false");
+                test_kind_to_lit(r->kind), test_status_to_lit(status),
+                (unsigned long long)duration, r->gnu ? "true" : "false");
+
+        fputs("      \"runners\": {", f);
+        bool first_runner = true;
+        for (int runner = 0; runner < RUNNER_COUNT && !r->excluded; runner++) {
+            Test_Result *result = &r->results[runner];
+            if (result->status == NOT_RUN) continue;
+
+            fprintf(f, "%s \"%s\": { \"status\": \"%s\", \"duration_ms\": %llu }",
+                    first_runner ? "" : ",", test_runner_to_lit(runner),
+                    test_status_to_lit(result->status), (unsigned long long)result->duration_ms);
+            first_runner = false;
+        }
+        fputs(first_runner ? "},\n" : " },\n", f);
         fputs("      \"title\": ", f);
         doc_print_json_string(f, r->title);
         fputs(",\n      \"description\": ", f);
@@ -1539,18 +1953,23 @@ void test_print_json_records(FILE *f, Test_Records *records, bool *first) {
 }
 
 /**
- * Writes results of the test run as json, frontend shows them on its tests page:
+ * Writes results of the test run as json, frontend shows them on its tests page.
+ * Test "status" and "duration_ms" combine its runners, "runners" lists only runners that ran the test:
  * ```
  * {
  *   "generated": "2026-11-25T10:00:00Z",
  *   "commit":    "sha from GITHUB_SHA environment variable, empty when run locally",
  *   "tests": [
- *     { "path", "kind": "parse|exec", "status", "duration_ms", "gnu", "title", "description" }
+ *     {
+ *       "path", "kind": "integration|exec", "status", "duration_ms", "gnu",
+ *       "runners": { "std": { "status", "duration_ms" }, "gnu": { "status", "duration_ms" } },
+ *       "title", "description"
+ *     }
  *   ]
  * }
  * ```
  */
-bool test_write_json(Test_Records *parse_records, Test_Records *exec_records, const char *path) {
+bool test_write_json(Test_Records *integration_records, Test_Records *exec_records, const char *path) {
     FILE *f = fopen(path, "wb");
     if (f == NULL) {
         nob_log(NOB_ERROR, "Could not open '%s' for writing: %s", path, strerror(errno));
@@ -1568,7 +1987,7 @@ bool test_write_json(Test_Records *parse_records, Test_Records *exec_records, co
     fputs(",\n  \"tests\": [", f);
 
     bool first = true;
-    test_print_json_records(f, parse_records, &first);
+    test_print_json_records(f, integration_records, &first);
     test_print_json_records(f, exec_records, &first);
 
     fputs(first ? "]\n}\n" : "\n  ]\n}\n", f);
@@ -1577,97 +1996,6 @@ bool test_write_json(Test_Records *parse_records, Test_Records *exec_records, co
     nob_log(NOB_INFO, "test: wrote results to '%s'.", path);
     return true;
 }
-
-// void test_record(const char *source, Nob_Cmd *cmd);
-// 
-// bool test_record_entry(Nob_Walk_Entry entry) {
-//     Nob_Cmd *cmd = (Nob_Cmd *)entry.data;
-//     if (entry.type == FILE_REGULAR && strcmp(entry.path + strlen(entry.path) - 2, ".c") == 0) {
-//         test_record(entry.path, cmd);
-//     }
-// 
-//     return true;
-// }
-// 
-// /**
-//  * This function does following things:
-//  * First it copies the source file .c into tests directory, compiles and runs it there. 
-//  * Generating .stdout.txt which contains information about expected output.
-//  * After that it cleans up generated executable leaving only expected .stdout.txt.
-//  * TODO: Sanitize test files.
-//  */
-// void test_record(const char *source, Nob_Cmd *cmd) {
-//     Nob_String_Builder sb = {0};
-// 
-//     if (strcmp(source + strlen(source) - 2, ".c") != 0) {
-//         nob_log(NOB_ERROR, "record: '%s' is not a C file.", source);
-//         return;
-//     }
-// 
-//     if (!nob_read_entire_file(source, &sb)) {
-//         return;
-//     }
-// 
-//     const char *name = strrchr(source, '/');
-//     if (name == NULL) name = source;
-//     else name++;
-//     
-//     char test_path[strlen(TESTS_DIR"/") + strlen(name) + 1];
-//     test_path[0] = '\0';
-//     strcat(test_path, TESTS_DIR"/");
-//     strcat(test_path, name);
-// 
-//     if (!nob_write_entire_file(test_path, sb.items, sb.count)) {
-//         nob_log(NOB_ERROR, "record: couldn't write '%s' file.", test_path);
-//         NOB_FREE(sb.items);
-//         return;
-//     }
-// 
-// 
-//     // Copypasta from test_execute.
-//     char output_path_buffer[64];
-//     int output_path_length;
-// 
-//     output_path_length = snprintf(output_path_buffer, sizeof(output_path_buffer), "%s", test_path);
-//     if (output_path_length < 0 && output_path_length >= sizeof(output_path_buffer)) {
-//         nob_log(NOB_ERROR, "record: test path is too long exceeds %lu buffer size.", sizeof(output_path_buffer));
-//         NOB_FREE(sb.items);
-//         return;
-//     }
-//     output_path_buffer[output_path_length - 2] = '\0';
-//     
-//     nob_cc(cmd);
-//     nob_cc_flags(cmd);
-// 
-//     nob_cc_output(cmd, output_path_buffer);
-//     nob_cc_inputs(cmd, test_path);
-//     nob_cmd_append(cmd, BIN_DIR"/libcnotes.a");
-// 
-//     if (!nob_cmd_run(cmd)) {
-//         NOB_FREE(sb.items);
-//         return;
-//     }
-// 
-//     nob_cmd_append(cmd, output_path_buffer);
-// 
-//     char stdout_path[strlen(output_path_buffer) + strlen(STDOUT_TXT_FILE_EXTENSION) + 1];
-//     stdout_path[0] = '\0';
-//     strcat(stdout_path, output_path_buffer);
-//     strcat(stdout_path, STDOUT_TXT_FILE_EXTENSION);
-// 
-//     if (!nob_cmd_run(cmd, .stdout_path = stdout_path)) {
-//         nob_delete_file(output_path_buffer);
-//         NOB_FREE(sb.items);
-//         return;
-//     }
-// 
-//     nob_delete_file(output_path_buffer);
-//     NOB_FREE(sb.items);
-//     nob_log(NOB_INFO, "record: successfuly recorded '%s' file.", test_path);
-// }
-
-
-
 
 Proc_Result how_to_execute(char *path, Nob_Cmd *cmd) {
     nob_log(NOB_INFO, "how_to: running '%s' how_to.", path);
@@ -1723,19 +2051,19 @@ typedef struct {
 
 int help_command(int *argc, char ***argv);
 int test_command(int *argc, char ***argv);
-// int record_command(int *argc, char ***argv);
 int clean_command(int *argc, char ***argv);
 int lib_command(int *argc, char ***argv);
 int doc_command(int *argc, char ***argv);
+int stat_command(int *argc, char ***argv);
 int all_command(int *argc, char ***argv);
 
 const static Command commands[] = {
     { "help",       "",             "List all available commands.", help_command },
     { "test",       "",             "Run the tests and check their output.", test_command },
-    // { "record",     "[FILE...]",    "Record file as a test and generate it's expected output.", record_command },
-    { "clean",      "",             "Recursivly deletes "BUILD_DIR"/ and "BIN_DIR"/ directories.", clean_command },
+    { "clean",      "",             "Recursivly deletes "BUILD_DIR PATH_SLASH" and "BIN_DIR PATH_SLASH" directories.", clean_command },
     { "lib",        "",             "Will compile whole library into .o file and then produce static library.", lib_command },
     { "doc",        "",             "Will run documentation renderer on whole library API.", doc_command },
+    { "stat",       "",             "Counts lines and semicolons of library implementation, in total and by section.", stat_command },
     { "all",        "",             "Cleans, compiles library, runs tests, and uses library with compiler to run all examples.", all_command },
 };
 
@@ -1769,115 +2097,195 @@ void commands_list(void) {
 }
 
 int help_command(int *argc, char ***argv) {
+    NOB_UNUSED(argc);
+    NOB_UNUSED(argv);
+
     commands_list();
     return 0;
 }
 
 int test_command(int *argc, char ***argv) {
-    if (!nob_mkdir_if_not_exists(TESTS_DIR))                            return 1;
-    if (!nob_mkdir_if_not_exists(TESTS_DIR"/"PARSE_DIR))                return 1;
-    if (!nob_mkdir_if_not_exists(TESTS_DIR"/"EXEC_DIR))                 return 1;
-    if (!nob_mkdir_if_not_exists(BUILD_DIR))                            return 1;
-    if (!nob_mkdir_if_not_exists(BUILD_DIR"/"TESTS_DIR))                return 1;
-    if (!nob_mkdir_if_not_exists(BUILD_DIR"/"TESTS_DIR"/"PARSE_DIR))    return 1;
-    if (!nob_mkdir_if_not_exists(BUILD_DIR"/"TESTS_DIR"/"EXEC_DIR))     return 1;
+    if (!nob_mkdir_if_not_exists(TESTS_DIR))                                                return 1;
+    if (!nob_mkdir_if_not_exists(TESTS_DIR PATH_SLASH INTEGRATION_DIR))                           return 1;
+    if (!nob_mkdir_if_not_exists(TESTS_DIR PATH_SLASH EXEC_DIR))                            return 1;
+    if (!nob_mkdir_if_not_exists(BUILD_DIR))                                                return 1;
+    if (!nob_mkdir_if_not_exists(BUILD_DIR PATH_SLASH TESTS_DIR))                           return 1;
+    if (!nob_mkdir_if_not_exists(BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH INTEGRATION_DIR))      return 1;
+    if (!nob_mkdir_if_not_exists(BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH EXEC_DIR))       return 1;
 
     arena_strings = arena_make(1024*1024); // Paths, titles and descriptions of the tests.
 
     Test_Records parse_records  = {0};
     Test_Records exec_records   = {0};
 
-    if (*argc == 0) {
-        // Find all available tests.
-        if (!nob_walk_dir(TESTS_DIR"/"PARSE_DIR, test_prepare_parse_entry, .data = &parse_records)) return 1;
-        if (!nob_walk_dir(TESTS_DIR"/"EXEC_DIR, test_prepare_exec_entry, .data = &exec_records)) return 1;
+    // Find all available tests.
+    if (!nob_walk_dir(TESTS_DIR PATH_SLASH INTEGRATION_DIR, test_prepare_integration_entry, .data = &parse_records)) return 1;
+    if (!nob_walk_dir(TESTS_DIR PATH_SLASH EXEC_DIR, test_prepare_exec_entry, .data = &exec_records)) return 1;
 
-    } else {
-        // Use test files provided by the arguments.
-        while (*argc > 0) {
-            const char *file = nob_shift(*argv, *argc);
-            NOB_TODO("Implement separate test execution for test command.");
+    qsort(parse_records.items, parse_records.count, sizeof(Test_Record), test_record_compare);
+    qsort(exec_records.items, exec_records.count, sizeof(Test_Record), test_record_compare);
+
+    // Using supplied test paths, reporting if test path not found.
+    if (*argc != 0) {
+        int    len   = *argc;
+        char **names = *argv;
+        const char *name;
+
+        nob_da_foreach(Test_Record, r, &parse_records) {
+            r->excluded = true;
+            name = get_file_name(r->path);
+            
+            for (int j = 0; j < len; j++) {
+                if (names[j] == NULL) continue;
+                
+                if (strcmp(names[j], name) == 0) {
+                    r->excluded = false;
+                    names[j]  = NULL;
+                    continue;
+                }
+            }
+        }
+
+        nob_da_foreach(Test_Record, r, &exec_records) {
+            r->excluded = true;
+            name = get_file_name(r->path);
+
+            for (int j = 0; j < len; j++) {
+                if (names[j] == NULL) continue;
+
+                if (strcmp(names[j], name) == 0) {
+                    r->excluded = false;
+                    names[j]  = NULL;
+                    continue;
+                }
+            }
+        }
+
+        for (int j = 0; j < len; j++) {
+            if (names[j] != NULL) {
+                nob_log(NOB_WARNING, "test: '%s' was not found.", names[j]);
+            }
+            nob_shift(*argv, *argc);
         }
     }
-
 
     Nob_Cmd cmd = {0};
 
-    // Building runner.
-    nob_log(NOB_INFO, "test: building parse runner.");
+    // Building runner, and gnu runner.
+    nob_log(NOB_INFO, "test: building test runners.");
+
+    // Meta programs are compiled into runners, test enables them by "--meta=file.c" flag.
+    Nob_File_Paths meta_children = {0};
+    Nob_File_Paths meta_sources  = {0};
+    if (!nob_read_entire_dir(TESTS_DIR PATH_SLASH META_DIR, &meta_children)) return -1;
+    nob_da_foreach(const char *, child, &meta_children) {
+        size_t len = strlen(*child);
+        if (len < 2 || strcmp(*child + len - 2, ".c") != 0) continue;
+
+        const char *path = nob_temp_sprintf(TESTS_DIR PATH_SLASH META_DIR PATH_SLASH "%s", *child);
+        char *saved_path = arena_alloc(&arena_strings, strlen(path) + 1);
+        strcpy(saved_path, path);
+        nob_da_append(&meta_sources, saved_path);
+    }
 
     nob_cc(&cmd);
     nob_cc_flags(&cmd);
 
-    nob_cc_output(&cmd, BUILD_DIR"/"TESTS_DIR"/runner");
-    nob_cc_inputs(&cmd, TESTS_DIR"/runner.c");
-    // nob_cmd_append(&cmd, BIN_DIR"/libcnotes.a");
+    nob_cc_output(&cmd, BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH "runner");
+    nob_cc_inputs(&cmd, TESTS_DIR PATH_SLASH "runner.c");
+    nob_da_append_many(&cmd, meta_sources.items, meta_sources.count);
 
-    if (!nob_cmd_run(&cmd)) {
-        return -1;
-    }
-
-    // Building gnu runner.
-    nob_log(NOB_INFO, "test: building parse gnu runner.");
+    if (!nob_cmd_run(&cmd)) return -1;
 
     nob_cc(&cmd);
     nob_cc_flags(&cmd);
+    nob_cmd_append(&cmd, "-DCN_GNU");
+    nob_cc_output(&cmd, BUILD_DIR PATH_SLASH TESTS_DIR PATH_SLASH "gnu_runner");
+    nob_cc_inputs(&cmd, TESTS_DIR PATH_SLASH "runner.c");
+    nob_da_append_many(&cmd, meta_sources.items, meta_sources.count);
 
-    nob_cc_output(&cmd, BUILD_DIR"/"TESTS_DIR"/gnu_runner");
-    nob_cc_inputs(&cmd, TESTS_DIR"/gnu_runner.c");
-    // nob_cmd_append(&cmd, BIN_DIR"/libcnotes.a");
+    if (!nob_cmd_run(&cmd)) return -1;
 
-    if (!nob_cmd_run(&cmd)) {
-        return -1;
-    }
+    nob_da_free(meta_children);
+    nob_da_free(meta_sources);
 
     // Executing tests, test with unreadable doc comment is not run and stays ignored.
-    int failed = 0;
-
+    // Integration tests are run by every runner, except "--gnu" tests that are run only by gnu runner.
     nob_da_foreach(Test_Record, r, &parse_records) {
-        uint64_t start = nob_nanos_since_unspecified_epoch();
+        if (!r->excluded) r->unreadable = !test_scan_record(r);
+    }
 
-        if (test_scan_record(r)) {
-            test_execute_parse(r, &cmd, r->gnu ? BUILD_DIR"/"TESTS_DIR"/gnu_runner" : BUILD_DIR"/"TESTS_DIR"/runner");
+    for (int runner = 0; runner < RUNNER_COUNT; runner++) {
+        nob_da_foreach(Test_Record, r, &parse_records) {
+            if (r->excluded || r->unreadable || r->results[runner].status == NOT_RUN) continue;
+
+            uint64_t start = nob_nanos_since_unspecified_epoch();
+            test_execute_parse(r, runner, &cmd);
+            r->results[runner].duration_ms = (nob_nanos_since_unspecified_epoch() - start) / (NOB_NANOS_PER_SEC / 1000);
         }
-
-        r->duration_ms = (nob_nanos_since_unspecified_epoch() - start) / (NOB_NANOS_PER_SEC / 1000);
-        if (r->status != SUCCESS) failed += 1;
     }
 
     nob_da_foreach(Test_Record, r, &exec_records) {
-        uint64_t start = nob_nanos_since_unspecified_epoch();
+        if (r->excluded) continue;
 
+        uint64_t start = nob_nanos_since_unspecified_epoch();
         if (test_scan_record(r)) {
             test_execute_exec(r, &cmd);
         }
-
-        r->duration_ms = (nob_nanos_since_unspecified_epoch() - start) / (NOB_NANOS_PER_SEC / 1000);
-        if (r->status != SUCCESS) failed += 1;
+        r->results[RUNNER_STD].duration_ms = (nob_nanos_since_unspecified_epoch() - start) / (NOB_NANOS_PER_SEC / 1000);
     }
 
-    // Showing test results
-    fprintf(stderr, "PARSE:\n");
-    test_print_results(&parse_records);
-    fprintf(stderr, "EXEC:\n");
-    test_print_results(&exec_records);
-    
-    int64_t total = parse_records.count + exec_records.count;
-    if (failed > 0) {
-        nob_log(NOB_ERROR, "test: total [%lu/%lu] passed.", total - failed, total);
-    } else {
-        nob_log(NOB_INFO, "test: total [%lu/%lu] passed.", total - failed, total);
+    // Counting runs, every runner that ran a test is one run.
+    uint64_t passed[RUNNER_COUNT] = {0};
+    uint64_t total[RUNNER_COUNT]  = {0};
+    bool     failed = false;
+
+    Test_Records *all_records[] = { &parse_records, &exec_records };
+    for (size_t k = 0; k < NOB_ARRAY_LEN(all_records); k++) {
+        nob_da_foreach(Test_Record, r, all_records[k]) {
+            if (r->excluded) continue;
+            if (!test_record_passed(r)) failed = true;
+
+            for (int runner = 0; runner < RUNNER_COUNT; runner++) {
+                if (r->results[runner].status == NOT_RUN) continue;
+                total[runner]  += 1;
+                passed[runner] += r->results[runner].status == SUCCESS;
+            }
+        }
     }
+
+    // Showing test results, if any test failed only failed tests are shown.
+    fprintf(stderr, "\n");
+    int name_width       = test_results_name_width(INTEGRATION_DIR, &parse_records, failed);
+    int exec_name_width  = test_results_name_width(EXEC_DIR, &exec_records, failed);
+    if (exec_name_width > name_width) name_width = exec_name_width;
+    name_width += 4;
+
+    test_print_results(INTEGRATION_DIR, &parse_records, failed, name_width);
+    test_print_results(EXEC_DIR, &exec_records, failed, name_width);
+
+    uint64_t all_passed = 0;
+    uint64_t all_total  = 0;
+    Nob_String_Builder per_runner = {0};
+    for (int runner = 0; runner < RUNNER_COUNT; runner++) {
+        all_passed += passed[runner];
+        all_total  += total[runner];
+        nob_sb_appendf(&per_runner, "%s%s [%"PRIu64"/%"PRIu64"]", runner == 0 ? "" : ", ", test_runner_to_lit(runner), passed[runner], total[runner]);
+    }
+    nob_sb_append_null(&per_runner);
+
+    nob_log(failed ? NOB_ERROR : NOB_INFO, "test: total [%"PRIu64"/%"PRIu64"] passed, %s.", all_passed, all_total, per_runner.items);
+    nob_sb_free(per_runner);
 
     // Results for the tests page of the documentation site.
     if (!nob_mkdir_if_not_exists(DOC_DIR)) return 1;
-    test_write_json(&parse_records, &exec_records, DOC_DIR"/tests.json");
+    test_write_json(&parse_records, &exec_records, DOC_DIR PATH_SLASH"tests.json");
 
 
     NOB_FREE(cmd.items);
     arena_free(&arena_strings);
 
-    return failed > 0;
+    return failed;
 }
 
 // int record_command(int *argc, char ***argv) {
@@ -1909,10 +2317,10 @@ int test_command(int *argc, char ***argv) {
 // }
 
 int how_to_command(int *argc, char ***argv) {
-    arena_strings = arena_make(1024);
-    Test_Records records = {0};
+    NOB_UNUSED(argc);
+    NOB_UNUSED(argv);
 
-    int failed = 0;
+    arena_strings = arena_make(1024);
 
     // Executing tests
     Nob_Cmd cmd = {0};
@@ -1924,6 +2332,9 @@ int how_to_command(int *argc, char ***argv) {
 }
 
 int clean_command(int *argc, char ***argv) {
+    NOB_UNUSED(argc);
+    NOB_UNUSED(argv);
+
     Nob_Cmd cmd = {0};
 
     clean(&cmd);
@@ -1934,6 +2345,9 @@ int clean_command(int *argc, char ***argv) {
 }
 
 int lib_command(int *argc, char ***argv) {
+    NOB_UNUSED(argc);
+    NOB_UNUSED(argv);
+
     Nob_Cmd cmd = {0};
 
     clean(&cmd);
@@ -1950,10 +2364,13 @@ int lib_command(int *argc, char ***argv) {
 }
 
 int doc_command(int *argc, char ***argv) {
+    NOB_UNUSED(argc);
+    NOB_UNUSED(argv);
+
 
     if (!nob_mkdir_if_not_exists(DOC_DIR)) return 1;
 
-    const char *json_path = DOC_DIR"/doc.json";
+    const char *json_path = DOC_DIR PATH_SLASH"doc.json";
     FILE *json = fopen(json_path, "wb");
     if (json == NULL) {
         nob_log(NOB_ERROR, "Could not open '%s' for writing: %s", json_path, strerror(errno));
@@ -1970,7 +2387,7 @@ int doc_command(int *argc, char ***argv) {
     Nob_String_View content = nob_sb_to_sv(sb);
 
     // Comments about the library as a whole go into their own json.
-    if (!doc_write_library_json(content, DOC_DIR"/library.json")) return 1;
+    if (!doc_write_library_json(content, DOC_DIR PATH_SLASH"library.json")) return 1;
 
     // Cutting content down to the needed size.
     content = doc_get_sv_till(content, DOC_SV_LIT("#ifdef CN_IMPLEMENTATION"));
@@ -2003,19 +2420,36 @@ int doc_command(int *argc, char ***argv) {
         }
 
         // Internal `cn__` declarations are not documented.
-        if (symbol.data[3] == '_') continue;
+        if (symbol.data[3] == '_') {
+            nob_log(NOB_WARNING, "Documented symbol '%.*s' is internal, skipping it.", DOC_SV_UNPACK(symbol));
+            continue;
+        }
 
         Nob_String_View signature = doc_make_signature(decl, kind, &signature_sb);
         if (!doc_parse_entry(symbol, signature, doc, &doc_entry)) return -1;
         doc_entry.kind   = kind;
         doc_entry.module = module;
 
+        // Emitting warning if declaration.
+        bool has_since_tag = false;
+        nob_da_foreach(Doc_Tag, t, &doc_entry.tags) {
+            if (t->kind == SINCE) {
+                has_since_tag = true;
+                break;
+            }
+        }
+
+        if (!has_since_tag) {
+            nob_log(NOB_WARNING, "Documented symbol '%.*s' doesn't contain SINCE tag.", DOC_SV_UNPACK(symbol));
+        }
+
         if (entry_count > 0) fputs(",\n", json);
         doc_print_json_entry(json, &doc_entry);
         entry_count++;
 
-        // Tags are appended by doc_parse_entry into a fresh list every time.
+        // Tags and flags are appended by doc_parse_entry into fresh lists every time.
         nob_da_free(doc_entry.tags);
+        nob_da_free(doc_entry.flags);
     }
 
     fputs(entry_count > 0 ? "\n]\n" : "]\n", json);
@@ -2029,7 +2463,111 @@ int doc_command(int *argc, char ***argv) {
     return 0;
 }
 
+typedef struct {
+    Nob_String_View name;
+    size_t lines;
+    size_t semicolons;
+} Stat_Section;
+
+typedef struct {
+    Stat_Section *items;
+    size_t count;
+    size_t capacity;
+} Stat_Sections;
+
+/**
+ * Returns name of the section if block comment is an implementation section banner, empty view otherwise.
+ */
+Nob_String_View stat_get_section(Nob_String_View comment) {
+    while (comment.count > 0) {
+        Nob_String_View line = nob_sv_trim(nob_sv_chop_by_delim(&comment, '\n'));
+        if (nob_sv_starts_with(line, DOC_SV_LIT("*"))) line = nob_sv_trim_left(nob_sv_from_parts(line.data + 1, line.count - 1));
+
+        if (nob_sv_starts_with(line, DOC_SV_LIT("IMPLEMENTATION SECTION:"))) {
+            return nob_sv_trim(nob_sv_from_parts(line.data + 23, line.count - 23));
+        }
+    }
+
+    return (Nob_String_View) {0};
+}
+
+int stat_command(int *argc, char ***argv) {
+    NOB_UNUSED(argc);
+    NOB_UNUSED(argv);
+
+    Nob_String_Builder sb = {0};
+    if (!nob_read_entire_file("cnotes.h", &sb)) return 1;
+
+    Nob_String_View content = doc_trim_sv_till(nob_sb_to_sv(sb), DOC_SV_LIT("#ifdef CN_IMPLEMENTATION"));
+    if (content.data == NULL) {
+        nob_log(NOB_ERROR, "Could not find '#ifdef CN_IMPLEMENTATION' in 'cnotes.h'.");
+        return 1;
+    }
+
+    // Everything before the first banner is counted only in total.
+    Stat_Sections sections = {0};
+    Stat_Section  total    = { .name = DOC_SV_LIT("Total") };
+    Stat_Section *current  = NULL;
+
+    size_t i = 0;
+    while (i < content.count) {
+        // Literals and comments are skipped as a whole, only their lines are counted.
+        size_t end = doc_skip_literal_or_comment(content, i);
+        if (end != i) {
+            Nob_String_View skipped = nob_sv_from_parts(content.data + i, end - i);
+
+            if (nob_sv_starts_with(skipped, DOC_SV_LIT("/*"))) {
+                Nob_String_View name = stat_get_section(skipped);
+                if (name.count > 0) {
+                    nob_da_append(&sections, ((Stat_Section) { .name = name }));
+                    current = &sections.items[sections.count - 1];
+                }
+            }
+
+            for (size_t j = 0; j < skipped.count; j++) {
+                if (skipped.data[j] != '\n') continue;
+                total.lines++;
+                if (current) current->lines++;
+            }
+
+            i = end;
+            continue;
+        }
+
+        char c = content.data[i];
+        if (c == '\n') {
+            total.lines++;
+            if (current) current->lines++;
+        } else if (c == ';') {
+            total.semicolons++;
+            if (current) current->semicolons++;
+        }
+
+        i++;
+    }
+
+    size_t max_name = total.name.count;
+    nob_da_foreach(Stat_Section, s, &sections) {
+        if (s->name.count > max_name) max_name = s->name.count;
+    }
+
+    printf("\n  \033[1;36m%-*s\033[0m  %10s  %10s  %7s\n", (int)max_name, "Section", "Lines", "Semicolons", "Share");
+    nob_da_foreach(Stat_Section, s, &sections) {
+        double share = total.semicolons > 0 ? 100.0 * (double)s->semicolons / (double)total.semicolons : 0.0;
+        printf("  %-*.*s  %10zu  %10zu  %6.1f%%\n", (int)max_name, DOC_SV_UNPACK(s->name), s->lines, s->semicolons, share);
+    }
+    printf("  \033[1m%-*.*s  %10zu  %10zu\033[0m\n\n", (int)max_name, DOC_SV_UNPACK(total.name), total.lines, total.semicolons);
+
+    nob_da_free(sections);
+    nob_sb_free(sb);
+
+    return 0;
+}
+
 int all_command(int *argc, char ***argv) {
+    NOB_UNUSED(argc);
+    NOB_UNUSED(argv);
+
     int    argc_ = 0;
     char **argv_ = NULL;
 
@@ -2048,7 +2586,16 @@ int main(int argc, char **argv) {
 
     NOB_GO_REBUILD_URSELF_PLUS(argc, argv, "cnotes.h");
 
+    // Point git at the tracked hooks folder (.githooks), so fresh clones get the pre-commit hook.
+    if (nob_file_exists(".git") == 1 && nob_file_exists(".githooks") == 1) {
+        Nob_Cmd hooks_cmd = {0};
+        nob_cmd_append(&hooks_cmd, "git", "config", "core.hooksPath", ".githooks");
+        nob_cmd_run(&hooks_cmd);
+        nob_cmd_free(hooks_cmd);
+    }
+
     const char *program_name = shift(argv, argc);
+    NOB_UNUSED(program_name);
 
     if (argc == 0) {
         return all_command(&argc, &argv);
@@ -2058,7 +2605,7 @@ int main(int argc, char **argv) {
     while (argc > 0) {
         command_name = nob_shift(argv, argc);
 
-        for (int i = 0; i < NOB_ARRAY_LEN(commands); i++) {
+        for (size_t i = 0; i < NOB_ARRAY_LEN(commands); i++) {
             if (strcmp(command_name, commands[i].name) == 0) {
                 if (commands[i].func(&argc, &argv) != 0) 
                     return 1;

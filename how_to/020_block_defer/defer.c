@@ -2,7 +2,7 @@
 // replacing any jumps and attaching clean up closures at the end of the scope.
 // In the future this how_to will showcase defer using Control-Flow Graph analysis to properly find and resolve any jumps.
 
-#include "cnotes.h"
+#include "../../cnotes.h"
 #include <stdint.h>
 
 // Defer takes in any function definitions, once were modified too, so to keep track which function definitions were deferred.
@@ -122,15 +122,14 @@ Cn_Hook_Response defer_hook(Cn_Ast_Node **node_ptr, bool *ast_is_modified, bool 
             Cn_Type_Function *type = (Cn_Type_Function *) cn_analyze_to_type(
                     function->declaration_specifiers->qualifiers, 
                     function->declaration_specifiers->type_specifier, 
-                    function->declarator,
-                    CN_ANALYZE_NO_FLAGS
+                    .declarator = function->declarator
                     );
             CN_ASSERT(type->kind == CN_FUNCTION);
 
             // Now we check that return type is not `CN_VOID`, important that we use `cn_type_unqualified` since technically 
             // qualifiers can be added to the type, so we need strip them before checking kind, 
             // otherwise we might get `CN_QUALIFIED` kind wrapping around `CN_VOID`.
-            if (cn_type_unqualified(type->return_type)->kind != CN_VOID) {
+            if (type->return_type->kind != CN_VOID) {
                 // In order to make declaration using `Cn_Type` struct we can utilize special library method,
                 // That directly creates string with type and declarator name that we need at the end.
                 // Thats one of the ways to do it, another way would be to copy ast nodes that denote the return type
@@ -174,10 +173,11 @@ bool defer_walk_block(Cn_Ast_Block *block) {
         // Getting block item, and from it also statement.
         Cn_Ast_Block_Item *item = cn_ast_as(Block_Item, block->block_items.ptrs[i]);
         Cn_Ast_Node *statement = item->declaration_or_statement;
+        Cn_Ast_Nodes attr_specs = cn_get_attribute_specifiers(statement);
 
         // If statement contains defer, there is no need to know whats inside it if it is a block.
         // We just need to make sure that statement is of valid kind.
-        if (cn_get_attribute(statement, CN_STR_LIT("defer")) != NULL) {
+        if (cn_get_attribute(attr_specs, CN_STR_LIT("defer")) != NULL) {
 
             // Validating kind.
             switch (statement->kind) {
@@ -190,12 +190,12 @@ bool defer_walk_block(Cn_Ast_Block *block) {
                 case CN_AST_SWITCH:
                     break;
                 default: 
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, statement, CN_DC_EXPECTED_AST_NODE, "Expected 'defer' attribute on declaration, expression statement, block, for, while, if or switch.");
+                    cn_panic("Expected 'defer' attribute on declaration, expression statement, block, for, while, if or switch.");
                     return 0;
             }
 
             // Remove 'defer' attribute, mostly for clarity.
-            cn_ast_remove_attribute(statement, CN_STR_LIT("defer"));
+            cn_ast_remove_attribute(attr_specs, CN_STR_LIT("defer"));
 
             // Pushing to the stack, and continuing.
             static uint32_t id_counter = 0;
@@ -396,7 +396,7 @@ bool defer_explore_statement(Cn_Ast_Node **statement_ptr) {
 
             case CN_AST_GOTO:
                 if (cn_array_list_length(&deferred_stack) > 0) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, statement, CN_DC_EXPECTED_AST_NODE, "Expected other statements but 'goto' in the function scope with defer, use of this 'goto' can lead to undefined behavioar, if it jumps outside of the block with deferred items.");
+                    cn_log(CN_WARNING, "Expected other statements but 'goto' in the function scope with defer, use of this 'goto' can lead to undefined behavioar, if it jumps outside of the block with deferred items.");
                 }
                 break;
 

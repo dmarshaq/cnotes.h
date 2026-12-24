@@ -38,7 +38,7 @@
 // where the user wrote the `return`, not after the clean up code had a chance to touch the
 // variables it reads.
 
-#include "cnotes.h"
+#include "../../cnotes.h"
 #include <stdint.h>
 
 // Everything we need to remember about a single deferred statement.
@@ -110,15 +110,11 @@ Cn_Hook_Response defer_hook(Cn_Ast_Node **node_ptr, bool *ast_is_modified, bool 
     Cn_Type_Function *type = (Cn_Type_Function *) cn_analyze_to_type(
             function->declaration_specifiers->qualifiers,
             function->declaration_specifiers->type_specifier,
-            function->declarator,
-            CN_ANALYZE_NO_FLAGS
+            .declarator = function->declarator
             );
     CN_ASSERT(type->kind == CN_FUNCTION);
 
-    // Important that we use `cn_type_unqualified` here, technically qualifiers can be added to the
-    // type, so we need to strip them before checking kind, otherwise we might get `CN_QUALIFIED`
-    // kind wrapping around `CN_VOID`.
-    defer_function_returns_void = cn_type_unqualified(type->return_type)->kind == CN_VOID;
+    defer_function_returns_void = type->return_type->kind == CN_VOID;
     defer_rerouted_return       = false;
 
     deferred_stack = cn_array_list_make(Deferred_Entry, 4);
@@ -134,19 +130,20 @@ Cn_Hook_Response defer_hook(Cn_Ast_Node **node_ptr, bool *ast_is_modified, bool 
         // Getting block item, and from it also the statement.
         Cn_Ast_Block_Item *item = cn_ast_as(Block_Item, block->block_items.ptrs[i]);
         Cn_Ast_Node *statement  = item->declaration_or_statement;
+        Cn_Ast_Nodes attr_specs = cn_get_attribute_specifiers(statement);
 
-        if (cn_get_attribute(statement, CN_STR_LIT("defer")) != NULL) {
+        if (cn_get_attribute(attr_specs, CN_STR_LIT("defer")) != NULL) {
             // A deferred statement is moved as is, so it only has to be something that survives
             // being written somewhere else. An expression statement and a block cover everything
             // clean up code ever needs, anything else is far more likely to be a mistake.
             if (statement->kind != CN_AST_EXPRESSION_STATEMENT && statement->kind != CN_AST_BLOCK) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, statement, CN_DC_ILLEGAL_ATTRIBUTE, "Expected 'defer' attribute on expression statement or block.");
+                cn_panic("Expected 'defer' attribute on expression statement or block.");
                 continue;
             }
 
             // Removing the attribute, mostly for clarity, it also saves future iteration of defer meta program to not trigger on same statements, 
             // the statement itself is emitted later.
-            cn_ast_remove_attribute(statement, CN_STR_LIT("defer"));
+            cn_ast_remove_attribute(attr_specs, CN_STR_LIT("defer"));
 
             // Pushing the entry and continuing, note that the statement is NOT appended to `items`
             // here, that is the whole point, it leaves the place it was written in.
@@ -251,8 +248,8 @@ void defer_replace_returns(Cn_Ast_Node **statement_ptr) {
 
     // Any `[[defer]]` that reaches this function is nested somewhere inside the function scope,
     // the walk in `defer_hook` handles the function scope itself and never passes those here.
-    if (cn_get_attribute(statement, CN_STR_LIT("defer")) != NULL) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, statement, CN_DC_ILLEGAL_ATTRIBUTE, "Expected 'defer' attribute in the function scope, this defer implementation only defers to the end of the function.");
+    if (cn_get_attribute(cn_get_attribute_specifiers(statement), CN_STR_LIT("defer")) != NULL) {
+        cn_panic("Expected 'defer' attribute in the function scope, this defer implementation only defers to the end of the function.");
         return;
     }
 
@@ -302,7 +299,7 @@ void defer_replace_returns(Cn_Ast_Node **statement_ptr) {
         // straight out of the function's clean up chain, so all we can do is warn about it.
         case CN_AST_GOTO:
             if (cn_array_list_length(&deferred_stack) > 0) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, statement, CN_DC_EXPECTED_AST_NODE, "Expected other statements but 'goto' in the function with defer, use of this 'goto' can lead to undefined behavioar, if it jumps over the deferred statements.");
+                cn_log(CN_WARNING, "Expected other statements but 'goto' in the function with defer, use of this 'goto' can lead to undefined behavioar, if it jumps over the deferred statements.");
             }
             break;
 

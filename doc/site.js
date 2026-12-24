@@ -29,8 +29,8 @@
         ignored:           { label: "Not run",           tone: "fail" },
     };
     const TEST_KINDS = [
-        { kind: "parse", title: "Parse tests", note: "Source parsed by the test runner, emitted code compared against the expected output." },
-        { kind: "exec",  title: "Exec tests",  note: "Programs built against the library and run, their output compared against the expected output." },
+        { kind: "integration", title: "Integration tests", note: "Source parsed by the standard and GNU test runners, output compared against the expected output." },
+        { kind: "exec",        title: "Exec tests",        note: "Programs built against the library and run, their output compared against the expected output." },
     ];
 
     /* ---------- Helpers ---------- */

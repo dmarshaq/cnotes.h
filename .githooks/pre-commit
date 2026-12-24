@@ -1,0 +1,16 @@
+#!/bin/sh
+
+# Search staged added lines for the marker (case-insensitive).
+# The marker is split in two so this file doesn't trip its own check.
+MARKER="nocheck""in"
+
+added_lines() {
+    git diff --cached -U0 --no-color | grep -v '^+++ ' | grep '^+'
+}
+
+if added_lines | grep -qi "$MARKER"; then
+    echo "ERROR: Commit aborted! Found '$MARKER' in your staged changes:"
+    added_lines | grep -i "$MARKER"
+    exit 1
+fi
+exit 0

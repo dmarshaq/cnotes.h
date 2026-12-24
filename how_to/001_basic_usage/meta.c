@@ -18,7 +18,7 @@
 // This is done by defining CN_IMPLEMENTATION macro. So that when `#include "cnotes.h"` expands it will paste implementation right after the header portion of the library.
 // That mechanism gives you power to decide where you want library's implementation to go.
 #define CN_IMPLEMENTATION
-#include "cnotes.h"
+#include "../../cnotes.h"
 
 // In here we forward declare two functions.
 //
@@ -51,6 +51,9 @@ int main(int argc, char **argv) {
         // By defualt `.i` file will be overidden with the generated C code at the end of processing.
         Cn_Translation_Unit tu = {0};
         if (!cn_tu_init(&tu, *argv)) return 1;
+
+        // Only report errors in diagnostics.
+        cn_diagnostic_min_level = CN_DIAGNOSTIC_ERROR;
 
         // Processing translation unit.
         // In this tiny call cn_tu_process all of the complex parsing, analysis, hook calls occur.

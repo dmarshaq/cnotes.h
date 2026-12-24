@@ -5,7 +5,7 @@
 // `cnotes.h` too, but only gets the header part of it. That is the usual stb-style setup and it
 // is what lets a meta program grow across multiple files.
 #define CN_IMPLEMENTATION
-#include "cnotes.h"
+#include "../../cnotes.h"
 
 // Forward declaring `defer_extension` that is defined in `defer.c`.
 bool defer_extension(Cn_Hooks *hooks);
@@ -21,6 +21,8 @@ int main(int argc, char **argv) {
         if (argc == 0) break;
 
         Cn_Translation_Unit tu = {0};
+        cn_diagnostic_min_level = CN_DIAGNOSTIC_ERROR;
+
         if (!cn_tu_init(&tu, *argv)) return 1;
 
         if (cn_tu_process(&tu) != 0) {
