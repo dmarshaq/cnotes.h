@@ -4577,38 +4577,178 @@ CNDEF void cn_diagnostic_disable_group(Cn_Diagnostic_Group_Id group);
 typedef enum {
     CN__DC_ZERO,
 
+    // Bindings.
+    CN_DC_BINDING_KIND_MISMATCH,
+    CN_DC_BINDING_TYPE_MISMATCH,
+    CN_DC_FUNCTION_REDEFINITION,
+    CN_DC_VARIABLE_INCOMPLETE_TYPE,
+    CN_DC_LOCAL_VARIABLE_REDECLARATION,
+    CN_DC_VARIABLE_REDEFINITION,
+    CN_DC_ENUM_CONSTANT_REDEFINITION,
+    CN_DC_TAG_KIND_MISMATCH,
+    CN_DC_LABEL_REDEFINITION,
+    CN_DC_BUILTIN_REDEFINITION,
 
-    // Old list, deprecated
-    CN_DC_DUPLICATE_TYPE_SPECIFIER,
+    // Declarations and type specifiers.
+    CN_DC_DECLARATION_MISSING_TYPE,
+    CN_DC_DECLARATION_MISSING_SPECIFIER,
+    CN_DC_MISSING_SPECIFIER_QUALIFIER,
+    CN_DC_DECLARATION_ABSTRACT_DECLARATOR,
+    CN_DC_INIT_ABSTRACT_DECLARATOR,
+    CN_DC_MEMBER_ABSTRACT_DECLARATOR,
+    CN_DC_TYPE_NAME_NON_ABSTRACT_DECLARATOR,
+    CN_DC_FUNCTION_DEFINITION_INVALID_DECLARATOR,
+    CN_DC_MULTIPLE_STORAGE_SPECIFIERS,
+    CN_DC_MULTIPLE_TYPE_SPECIFIERS,
+    CN_DC_TYPE_SIGN_NON_PRIMITIVE,
+    CN_DC_TYPE_WIDTH_NON_PRIMITIVE,
+    CN_DC_DUPLICATE_TYPE_SIGN,
+    CN_DC_DUPLICATE_TYPE_WIDTH,
+
+    // Primitive types (warnings).
+    CN_DC_IMPLICIT_INT,
+    CN_DC_CHAR_WIDTH_MODIFIER,
+    CN_DC_FLOAT_WIDTH_MODIFIER,
+    CN_DC_FLOAT_SIGN_MODIFIER,
+    CN_DC_DOUBLE_SIGN_MODIFIER,
+    CN_DC_DOUBLE_WIDTH_MODIFIER,
+    CN_DC_BOOL_WIDTH_MODIFIER,
+    CN_DC_BOOL_SIGN_MODIFIER,
+    CN_DC_VOID_WIDTH_MODIFIER,
+    CN_DC_VOID_SIGN_MODIFIER,
+
+    // Struct, union and enum.
+    CN_DC_STRUCT_REDEFINITION,
+    CN_DC_UNION_REDEFINITION,
+    CN_DC_EMPTY_MEMBER_DECLARATION,
+    CN_DC_MEMBER_INCOMPLETE_TYPE,
+    CN_DC_FAM_NOT_LAST,
+    CN_DC_FAM_ONLY_MEMBER,
+    CN_DC_FAM_IN_UNION,
+    CN_DC_FAM_INCOMPLETE_ELEMENT,
+    CN_DC_ENUM_REDEFINITION,
+    CN_DC_ENUM_FORWARD_DECLARATION,
+    CN_DC_ENUM_EXPECTED_DEFINITION,
+    CN_DC_ENUM_BASE_NON_INTEGER,
+    CN_DC_ENUM_BASE_MISMATCH,
+    CN_DC_ENUMERATOR_NON_INTEGER,
+    CN_DC_ENUMERATOR_NON_CONSTANT,
+    CN_DC_ENUMERATOR_OPAQUE_VALUE,
+
+    // Array declarators.
+    CN_DC_ARRAY_INCOMPLETE_ELEMENT,
+    CN_DC_ARRAY_LENGTH_NON_INTEGER,
+    CN_DC_ARRAY_LENGTH_INVALID,
+
+    // Expressions.
+    CN_DC_UNDECLARED_IDENTIFIER,
+    CN_DC_TYPE_NAME_IN_EXPRESSION,
+    CN_DC_BINARY_INVALID_OPERANDS,
+    CN_DC_ARROW_NON_POINTER,
+    CN_DC_MEMBER_ACCESS_NON_STRUCT,
+    CN_DC_MEMBER_ACCESS_INCOMPLETE_TYPE,
+    CN_DC_MEMBER_ACCESS_UNKNOWN_MEMBER,
+    CN_DC_CALL_NON_FUNCTION,
+    CN_DC_CALL_TOO_FEW_VARIADIC_ARGUMENTS,
+    CN_DC_CALL_ARGUMENT_COUNT_MISMATCH,
+    CN_DC_CALL_ARGUMENT_TYPE_MISMATCH,
+    CN_DC_PREFIX_NON_MODIFIABLE,
+    CN_DC_PREFIX_NON_SCALAR,
+    CN_DC_POSTFIX_NON_MODIFIABLE,
+    CN_DC_POSTFIX_NON_SCALAR,
+    CN_DC_UNARY_SIGN_NON_ARITHMETIC,
+    CN_DC_BITWISE_NOT_NON_INTEGER,
+    CN_DC_LOGICAL_NOT_NON_SCALAR,
+    CN_DC_DEREFERENCE_NON_POINTER,
+    CN_DC_DEREFERENCE_VOID_POINTER,
+    CN_DC_ADDRESS_OF_NON_LVALUE,
+    CN_DC_CAST_TO_NON_SCALAR,
+    CN_DC_CAST_FROM_NON_SCALAR,
+    CN_DC_CAST_FLOAT_POINTER,
+    CN_DC_COMPOUND_LITERAL_INCOMPLETE_TYPE,
+    CN_DC_SIZEOF_FUNCTION_TYPE,
+    CN_DC_SIZEOF_VOID_TYPE,
+    CN_DC_SIZEOF_INCOMPLETE_TYPE,
+    CN_DC_OFFSETOF_NON_STRUCT,
+    CN_DC_OFFSETOF_INCOMPLETE_TYPE,
+    CN_DC_OFFSETOF_OPAQUE_TYPE,
+    CN_DC_OFFSETOF_RANGE_DESIGNATOR,
+    CN_DC_VA_ARG_INCOMPLETE_TYPE,
+    CN_DC_TERNARY_CONDITION_NON_SCALAR,
+    CN_DC_TERNARY_INCOMPATIBLE_OPERANDS,
+    CN_DC_ASSIGNMENT_NON_MODIFIABLE,
+    CN_DC_ASSIGNMENT_TYPE_MISMATCH,
+    CN_DC_DIVISION_BY_ZERO,
+    CN_DC_MODULO_BY_ZERO,
+
+    // Static assert.
+    CN_DC_STATIC_ASSERT_NON_INTEGER,
+    CN_DC_STATIC_ASSERT_NON_CONSTANT,
+    CN_DC_STATIC_ASSERT_FAILED,
+
+    // Designators.
+    CN_DC_DESIGNATOR_INCOMPLETE_TYPE,
+    CN_DC_DESIGNATOR_ON_SCALAR,
+    CN_DC_MEMBER_DESIGNATOR_ON_ARRAY,
+    CN_DC_ARRAY_DESIGNATOR_ON_STRUCT,
+    CN_DC_ARRAY_DESIGNATOR_ON_UNION,
+    CN_DC_STRUCT_DESIGNATOR_UNKNOWN_MEMBER,
+    CN_DC_UNION_DESIGNATOR_UNKNOWN_MEMBER,
+    CN_DC_ARRAY_DESIGNATOR_NON_CONSTANT,
+    CN_DC_ARRAY_DESIGNATOR_NON_INTEGER,
+    CN_DC_ARRAY_DESIGNATOR_OUT_OF_BOUNDS,
+    CN_DC_ARRAY_DESIGNATOR_NEGATIVE_INDEX,
+    CN_DC_ARRAY_DESIGNATOR_INVALID_RANGE,
+
+    // Initializers.
+    CN_DC_INITIALIZER_TYPE_MISMATCH,
+    CN_DC_INITIALIZER_INCOMPLETE_TYPE,
+    CN_DC_INITIALIZER_VARIABLE_LENGTH_ARRAY,
+    CN_DC_INITIALIZER_FAM,
+    CN_DC_INITIALIZER_TOO_DEEP,
+    CN_DC_INITIALIZER_EXCESS_ELEMENTS,
+    CN_DC_INITIALIZER_EMPTY_AGGREGATE,
+    CN_DC_INITIALIZER_ZERO_SIZE_ARRAY,
+    CN_DC_STRING_INITIALIZER_TYPE_MISMATCH,
+    CN_DC_STRING_INITIALIZER_TOO_LONG,
+
+    // Literals.
+    CN_DC_INTEGER_LITERAL_INVALID,
+    CN_DC_INTEGER_LITERAL_UNSIGNED,
+    CN_DC_FLOAT_LITERAL_INVALID,
+    CN_DC_CHAR_LITERAL_EMPTY,
+    CN_DC_CHAR_LITERAL_TOO_LONG,
+    CN_DC_CHAR_LITERAL_MULTIPLE_UNITS,
+    CN_DC_STRING_LITERAL_PREFIX_MISMATCH,
+    CN_DC_ESCAPE_UNKNOWN,
+    CN_DC_LITERAL_UNTERMINATED,
+    CN_DC_LITERAL_INVALID_UTF8,
+    CN_DC_ESCAPE_INCOMPLETE,
+    CN_DC_ESCAPE_OCTAL_OUT_OF_RANGE,
+    CN_DC_ESCAPE_HEX_NO_DIGITS,
+    CN_DC_ESCAPE_HEX_OUT_OF_RANGE,
+    CN_DC_UNIVERSAL_NAME_INCOMPLETE,
+    CN_DC_UNIVERSAL_NAME_INVALID,
+    CN_DC_UNIVERSAL_NAME_BASIC_CHARACTER,
+
+    // Syntax.
     CN_DC_EXPECTED_TOKEN,
     CN_DC_EXPECTED_EXPRESSION,
-    CN_DC_UNEXPECTED_TOKEN,
-    CN_DC_INVALID_DECLARATOR,
-    CN_DC_INVALID_TYPE_NAME,
-    CN_DC_MULTIPLE_STORAGE_SPECIFIERS,
-    CN_DC_MISSING_DECLARATION_SPECIFIER,
-    CN_DC_INVALID_TYPE_SPECIFIER,
-    CN_DC_IMPLICIT_INT,
-    CN_DC_REDEFINITION,
-    CN_DC_INCOMPLETE_TYPE,
-    CN_DC_INVALID_SYMBOL,
-    CN_DC_ILLEGAL_TYPE,
-    CN_DC_INVALID_CONSTANT_EXPRESSION,
-    CN_DC_ILLEGAL_BINDING,
-    CN_DC_FROM,
-    CN_DC_EXPECTED_AST_NODE,
-    CN_DC_UNEXPECTED_FUNCTION,
-    CN_DC_ILLEGAL_ATTRIBUTE,
-    CN_DC_STATIC_ASSERTION_FAILED,
-    CN_DC_MISSING_DECLARATOR,
-    CN_DC_INVALID_DESIGNATOR,
-    CN_DC_INVALID_FAM,
-    CN_DC_INVALID_LITERAL,
+    CN_DC_EXPECTED_IDENTIFIER,
+    CN_DC_EXPECTED_STRING,
+    CN_DC_FOR_INIT_ATTRIBUTE,
 
-    // New list.
+    // GNU asm.
+    CN_DC_ASM_FILE_SCOPE_NOT_BASIC,
+    CN_DC_ASM_DUPLICATE_LABEL,
+    CN_DC_ASM_DUPLICATE_QUALIFIER,
+    CN_DC_ASM_LABELS_WITHOUT_GOTO,
+    CN_DC_ASM_GOTO_MISSING_LABELS,
+    CN_DC_ASM_GOTO_IN_BASIC,
+
+    // Other.
     CN_DC_UNKNOWN_BUILTIN,
-    CN_DC_STRUCT_REDEFINITION,
-    CN_DC_BINDING_KIND_MISMATCH,
+
     CN__DC_COUNT,
 } Cn_Diagnostic_Code_Id;
 
@@ -11233,11 +11373,14 @@ CNDEF void cn_scope_stack_pop() {
 CNDEF Cn_String cn__scope_save_string(Cn_String str) {
     Cn_Scope *scope = cn_scope_stack_peek();
 
-    void *data = cn_chained_arena_alloc(&cn__tu_data->scoped_strings_arena, str.length);
+    // Size is rounded up to 8 bytes, so parameter names array allocated after it in the same arena stays aligned.
+    int64_t size = (str.length + 7) & ~(int64_t)7;
+
+    void *data = cn_chained_arena_alloc(&cn__tu_data->scoped_strings_arena, size);
     cn_str_copy_to(str, data);
     str.data = data;
 
-    scope->saved_strings_length += str.length;
+    scope->saved_strings_length += size;
 
     return str;
 }
@@ -11804,12 +11947,311 @@ Cn_Diagnostic_Annotation *cn__diagnostic_annotations = NULL;
 Cn_Diagnostic_Domain CN__DIAGNOSTIC_DOMAIN = {
     .name = "cnotes",
     .codes = (const Cn_Diagnostic_Code[CN__DC_COUNT]) {
-        [CN_DC_UNKNOWN_BUILTIN]                 
-            = { CN_STR_BUFFER("unknown-builtin"),           CN_DG_UNKNOWN_BUILTIN },
-        [CN_DC_STRUCT_REDEFINITION]             
-            = { CN_STR_BUFFER("struct-redefinition"),       CN_DG_NONE },
+        // Bindings.
         [CN_DC_BINDING_KIND_MISMATCH]             
-            = { CN_STR_BUFFER("binding-kind-mismatch"),     CN_DG_NONE },
+            = { CN_STR_BUFFER("binding-kind-mismatch"),                  CN_DG_NONE },
+        [CN_DC_BINDING_TYPE_MISMATCH]
+            = { CN_STR_BUFFER("binding-type-mismatch"),                  CN_DG_NONE },
+        [CN_DC_FUNCTION_REDEFINITION]
+            = { CN_STR_BUFFER("function-redefinition"),                  CN_DG_NONE },
+        [CN_DC_VARIABLE_INCOMPLETE_TYPE]
+            = { CN_STR_BUFFER("variable-incomplete-type"),               CN_DG_NONE },
+        [CN_DC_LOCAL_VARIABLE_REDECLARATION]
+            = { CN_STR_BUFFER("local-variable-redeclaration"),           CN_DG_NONE },
+        [CN_DC_VARIABLE_REDEFINITION]
+            = { CN_STR_BUFFER("variable-redefinition"),                  CN_DG_NONE },
+        [CN_DC_ENUM_CONSTANT_REDEFINITION]
+            = { CN_STR_BUFFER("enum-constant-redefinition"),             CN_DG_NONE },
+        [CN_DC_TAG_KIND_MISMATCH]
+            = { CN_STR_BUFFER("tag-kind-mismatch"),                      CN_DG_NONE },
+        [CN_DC_LABEL_REDEFINITION]
+            = { CN_STR_BUFFER("label-redefinition"),                     CN_DG_NONE },
+        [CN_DC_BUILTIN_REDEFINITION]
+            = { CN_STR_BUFFER("builtin-redefinition"),                   CN_DG_NONE },
+        // Declarations and type specifiers.
+        [CN_DC_DECLARATION_MISSING_TYPE]
+            = { CN_STR_BUFFER("declaration-missing-type"),               CN_DG_NONE },
+        [CN_DC_DECLARATION_MISSING_SPECIFIER]
+            = { CN_STR_BUFFER("declaration-missing-specifier"),          CN_DG_NONE },
+        [CN_DC_MISSING_SPECIFIER_QUALIFIER]
+            = { CN_STR_BUFFER("missing-specifier-qualifier"),            CN_DG_NONE },
+        [CN_DC_DECLARATION_ABSTRACT_DECLARATOR]
+            = { CN_STR_BUFFER("declaration-abstract-declarator"),        CN_DG_NONE },
+        [CN_DC_INIT_ABSTRACT_DECLARATOR]
+            = { CN_STR_BUFFER("init-abstract-declarator"),               CN_DG_NONE },
+        [CN_DC_MEMBER_ABSTRACT_DECLARATOR]
+            = { CN_STR_BUFFER("member-abstract-declarator"),             CN_DG_NONE },
+        [CN_DC_TYPE_NAME_NON_ABSTRACT_DECLARATOR]
+            = { CN_STR_BUFFER("type-name-non-abstract-declarator"),      CN_DG_NONE },
+        [CN_DC_FUNCTION_DEFINITION_INVALID_DECLARATOR]
+            = { CN_STR_BUFFER("function-definition-invalid-declarator"), CN_DG_NONE },
+        [CN_DC_MULTIPLE_STORAGE_SPECIFIERS]
+            = { CN_STR_BUFFER("multiple-storage-specifiers"),            CN_DG_NONE },
+        [CN_DC_MULTIPLE_TYPE_SPECIFIERS]
+            = { CN_STR_BUFFER("multiple-type-specifiers"),               CN_DG_NONE },
+        [CN_DC_TYPE_SIGN_NON_PRIMITIVE]
+            = { CN_STR_BUFFER("type-sign-non-primitive"),                CN_DG_NONE },
+        [CN_DC_TYPE_WIDTH_NON_PRIMITIVE]
+            = { CN_STR_BUFFER("type-width-non-primitive"),               CN_DG_NONE },
+        [CN_DC_DUPLICATE_TYPE_SIGN]
+            = { CN_STR_BUFFER("duplicate-type-sign"),                    CN_DG_NONE },
+        [CN_DC_DUPLICATE_TYPE_WIDTH]
+            = { CN_STR_BUFFER("duplicate-type-width"),                   CN_DG_NONE },
+        // Primitive types (warnings).
+        [CN_DC_IMPLICIT_INT]
+            = { CN_STR_BUFFER("implicit-int"),                           CN_DG_NONE },
+        [CN_DC_CHAR_WIDTH_MODIFIER]
+            = { CN_STR_BUFFER("char-width-modifier"),                    CN_DG_NONE },
+        [CN_DC_FLOAT_WIDTH_MODIFIER]
+            = { CN_STR_BUFFER("float-width-modifier"),                   CN_DG_NONE },
+        [CN_DC_FLOAT_SIGN_MODIFIER]
+            = { CN_STR_BUFFER("float-sign-modifier"),                    CN_DG_NONE },
+        [CN_DC_DOUBLE_SIGN_MODIFIER]
+            = { CN_STR_BUFFER("double-sign-modifier"),                   CN_DG_NONE },
+        [CN_DC_DOUBLE_WIDTH_MODIFIER]
+            = { CN_STR_BUFFER("double-width-modifier"),                  CN_DG_NONE },
+        [CN_DC_BOOL_WIDTH_MODIFIER]
+            = { CN_STR_BUFFER("bool-width-modifier"),                    CN_DG_NONE },
+        [CN_DC_BOOL_SIGN_MODIFIER]
+            = { CN_STR_BUFFER("bool-sign-modifier"),                     CN_DG_NONE },
+        [CN_DC_VOID_WIDTH_MODIFIER]
+            = { CN_STR_BUFFER("void-width-modifier"),                    CN_DG_NONE },
+        [CN_DC_VOID_SIGN_MODIFIER]
+            = { CN_STR_BUFFER("void-sign-modifier"),                     CN_DG_NONE },
+        // Struct, union and enum.
+        [CN_DC_STRUCT_REDEFINITION]             
+            = { CN_STR_BUFFER("struct-redefinition"),                    CN_DG_NONE },
+        [CN_DC_UNION_REDEFINITION]
+            = { CN_STR_BUFFER("union-redefinition"),                     CN_DG_NONE },
+        [CN_DC_EMPTY_MEMBER_DECLARATION]
+            = { CN_STR_BUFFER("empty-member-declaration"),               CN_DG_NONE },
+        [CN_DC_MEMBER_INCOMPLETE_TYPE]
+            = { CN_STR_BUFFER("member-incomplete-type"),                 CN_DG_NONE },
+        [CN_DC_FAM_NOT_LAST]
+            = { CN_STR_BUFFER("fam-not-last"),                           CN_DG_NONE },
+        [CN_DC_FAM_ONLY_MEMBER]
+            = { CN_STR_BUFFER("fam-only-member"),                        CN_DG_NONE },
+        [CN_DC_FAM_IN_UNION]
+            = { CN_STR_BUFFER("fam-in-union"),                           CN_DG_NONE },
+        [CN_DC_FAM_INCOMPLETE_ELEMENT]
+            = { CN_STR_BUFFER("fam-incomplete-element"),                 CN_DG_NONE },
+        [CN_DC_ENUM_REDEFINITION]
+            = { CN_STR_BUFFER("enum-redefinition"),                      CN_DG_NONE },
+        [CN_DC_ENUM_FORWARD_DECLARATION]
+            = { CN_STR_BUFFER("enum-forward-declaration"),               CN_DG_NONE },
+        [CN_DC_ENUM_EXPECTED_DEFINITION]
+            = { CN_STR_BUFFER("enum-expected-definition"),               CN_DG_NONE },
+        [CN_DC_ENUM_BASE_NON_INTEGER]
+            = { CN_STR_BUFFER("enum-base-non-integer"),                  CN_DG_NONE },
+        [CN_DC_ENUM_BASE_MISMATCH]
+            = { CN_STR_BUFFER("enum-base-mismatch"),                     CN_DG_NONE },
+        [CN_DC_ENUMERATOR_NON_INTEGER]
+            = { CN_STR_BUFFER("enumerator-non-integer"),                 CN_DG_NONE },
+        [CN_DC_ENUMERATOR_NON_CONSTANT]
+            = { CN_STR_BUFFER("enumerator-non-constant"),                CN_DG_NONE },
+        [CN_DC_ENUMERATOR_OPAQUE_VALUE]
+            = { CN_STR_BUFFER("enumerator-opaque-value"),                CN_DG_NONE },
+        // Array declarators.
+        [CN_DC_ARRAY_INCOMPLETE_ELEMENT]
+            = { CN_STR_BUFFER("array-incomplete-element"),               CN_DG_NONE },
+        [CN_DC_ARRAY_LENGTH_NON_INTEGER]
+            = { CN_STR_BUFFER("array-length-non-integer"),               CN_DG_NONE },
+        [CN_DC_ARRAY_LENGTH_INVALID]
+            = { CN_STR_BUFFER("array-length-invalid"),                   CN_DG_NONE },
+        // Expressions.
+        [CN_DC_UNDECLARED_IDENTIFIER]
+            = { CN_STR_BUFFER("undeclared-identifier"),                  CN_DG_NONE },
+        [CN_DC_TYPE_NAME_IN_EXPRESSION]
+            = { CN_STR_BUFFER("type-name-in-expression"),                CN_DG_NONE },
+        [CN_DC_BINARY_INVALID_OPERANDS]
+            = { CN_STR_BUFFER("binary-invalid-operands"),                CN_DG_NONE },
+        [CN_DC_ARROW_NON_POINTER]
+            = { CN_STR_BUFFER("arrow-non-pointer"),                      CN_DG_NONE },
+        [CN_DC_MEMBER_ACCESS_NON_STRUCT]
+            = { CN_STR_BUFFER("member-access-non-struct"),               CN_DG_NONE },
+        [CN_DC_MEMBER_ACCESS_INCOMPLETE_TYPE]
+            = { CN_STR_BUFFER("member-access-incomplete-type"),          CN_DG_NONE },
+        [CN_DC_MEMBER_ACCESS_UNKNOWN_MEMBER]
+            = { CN_STR_BUFFER("member-access-unknown-member"),           CN_DG_NONE },
+        [CN_DC_CALL_NON_FUNCTION]
+            = { CN_STR_BUFFER("call-non-function"),                      CN_DG_NONE },
+        [CN_DC_CALL_TOO_FEW_VARIADIC_ARGUMENTS]
+            = { CN_STR_BUFFER("call-too-few-variadic-arguments"),        CN_DG_NONE },
+        [CN_DC_CALL_ARGUMENT_COUNT_MISMATCH]
+            = { CN_STR_BUFFER("call-argument-count-mismatch"),           CN_DG_NONE },
+        [CN_DC_CALL_ARGUMENT_TYPE_MISMATCH]
+            = { CN_STR_BUFFER("call-argument-type-mismatch"),            CN_DG_NONE },
+        [CN_DC_PREFIX_NON_MODIFIABLE]
+            = { CN_STR_BUFFER("prefix-non-modifiable"),                  CN_DG_NONE },
+        [CN_DC_PREFIX_NON_SCALAR]
+            = { CN_STR_BUFFER("prefix-non-scalar"),                      CN_DG_NONE },
+        [CN_DC_POSTFIX_NON_MODIFIABLE]
+            = { CN_STR_BUFFER("postfix-non-modifiable"),                 CN_DG_NONE },
+        [CN_DC_POSTFIX_NON_SCALAR]
+            = { CN_STR_BUFFER("postfix-non-scalar"),                     CN_DG_NONE },
+        [CN_DC_UNARY_SIGN_NON_ARITHMETIC]
+            = { CN_STR_BUFFER("unary-sign-non-arithmetic"),              CN_DG_NONE },
+        [CN_DC_BITWISE_NOT_NON_INTEGER]
+            = { CN_STR_BUFFER("bitwise-not-non-integer"),                CN_DG_NONE },
+        [CN_DC_LOGICAL_NOT_NON_SCALAR]
+            = { CN_STR_BUFFER("logical-not-non-scalar"),                 CN_DG_NONE },
+        [CN_DC_DEREFERENCE_NON_POINTER]
+            = { CN_STR_BUFFER("dereference-non-pointer"),                CN_DG_NONE },
+        [CN_DC_DEREFERENCE_VOID_POINTER]
+            = { CN_STR_BUFFER("dereference-void-pointer"),               CN_DG_NONE },
+        [CN_DC_ADDRESS_OF_NON_LVALUE]
+            = { CN_STR_BUFFER("address-of-non-lvalue"),                  CN_DG_NONE },
+        [CN_DC_CAST_TO_NON_SCALAR]
+            = { CN_STR_BUFFER("cast-to-non-scalar"),                     CN_DG_NONE },
+        [CN_DC_CAST_FROM_NON_SCALAR]
+            = { CN_STR_BUFFER("cast-from-non-scalar"),                   CN_DG_NONE },
+        [CN_DC_CAST_FLOAT_POINTER]
+            = { CN_STR_BUFFER("cast-float-pointer"),                     CN_DG_NONE },
+        [CN_DC_COMPOUND_LITERAL_INCOMPLETE_TYPE]
+            = { CN_STR_BUFFER("compound-literal-incomplete-type"),       CN_DG_NONE },
+        [CN_DC_SIZEOF_FUNCTION_TYPE]
+            = { CN_STR_BUFFER("sizeof-function-type"),                   CN_DG_NONE },
+        [CN_DC_SIZEOF_VOID_TYPE]
+            = { CN_STR_BUFFER("sizeof-void-type"),                       CN_DG_NONE },
+        [CN_DC_SIZEOF_INCOMPLETE_TYPE]
+            = { CN_STR_BUFFER("sizeof-incomplete-type"),                 CN_DG_NONE },
+        [CN_DC_OFFSETOF_NON_STRUCT]
+            = { CN_STR_BUFFER("offsetof-non-struct"),                    CN_DG_NONE },
+        [CN_DC_OFFSETOF_INCOMPLETE_TYPE]
+            = { CN_STR_BUFFER("offsetof-incomplete-type"),               CN_DG_NONE },
+        [CN_DC_OFFSETOF_OPAQUE_TYPE]
+            = { CN_STR_BUFFER("offsetof-opaque-type"),                   CN_DG_NONE },
+        [CN_DC_OFFSETOF_RANGE_DESIGNATOR]
+            = { CN_STR_BUFFER("offsetof-range-designator"),              CN_DG_NONE },
+        [CN_DC_VA_ARG_INCOMPLETE_TYPE]
+            = { CN_STR_BUFFER("va-arg-incomplete-type"),                 CN_DG_NONE },
+        [CN_DC_TERNARY_CONDITION_NON_SCALAR]
+            = { CN_STR_BUFFER("ternary-condition-non-scalar"),           CN_DG_NONE },
+        [CN_DC_TERNARY_INCOMPATIBLE_OPERANDS]
+            = { CN_STR_BUFFER("ternary-incompatible-operands"),          CN_DG_NONE },
+        [CN_DC_ASSIGNMENT_NON_MODIFIABLE]
+            = { CN_STR_BUFFER("assignment-non-modifiable"),              CN_DG_NONE },
+        [CN_DC_ASSIGNMENT_TYPE_MISMATCH]
+            = { CN_STR_BUFFER("assignment-type-mismatch"),               CN_DG_NONE },
+        [CN_DC_DIVISION_BY_ZERO]
+            = { CN_STR_BUFFER("division-by-zero"),                       CN_DG_NONE },
+        [CN_DC_MODULO_BY_ZERO]
+            = { CN_STR_BUFFER("modulo-by-zero"),                         CN_DG_NONE },
+        // Static assert.
+        [CN_DC_STATIC_ASSERT_NON_INTEGER]
+            = { CN_STR_BUFFER("static-assert-non-integer"),              CN_DG_NONE },
+        [CN_DC_STATIC_ASSERT_NON_CONSTANT]
+            = { CN_STR_BUFFER("static-assert-non-constant"),             CN_DG_NONE },
+        [CN_DC_STATIC_ASSERT_FAILED]
+            = { CN_STR_BUFFER("static-assert-failed"),                   CN_DG_NONE },
+        // Designators.
+        [CN_DC_DESIGNATOR_INCOMPLETE_TYPE]
+            = { CN_STR_BUFFER("designator-incomplete-type"),             CN_DG_NONE },
+        [CN_DC_DESIGNATOR_ON_SCALAR]
+            = { CN_STR_BUFFER("designator-on-scalar"),                   CN_DG_NONE },
+        [CN_DC_MEMBER_DESIGNATOR_ON_ARRAY]
+            = { CN_STR_BUFFER("member-designator-on-array"),             CN_DG_NONE },
+        [CN_DC_ARRAY_DESIGNATOR_ON_STRUCT]
+            = { CN_STR_BUFFER("array-designator-on-struct"),             CN_DG_NONE },
+        [CN_DC_ARRAY_DESIGNATOR_ON_UNION]
+            = { CN_STR_BUFFER("array-designator-on-union"),              CN_DG_NONE },
+        [CN_DC_STRUCT_DESIGNATOR_UNKNOWN_MEMBER]
+            = { CN_STR_BUFFER("struct-designator-unknown-member"),       CN_DG_NONE },
+        [CN_DC_UNION_DESIGNATOR_UNKNOWN_MEMBER]
+            = { CN_STR_BUFFER("union-designator-unknown-member"),        CN_DG_NONE },
+        [CN_DC_ARRAY_DESIGNATOR_NON_CONSTANT]
+            = { CN_STR_BUFFER("array-designator-non-constant"),          CN_DG_NONE },
+        [CN_DC_ARRAY_DESIGNATOR_NON_INTEGER]
+            = { CN_STR_BUFFER("array-designator-non-integer"),           CN_DG_NONE },
+        [CN_DC_ARRAY_DESIGNATOR_OUT_OF_BOUNDS]
+            = { CN_STR_BUFFER("array-designator-out-of-bounds"),         CN_DG_NONE },
+        [CN_DC_ARRAY_DESIGNATOR_NEGATIVE_INDEX]
+            = { CN_STR_BUFFER("array-designator-negative-index"),        CN_DG_NONE },
+        [CN_DC_ARRAY_DESIGNATOR_INVALID_RANGE]
+            = { CN_STR_BUFFER("array-designator-invalid-range"),         CN_DG_NONE },
+        // Initializers.
+        [CN_DC_INITIALIZER_TYPE_MISMATCH]
+            = { CN_STR_BUFFER("initializer-type-mismatch"),              CN_DG_NONE },
+        [CN_DC_INITIALIZER_INCOMPLETE_TYPE]
+            = { CN_STR_BUFFER("initializer-incomplete-type"),            CN_DG_NONE },
+        [CN_DC_INITIALIZER_VARIABLE_LENGTH_ARRAY]
+            = { CN_STR_BUFFER("initializer-variable-length-array"),      CN_DG_NONE },
+        [CN_DC_INITIALIZER_FAM]
+            = { CN_STR_BUFFER("initializer-fam"),                        CN_DG_NONE },
+        [CN_DC_INITIALIZER_TOO_DEEP]
+            = { CN_STR_BUFFER("initializer-too-deep"),                   CN_DG_NONE },
+        [CN_DC_INITIALIZER_EXCESS_ELEMENTS]
+            = { CN_STR_BUFFER("initializer-excess-elements"),            CN_DG_NONE },
+        [CN_DC_INITIALIZER_EMPTY_AGGREGATE]
+            = { CN_STR_BUFFER("initializer-empty-aggregate"),            CN_DG_NONE },
+        [CN_DC_INITIALIZER_ZERO_SIZE_ARRAY]
+            = { CN_STR_BUFFER("initializer-zero-size-array"),            CN_DG_NONE },
+        [CN_DC_STRING_INITIALIZER_TYPE_MISMATCH]
+            = { CN_STR_BUFFER("string-initializer-type-mismatch"),       CN_DG_NONE },
+        [CN_DC_STRING_INITIALIZER_TOO_LONG]
+            = { CN_STR_BUFFER("string-initializer-too-long"),            CN_DG_NONE },
+        // Literals.
+        [CN_DC_INTEGER_LITERAL_INVALID]
+            = { CN_STR_BUFFER("integer-literal-invalid"),                CN_DG_NONE },
+        [CN_DC_INTEGER_LITERAL_UNSIGNED]
+            = { CN_STR_BUFFER("integer-literal-unsigned"),               CN_DG_NONE },
+        [CN_DC_FLOAT_LITERAL_INVALID]
+            = { CN_STR_BUFFER("float-literal-invalid"),                  CN_DG_NONE },
+        [CN_DC_CHAR_LITERAL_EMPTY]
+            = { CN_STR_BUFFER("char-literal-empty"),                     CN_DG_NONE },
+        [CN_DC_CHAR_LITERAL_TOO_LONG]
+            = { CN_STR_BUFFER("char-literal-too-long"),                  CN_DG_NONE },
+        [CN_DC_CHAR_LITERAL_MULTIPLE_UNITS]
+            = { CN_STR_BUFFER("char-literal-multiple-units"),            CN_DG_NONE },
+        [CN_DC_STRING_LITERAL_PREFIX_MISMATCH]
+            = { CN_STR_BUFFER("string-literal-prefix-mismatch"),         CN_DG_NONE },
+        [CN_DC_ESCAPE_UNKNOWN]
+            = { CN_STR_BUFFER("escape-unknown"),                         CN_DG_NONE },
+        [CN_DC_LITERAL_UNTERMINATED]
+            = { CN_STR_BUFFER("literal-unterminated"),                   CN_DG_NONE },
+        [CN_DC_LITERAL_INVALID_UTF8]
+            = { CN_STR_BUFFER("literal-invalid-utf8"),                   CN_DG_NONE },
+        [CN_DC_ESCAPE_INCOMPLETE]
+            = { CN_STR_BUFFER("escape-incomplete"),                      CN_DG_NONE },
+        [CN_DC_ESCAPE_OCTAL_OUT_OF_RANGE]
+            = { CN_STR_BUFFER("escape-octal-out-of-range"),              CN_DG_NONE },
+        [CN_DC_ESCAPE_HEX_NO_DIGITS]
+            = { CN_STR_BUFFER("escape-hex-no-digits"),                   CN_DG_NONE },
+        [CN_DC_ESCAPE_HEX_OUT_OF_RANGE]
+            = { CN_STR_BUFFER("escape-hex-out-of-range"),                CN_DG_NONE },
+        [CN_DC_UNIVERSAL_NAME_INCOMPLETE]
+            = { CN_STR_BUFFER("universal-name-incomplete"),              CN_DG_NONE },
+        [CN_DC_UNIVERSAL_NAME_INVALID]
+            = { CN_STR_BUFFER("universal-name-invalid"),                 CN_DG_NONE },
+        [CN_DC_UNIVERSAL_NAME_BASIC_CHARACTER]
+            = { CN_STR_BUFFER("universal-name-basic-character"),         CN_DG_NONE },
+        // Syntax.
+        [CN_DC_EXPECTED_TOKEN]
+            = { CN_STR_BUFFER("expected-token"),                         CN_DG_NONE },
+        [CN_DC_EXPECTED_EXPRESSION]
+            = { CN_STR_BUFFER("expected-expression"),                    CN_DG_NONE },
+        [CN_DC_EXPECTED_IDENTIFIER]
+            = { CN_STR_BUFFER("expected-identifier"),                    CN_DG_NONE },
+        [CN_DC_EXPECTED_STRING]
+            = { CN_STR_BUFFER("expected-string"),                        CN_DG_NONE },
+        [CN_DC_FOR_INIT_ATTRIBUTE]
+            = { CN_STR_BUFFER("for-init-attribute"),                     CN_DG_NONE },
+        // GNU asm.
+        [CN_DC_ASM_FILE_SCOPE_NOT_BASIC]
+            = { CN_STR_BUFFER("asm-file-scope-not-basic"),               CN_DG_NONE },
+        [CN_DC_ASM_DUPLICATE_LABEL]
+            = { CN_STR_BUFFER("asm-duplicate-label"),                    CN_DG_NONE },
+        [CN_DC_ASM_DUPLICATE_QUALIFIER]
+            = { CN_STR_BUFFER("asm-duplicate-qualifier"),                CN_DG_NONE },
+        [CN_DC_ASM_LABELS_WITHOUT_GOTO]
+            = { CN_STR_BUFFER("asm-labels-without-goto"),                CN_DG_NONE },
+        [CN_DC_ASM_GOTO_MISSING_LABELS]
+            = { CN_STR_BUFFER("asm-goto-missing-labels"),                CN_DG_NONE },
+        [CN_DC_ASM_GOTO_IN_BASIC]
+            = { CN_STR_BUFFER("asm-goto-in-basic"),                      CN_DG_NONE },
+        // Other.
+        [CN_DC_UNKNOWN_BUILTIN]                 
+            = { CN_STR_BUFFER("unknown-builtin"),                        CN_DG_UNKNOWN_BUILTIN },
     },
     .codes_length = CN__DC_COUNT,
 };
@@ -12237,13 +12679,18 @@ CNDEF const char *cn_binding_kind_name(Cn_Binding_Kind kind) {
 }
 
 CNDEF Cn_Binding_Idx cn_binding_table_put(Cn_Binding binding, Cn_Binding_Idx **binding_table) {
-    if (binding.kind == CN_BINDING_LABEL)
+    // Labels are stored in their own list, so index is relative to that list.
+    Cn_Binding_Idx idx;
+    if (binding.kind == CN_BINDING_LABEL) {
         cn_array_list_append(&cn__tu_data->label_binding_list, binding);
-    else
+        idx = cn_array_list_length(&cn__tu_data->label_binding_list) - 1;
+    } else {
         cn_array_list_append(&cn__tu_data->binding_list, binding);
+        idx = cn_array_list_length(&cn__tu_data->binding_list) - 1;
+    }
 
-    cn_hash_table_put(binding_table, cn_array_list_length(&cn__tu_data->binding_list) - 1, &binding.name);
-    return cn_array_list_length(&cn__tu_data->binding_list) - 1;
+    cn_hash_table_put(binding_table, idx, &binding.name);
+    return idx;
 }
 
 CNDEF Cn_Binding_Idx cn_binding_table_get(Cn_String name, Cn_Binding_Idx **binding_table) {
@@ -12270,9 +12717,12 @@ CNDEF bool cn__binding_conflict(Cn_Binding *a, Cn_Binding *b) {
             cn_diagnostic_span(b->src->src, b->src->loc.line);
             cn_diagnostic_annotate(b->src->src, "%s kind", cn_binding_kind_name(b->kind));
 
-            cn_diagnostic_note(a->src->loc, "Previous '%.*s' declaration is here.", CN_STR_UNPACK(b->name));
-            cn_diagnostic_span(a->src->src, a->src->loc.line);
-            cn_diagnostic_annotate(a->src->src, "%s kind", cn_binding_kind_name(a->kind));
+            // Builtins don't have a source.
+            if (a->src != NULL) {
+                cn_diagnostic_note(a->src->loc, "Previous '%.*s' declaration is here.", CN_STR_UNPACK(b->name));
+                cn_diagnostic_span(a->src->src, a->src->loc.line);
+                cn_diagnostic_annotate(a->src->src, "%s kind", cn_binding_kind_name(a->kind));
+            }
         }
         return true;
     }
@@ -12281,7 +12731,16 @@ CNDEF bool cn__binding_conflict(Cn_Binding *a, Cn_Binding *b) {
     if (!cn_type_is_compatible(a->type, b->type)) {
         Cn_String current_t = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), a->type, (Cn_String) {0});
         Cn_String binding_t = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), b->type, (Cn_String) {0});
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, b->src, CN_DC_ILLEGAL_BINDING, "'%.*s' redeclared with a conflicting type, from %.*s to %.*s.", CN_STR_UNPACK(b->name), CN_STR_UNPACK(current_t), CN_STR_UNPACK(binding_t));
+        cn_diagnostic(b->src->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_BINDING_TYPE_MISMATCH, "'%.*s' redeclared with a conflicting type, from %.*s to %.*s.", CN_STR_UNPACK(b->name), CN_STR_UNPACK(current_t), CN_STR_UNPACK(binding_t)) {
+            cn_diagnostic_span(b->src->src, b->src->loc.line);
+            cn_diagnostic_annotate(b->src->src, "declared as '%.*s'", CN_STR_UNPACK(binding_t));
+
+            if (a->src != NULL) {
+                cn_diagnostic_note(a->src->loc, "Previous '%.*s' declaration is here.", CN_STR_UNPACK(a->name));
+                cn_diagnostic_span(a->src->src, a->src->loc.line);
+                cn_diagnostic_annotate(a->src->src, "declared as '%.*s'", CN_STR_UNPACK(current_t));
+            }
+        }
         return true;
     }
 
@@ -12314,7 +12773,16 @@ CNDEF Cn_Binding_Idx cn_binding_declare_function(Cn_String name, void *source, C
 
             // Checking if it is redefinition.
             if (current->b_function.is_definition && binding.b_function.is_definition) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, source, CN_DC_ILLEGAL_BINDING, "'%.*s' function redifinition.", CN_STR_UNPACK(name));
+                cn_diagnostic(((Cn_Ast_Node *)source)->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_FUNCTION_REDEFINITION, "'%.*s' function redefinition.", CN_STR_UNPACK(name)) {
+                    cn_diagnostic_span(((Cn_Ast_Node *)source)->src, ((Cn_Ast_Node *)source)->loc.line);
+                    cn_diagnostic_annotate(((Cn_Ast_Node *)source)->src, "function redefined");
+
+                    if (current->src != NULL) {
+                        cn_diagnostic_note(current->src->loc, "Previous function definition is here.");
+                        cn_diagnostic_span(current->src->src, current->src->loc.line);
+                        cn_diagnostic_annotate(current->src->src, "previous definition");
+                    }
+                }
                 return CN_BINDING_NIL_IDX;
             }
 
@@ -12354,7 +12822,10 @@ CNDEF Cn_Binding_Idx cn_binding_declare_variable(Cn_String name, void * source, 
     // Checking if binding has valid type.
     if (is_definition && !(type->flags & CN_TYPE_COMPLETE)) {
         Cn_String type_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), type, (Cn_String) {0});
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, source, CN_DC_ILLEGAL_BINDING, "'%.*s' variable defined with incomplete type %.*s.", CN_STR_UNPACK(name), CN_STR_UNPACK(type_str));
+        cn_diagnostic(((Cn_Ast_Node *)source)->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_VARIABLE_INCOMPLETE_TYPE, "'%.*s' variable defined with incomplete type %.*s.", CN_STR_UNPACK(name), CN_STR_UNPACK(type_str)) {
+            cn_diagnostic_span(((Cn_Ast_Node *)source)->src, ((Cn_Ast_Node *)source)->loc.line);
+            cn_diagnostic_annotate(((Cn_Ast_Node *)source)->src, "incomplete type '%.*s'", CN_STR_UNPACK(type_str));
+        }
         return CN_BINDING_NIL_IDX;
     }
 
@@ -12379,12 +12850,30 @@ CNDEF Cn_Binding_Idx cn_binding_declare_variable(Cn_String name, void * source, 
             if (cn__binding_conflict(current, &binding)) return CN_BINDING_NIL_IDX;
 
             if (CN_SCOPE_STACK_CURRENT_IDX != CN_SCOPE_FILE_IDX) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, source, CN_DC_ILLEGAL_BINDING, "'%.*s' variable redeclared in non-file scope.", CN_STR_UNPACK(name));
+                cn_diagnostic(((Cn_Ast_Node *)source)->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_LOCAL_VARIABLE_REDECLARATION, "'%.*s' variable redeclared in non-file scope.", CN_STR_UNPACK(name)) {
+                    cn_diagnostic_span(((Cn_Ast_Node *)source)->src, ((Cn_Ast_Node *)source)->loc.line);
+                    cn_diagnostic_annotate(((Cn_Ast_Node *)source)->src, "variable redeclared");
+
+                    if (current->src != NULL) {
+                        cn_diagnostic_note(current->src->loc, "Previous variable declaration is here.");
+                        cn_diagnostic_span(current->src->src, current->src->loc.line);
+                        cn_diagnostic_annotate(current->src->src, "previous declaration");
+                    }
+                }
                 return CN_BINDING_NIL_IDX;
             }
 
             if (current->b_variable.is_definition && binding.b_variable.is_definition) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, source, CN_DC_ILLEGAL_BINDING, "'%.*s' variable redifinition.", CN_STR_UNPACK(name));
+                cn_diagnostic(((Cn_Ast_Node *)source)->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_VARIABLE_REDEFINITION, "'%.*s' variable redefinition.", CN_STR_UNPACK(name)) {
+                    cn_diagnostic_span(((Cn_Ast_Node *)source)->src, ((Cn_Ast_Node *)source)->loc.line);
+                    cn_diagnostic_annotate(((Cn_Ast_Node *)source)->src, "variable redefined");
+
+                    if (current->src != NULL) {
+                        cn_diagnostic_note(current->src->loc, "Previous variable definition is here.");
+                        cn_diagnostic_span(current->src->src, current->src->loc.line);
+                        cn_diagnostic_annotate(current->src->src, "previous definition");
+                    }
+                }
                 return CN_BINDING_NIL_IDX;
             }
 
@@ -12458,7 +12947,16 @@ CNDEF Cn_Binding_Idx cn_binding_declare_enum_constant(Cn_String name, void *sour
             if (cn__binding_conflict(current, &binding)) return CN_BINDING_NIL_IDX;
 
             // Enum constant is not allowed to be redefined.
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, source, CN_DC_ILLEGAL_BINDING, "'%.*s' enum constant redifinition.", CN_STR_UNPACK(name));
+            cn_diagnostic(((Cn_Ast_Node *)source)->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ENUM_CONSTANT_REDEFINITION, "'%.*s' enum constant redefinition.", CN_STR_UNPACK(name)) {
+                cn_diagnostic_span(((Cn_Ast_Node *)source)->src, ((Cn_Ast_Node *)source)->loc.line);
+                cn_diagnostic_annotate(((Cn_Ast_Node *)source)->src, "enum constant redefined");
+
+                if (current->src != NULL) {
+                    cn_diagnostic_note(current->src->loc, "Previous enum constant definition is here.");
+                    cn_diagnostic_span(current->src->src, current->src->loc.line);
+                    cn_diagnostic_annotate(current->src->src, "previous definition");
+                }
+            }
             return CN_BINDING_NIL_IDX;
         }
     } else {
@@ -12488,8 +12986,16 @@ CNDEF Cn_Binding_Idx cn_binding_declare_tag(Cn_String tag, Cn_Ast_Node *source, 
             if (current->scope_idx == CN_SCOPE_STACK_CURRENT_IDX) {
                 // Same name, same scope need to be both struct bindings.
                 if (current->type->kind != kind) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, source, CN_DC_ILLEGAL_BINDING, "'%.*s' redeclared with a the same tag but with different keyword.", CN_STR_UNPACK(tag));
-                    cn_diagnostic_node(CN_DIAGNOSTIC_INFO, current->src, CN_DC_FROM, "Previous tag declaration is here.", CN_STR_UNPACK(tag));
+                    cn_diagnostic(((Cn_Ast_Node *)source)->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_TAG_KIND_MISMATCH, "'%.*s' redeclared with the same tag but with different keyword.", CN_STR_UNPACK(tag)) {
+                        cn_diagnostic_span(((Cn_Ast_Node *)source)->src, ((Cn_Ast_Node *)source)->loc.line);
+                        cn_diagnostic_annotate(((Cn_Ast_Node *)source)->src, "different tag kind");
+
+                        if (current->src != NULL) {
+                            cn_diagnostic_note(current->src->loc, "Previous tag declaration is here.");
+                            cn_diagnostic_span(current->src->src, current->src->loc.line);
+                            cn_diagnostic_annotate(current->src->src, "previous declaration");
+                        }
+                    }
                     return CN_BINDING_NIL_IDX;
                 }
 
@@ -12569,13 +13075,22 @@ CNDEF Cn_Binding_Idx cn_binding_declare_label(Cn_String name, void * source) {
     // Getting currently visible binding with the same name if such exists.
     Cn_Binding_Idx current_idx = cn_binding_table_get(name, &cn__tu_data->label_binding_table);
     if (current_idx != CN_BINDING_NIL_IDX) {
-        Cn_Binding *current = cn_binding_get(current_idx);
+        Cn_Binding *current = cn__tu_data->label_binding_list + current_idx;
         binding.name = current->name;
 
         // Handling redeclaration, redifinition.
-        if (current->scope_idx == CN_SCOPE_STACK_CURRENT_IDX) {
+        if (current->scope_idx == cn__tu_data->function_scope_idx) {
             // Labels are not allowed to be redefined.
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, source, CN_DC_ILLEGAL_BINDING, "'%.*s' label redifinition.", CN_STR_UNPACK(name));
+            cn_diagnostic(((Cn_Ast_Node *)source)->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_LABEL_REDEFINITION, "'%.*s' label redefinition.", CN_STR_UNPACK(name)) {
+                cn_diagnostic_span(((Cn_Ast_Node *)source)->src, ((Cn_Ast_Node *)source)->loc.line);
+                cn_diagnostic_annotate(((Cn_Ast_Node *)source)->src, "label redefined");
+
+                if (current->src != NULL) {
+                    cn_diagnostic_note(current->src->loc, "Previous label definition is here.");
+                    cn_diagnostic_span(current->src->src, current->src->loc.line);
+                    cn_diagnostic_annotate(current->src->src, "previous definition");
+                }
+            }
             return CN_BINDING_NIL_IDX;
         }
     } else {
@@ -12599,7 +13114,10 @@ CNDEF Cn_Binding_Idx cn_binding_declare_builtin(Cn_String name, void *source) {
 
     Cn_Binding_Idx current_idx = cn_binding_table_get(name, &cn__tu_data->symbol_binding_table);
     if (current_idx != CN_BINDING_NIL_IDX) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, source, CN_DC_ILLEGAL_BINDING, "'%.*s' builtin redifinition.", CN_STR_UNPACK(name));
+        cn_diagnostic(((Cn_Ast_Node *)source)->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_BUILTIN_REDEFINITION, "'%.*s' builtin redefinition.", CN_STR_UNPACK(name)) {
+            cn_diagnostic_span(((Cn_Ast_Node *)source)->src, ((Cn_Ast_Node *)source)->loc.line);
+            cn_diagnostic_annotate(((Cn_Ast_Node *)source)->src, "builtin redefined");
+        }
         return CN_BINDING_NIL_IDX;
     }
 
@@ -12835,7 +13353,11 @@ CNDEF bool cn__analyze_declaration_opt(void *declaration_specifiers, Cn_Analyze_
     }
 
     if (decl_spec->type_specifier == NULL) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, decl_spec, CN_DC_MISSING_DECLARATION_SPECIFIER, "Type specifier must be present in analyzed declaration.");
+        cn_diagnostic(decl_spec->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_DECLARATION_MISSING_TYPE, "Type specifier must be present in analyzed declaration.") {
+            cn_diagnostic_span(decl_spec->src, decl_spec->loc.line);
+            cn_diagnostic_annotate(decl_spec->src, "missing type specifier");
+        }
+        return false;
     }
 
     // Getting type.
@@ -12945,7 +13467,10 @@ CNDEF bool cn_analyze_function_definition(void * declaration_specifiers, void * 
 
 
     if (!ok) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, identifier, CN_DC_INVALID_DECLARATOR, "Cannot have abstract or non function declarator in function definition.");
+        cn_diagnostic(identifier->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_FUNCTION_DEFINITION_INVALID_DECLARATOR, "Cannot have abstract or non function declarator in function definition.") {
+            cn_diagnostic_span(identifier->src, identifier->loc.line);
+            cn_diagnostic_annotate(identifier->src, "not a function declarator with a name");
+        }
         return false;
     }
 
@@ -12983,7 +13508,10 @@ CNDEF const Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
         // Because, no primitive data means there was no type specifier to begin with,
         // which would be an error when parsing declaration specifiers.
         if (prim->width == CN_AST_TYPE_WIDTH_NONE && prim->sign == CN_AST_TYPE_SIGN_NONE) {
-            cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, ts, CN_DC_IMPLICIT_INT, "Primitive type is assumed to be 'int'."); 
+            cn_diagnostic(ts->loc, CN_DIAGNOSTIC_WARNING, &CN__DIAGNOSTIC_DOMAIN, CN_DC_IMPLICIT_INT, "Primitive type is assumed to be 'int'.") {
+                cn_diagnostic_span(ts->src, ts->loc.line);
+                cn_diagnostic_annotate(ts->src, "assumed to be 'int'");
+            }
         }
 
         prim->primitive_kind = CN_AST_TYPE_INT;
@@ -13005,7 +13533,10 @@ CNDEF const Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
  
         case CN_AST_TYPE_CHAR:
             if (prim->width != CN_AST_TYPE_WIDTH_NONE) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, ts, CN_DC_ILLEGAL_TYPE, "Width modifier on 'char' primitive is not allowed and will be ignored."); 
+                cn_diagnostic(ts->loc, CN_DIAGNOSTIC_WARNING, &CN__DIAGNOSTIC_DOMAIN, CN_DC_CHAR_WIDTH_MODIFIER, "Width modifier on 'char' primitive is not allowed and will be ignored.") {
+                    cn_diagnostic_span(ts->src, ts->loc.line);
+                    cn_diagnostic_annotate(ts->src, "width is ignored");
+                }
                 prim->width = CN_AST_TYPE_WIDTH_NONE;
             }
 
@@ -13018,12 +13549,18 @@ CNDEF const Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
  
         case CN_AST_TYPE_FLOAT:
             if (prim->width != CN_AST_TYPE_WIDTH_NONE) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, ts, CN_DC_ILLEGAL_TYPE, "Width modifier on 'float' primitive is not allowed and will be ignored."); 
+                cn_diagnostic(ts->loc, CN_DIAGNOSTIC_WARNING, &CN__DIAGNOSTIC_DOMAIN, CN_DC_FLOAT_WIDTH_MODIFIER, "Width modifier on 'float' primitive is not allowed and will be ignored.") {
+                    cn_diagnostic_span(ts->src, ts->loc.line);
+                    cn_diagnostic_annotate(ts->src, "width is ignored");
+                }
                 prim->width = CN_AST_TYPE_WIDTH_NONE;
             }
 
             if (prim->sign != CN_AST_TYPE_SIGN_NONE) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, ts, CN_DC_ILLEGAL_TYPE, "Sign modifier on 'float' primitive is not allowed and will be ignored."); 
+                cn_diagnostic(ts->loc, CN_DIAGNOSTIC_WARNING, &CN__DIAGNOSTIC_DOMAIN, CN_DC_FLOAT_SIGN_MODIFIER, "Sign modifier on 'float' primitive is not allowed and will be ignored.") {
+                    cn_diagnostic_span(ts->src, ts->loc.line);
+                    cn_diagnostic_annotate(ts->src, "sign is ignored");
+                }
                 prim->sign = CN_AST_TYPE_SIGN_NONE;
             }
 
@@ -13035,7 +13572,10 @@ CNDEF const Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
  
         case CN_AST_TYPE_DOUBLE:
             if (prim->sign != CN_AST_TYPE_SIGN_NONE) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, ts, CN_DC_ILLEGAL_TYPE, "Sign modifier on 'double' primitive is not allowed and will be ignored."); 
+                cn_diagnostic(ts->loc, CN_DIAGNOSTIC_WARNING, &CN__DIAGNOSTIC_DOMAIN, CN_DC_DOUBLE_SIGN_MODIFIER, "Sign modifier on 'double' primitive is not allowed and will be ignored.") {
+                    cn_diagnostic_span(ts->src, ts->loc.line);
+                    cn_diagnostic_annotate(ts->src, "sign is ignored");
+                }
                 prim->sign = CN_AST_TYPE_SIGN_NONE;
             }
 
@@ -13044,7 +13584,10 @@ CNDEF const Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
 
             switch (prim->width) {
                 default:
-                    cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, ts, CN_DC_ILLEGAL_TYPE, "Width modifier 'short' or 'long long' is not allowed on 'double' primitive type and will be ignored."); 
+                    cn_diagnostic(ts->loc, CN_DIAGNOSTIC_WARNING, &CN__DIAGNOSTIC_DOMAIN, CN_DC_DOUBLE_WIDTH_MODIFIER, "Width modifier 'short' or 'long long' is not allowed on 'double' primitive type and will be ignored.") {
+                        cn_diagnostic_span(ts->src, ts->loc.line);
+                        cn_diagnostic_annotate(ts->src, "width is ignored");
+                    }
                     prim->width = CN_AST_TYPE_WIDTH_NONE;
                     [[fallthrough]];
                 case CN_AST_TYPE_WIDTH_NONE:      type.size = sizeof(double);       break;
@@ -13056,12 +13599,18 @@ CNDEF const Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
  
         case CN_AST_TYPE_BOOL:
             if (prim->width != CN_AST_TYPE_WIDTH_NONE) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, ts, CN_DC_ILLEGAL_TYPE, "Width modifier on 'bool' primitive is not allowed and will be ignored."); 
+                cn_diagnostic(ts->loc, CN_DIAGNOSTIC_WARNING, &CN__DIAGNOSTIC_DOMAIN, CN_DC_BOOL_WIDTH_MODIFIER, "Width modifier on 'bool' primitive is not allowed and will be ignored.") {
+                    cn_diagnostic_span(ts->src, ts->loc.line);
+                    cn_diagnostic_annotate(ts->src, "width is ignored");
+                }
                 prim->width = CN_AST_TYPE_WIDTH_NONE;
             }
 
             if (prim->sign != CN_AST_TYPE_SIGN_NONE) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, ts, CN_DC_ILLEGAL_TYPE, "Sign modifier on 'bool' primitive is not allowed and will be ignored."); 
+                cn_diagnostic(ts->loc, CN_DIAGNOSTIC_WARNING, &CN__DIAGNOSTIC_DOMAIN, CN_DC_BOOL_SIGN_MODIFIER, "Sign modifier on 'bool' primitive is not allowed and will be ignored.") {
+                    cn_diagnostic_span(ts->src, ts->loc.line);
+                    cn_diagnostic_annotate(ts->src, "sign is ignored");
+                }
                 prim->sign = CN_AST_TYPE_SIGN_NONE;
             }
 
@@ -13073,12 +13622,18 @@ CNDEF const Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
  
         case CN_AST_TYPE_VOID:
             if (prim->width != CN_AST_TYPE_WIDTH_NONE) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, ts, CN_DC_ILLEGAL_TYPE, "Width modifier on 'void' primitive is not allowed and will be ignored."); 
+                cn_diagnostic(ts->loc, CN_DIAGNOSTIC_WARNING, &CN__DIAGNOSTIC_DOMAIN, CN_DC_VOID_WIDTH_MODIFIER, "Width modifier on 'void' primitive is not allowed and will be ignored.") {
+                    cn_diagnostic_span(ts->src, ts->loc.line);
+                    cn_diagnostic_annotate(ts->src, "width is ignored");
+                }
                 prim->width = CN_AST_TYPE_WIDTH_NONE;
             }
 
             if (prim->sign != CN_AST_TYPE_SIGN_NONE) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, ts, CN_DC_ILLEGAL_TYPE, "Sign modifier on 'void' primitive is not allowed and will be ignored."); 
+                cn_diagnostic(ts->loc, CN_DIAGNOSTIC_WARNING, &CN__DIAGNOSTIC_DOMAIN, CN_DC_VOID_SIGN_MODIFIER, "Sign modifier on 'void' primitive is not allowed and will be ignored.") {
+                    cn_diagnostic_span(ts->src, ts->loc.line);
+                    cn_diagnostic_annotate(ts->src, "sign is ignored");
+                }
                 prim->sign = CN_AST_TYPE_SIGN_NONE;
             }
 
@@ -13204,7 +13759,10 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
         Cn_Ast_Member_Declaration *member_decl = cn_ast_as(Member_Declaration, member_declarations.ptrs[i]);
 
         if (fam) {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, member_decl, CN_DC_INVALID_FAM, "Cannot have member declaration after flexible array memeber.");
+            cn_diagnostic(member_decl->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_FAM_NOT_LAST, "Cannot have member declaration after flexible array member.") {
+                cn_diagnostic_span(member_decl->src, member_decl->loc.line);
+                cn_diagnostic_annotate(member_decl->src, "member after flexible array member");
+            }
             goto error;
         }
 
@@ -13293,7 +13851,10 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
             }
 #endif // CN_GNU
 
-            cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, member_decl, CN_DC_MISSING_DECLARATOR, "Member declaration doesn't declare anything.");
+            cn_diagnostic(member_decl->loc, CN_DIAGNOSTIC_WARNING, &CN__DIAGNOSTIC_DOMAIN, CN_DC_EMPTY_MEMBER_DECLARATION, "Member declaration doesn't declare anything.") {
+                cn_diagnostic_span(member_decl->src, member_decl->loc.line);
+                cn_diagnostic_annotate(member_decl->src, "declares nothing");
+            }
             continue;
         }
 
@@ -13337,17 +13898,26 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
                     const Cn_Type *element_t = member.type->array.element_type;
 
                     if (!(element_t->flags & CN_TYPE_COMPLETE)) {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INCOMPLETE_TYPE, "Cannot have incomplete flexible array member element type in struct definition.");
+                        cn_diagnostic(declarator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_FAM_INCOMPLETE_ELEMENT, "Cannot have incomplete flexible array member element type in struct definition.") {
+                            cn_diagnostic_span(declarator->src, declarator->loc.line);
+                            cn_diagnostic_annotate(declarator->src, "element has incomplete type");
+                        }
                         goto error;
                     }
 
                     if ((cn_array_list_length(&cn__tu_data->type_member_list) - mark) == 0) {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INVALID_FAM, "Cannot have flexible array member be the only member.");
+                        cn_diagnostic(declarator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_FAM_ONLY_MEMBER, "Cannot have flexible array member be the only member.") {
+                            cn_diagnostic_span(declarator->src, declarator->loc.line);
+                            cn_diagnostic_annotate(declarator->src, "needs another member before it");
+                        }
                         goto error;
                     }
 
                     if (kind == CN_AST_UNION_SPECIFIER) {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INVALID_FAM, "Cannot have flexible array member in the union.");
+                        cn_diagnostic(declarator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_FAM_IN_UNION, "Cannot have flexible array member in the union.") {
+                            cn_diagnostic_span(declarator->src, declarator->loc.line);
+                            cn_diagnostic_annotate(declarator->src, "flexible array member in union");
+                        }
                         goto error;
                     }
 
@@ -13356,7 +13926,10 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
 
                     fam = true;
                 } else {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INCOMPLETE_TYPE, "Cannot have incomplete member type in struct definition.");
+                    cn_diagnostic(declarator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_MEMBER_INCOMPLETE_TYPE, "Cannot have incomplete member type in struct definition.") {
+                        cn_diagnostic_span(declarator->src, declarator->loc.line);
+                        cn_diagnostic_annotate(declarator->src, "member has incomplete type");
+                    }
                     goto error;
                 }
             }
@@ -13592,8 +14165,16 @@ CNDEF const Cn_Type *cn__analyze_type_from_union(Cn_Ast_Node *ts, bool is_in_dec
 
     if (contains_definition) {
         if (type->flags & CN_TYPE_COMPLETE) {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, ts, CN_DC_REDEFINITION, "Redefinition of 'union %.*s' is not allowed within the same scope.", CN_STR_UNPACK(tag));
-            if (binding->src != NULL) cn_diagnostic_node(CN_DIAGNOSTIC_INFO, binding->src, CN_DC_REDEFINITION, "Previous union definition is here.");
+            cn_diagnostic(ts->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_UNION_REDEFINITION, "Redefinition of 'union %.*s' is not allowed within the same scope.", CN_STR_UNPACK(tag)) {
+                cn_diagnostic_span(ts->src, ts->loc.line);
+                cn_diagnostic_annotate(ts->src, "union %.*s", CN_STR_UNPACK(tag));
+
+                if (binding->src != NULL) {
+                    cn_diagnostic_note(binding->src->loc, "Previous union definition is here.");
+                    cn_diagnostic_span(binding->src->src, binding->src->loc.line);
+                    cn_diagnostic_annotate(binding->src->src, "previous union %.*s", CN_STR_UNPACK(tag));
+                }
+            }
             goto error;
         }
  
@@ -13676,7 +14257,10 @@ CNDEF const Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_decl
     // Forward declaration for enums is not allowed,
     // if there underlying type is not specified.
     if (!contains_definition && no_declarators && is_in_declaration && enum_spec->specifier_qualifier == NULL) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, ts, CN_DC_REDEFINITION, "Forward declaration of 'enum %.*s' is not allowed, underlying type must be specified.", CN_STR_UNPACK(tag));
+        cn_diagnostic(ts->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ENUM_FORWARD_DECLARATION, "Forward declaration of 'enum %.*s' is not allowed, underlying type must be specified.", CN_STR_UNPACK(tag)) {
+            cn_diagnostic_span(ts->src, ts->loc.line);
+            cn_diagnostic_annotate(ts->src, "missing underlying type");
+        }
         goto error;
     }
 
@@ -13705,7 +14289,10 @@ CNDEF const Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_decl
 
             // Enum type must be an integer.
             if (!cn_type_is_integer(new_member_type)) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, ts, CN_DC_ILLEGAL_TYPE, "Enum base type cannot be non-integer type.");
+                cn_diagnostic(ts->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ENUM_BASE_NON_INTEGER, "Enum base type cannot be non-integer type.") {
+                    cn_diagnostic_span(ts->src, ts->loc.line);
+                    cn_diagnostic_annotate(ts->src, "underlying type is not an integer");
+                }
                 goto error;
             }
 
@@ -13721,8 +14308,16 @@ CNDEF const Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_decl
             cn_type_stringify(old_type, enum_type->member_type, CN_STR_EMPTY);
             cn_type_stringify(new_type, new_member_type, CN_STR_EMPTY);
 
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, ts, CN_DC_ILLEGAL_TYPE, "Redeclared enum base type is not the same, '%.*s' to '%.*s'.", CN_STR_UNPACK(old_type), CN_STR_UNPACK(new_type));
-            cn_diagnostic_node(CN_DIAGNOSTIC_INFO, binding->src, CN_DC_REDEFINITION, "Previous enum definition is here.");
+            cn_diagnostic(ts->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ENUM_BASE_MISMATCH, "Redeclared enum base type is not the same, '%.*s' to '%.*s'.", CN_STR_UNPACK(old_type), CN_STR_UNPACK(new_type)) {
+                cn_diagnostic_span(ts->src, ts->loc.line);
+                cn_diagnostic_annotate(ts->src, "underlying type is '%.*s'", CN_STR_UNPACK(new_type));
+
+                if (binding->src != NULL) {
+                    cn_diagnostic_note(binding->src->loc, "Previous enum declaration is here.");
+                    cn_diagnostic_span(binding->src->src, binding->src->loc.line);
+                    cn_diagnostic_annotate(binding->src->src, "underlying type is '%.*s'", CN_STR_UNPACK(old_type));
+                }
+            }
             goto error;
         }
 
@@ -13740,8 +14335,16 @@ CNDEF const Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_decl
     // and declaring its enumerators.
     if (contains_definition) {
         if (type->flags & CN_TYPE_COMPLETE) {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, ts, CN_DC_REDEFINITION, "Redefinition of 'enum %.*s' is not allowed within the same scope.", CN_STR_UNPACK(tag));
-            cn_diagnostic_node(CN_DIAGNOSTIC_INFO, binding->src, CN_DC_REDEFINITION, "Previous enum definition is here.");
+            cn_diagnostic(ts->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ENUM_REDEFINITION, "Redefinition of 'enum %.*s' is not allowed within the same scope.", CN_STR_UNPACK(tag)) {
+                cn_diagnostic_span(ts->src, ts->loc.line);
+                cn_diagnostic_annotate(ts->src, "enum %.*s", CN_STR_UNPACK(tag));
+
+                if (binding->src != NULL) {
+                    cn_diagnostic_note(binding->src->loc, "Previous enum definition is here.");
+                    cn_diagnostic_span(binding->src->src, binding->src->loc.line);
+                    cn_diagnostic_annotate(binding->src->src, "previous enum %.*s", CN_STR_UNPACK(tag));
+                }
+            }
             goto error;
         }
  
@@ -13764,7 +14367,10 @@ CNDEF const Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_decl
                 expr_type = expr_type->unqualified;
 
                 if (!cn_type_is_integer(expr_type)) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, enumerator->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Expected integer result from constant expression in enumerator.");
+                    cn_diagnostic(enumerator->expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ENUMERATOR_NON_INTEGER, "Expected integer result from constant expression in enumerator.") {
+                        cn_diagnostic_span(enumerator->expression->src, enumerator->expression->loc.line);
+                        cn_diagnostic_annotate(enumerator->expression->src, "not an integer");
+                    }
                     goto error;
                 } 
 
@@ -13774,9 +14380,15 @@ CNDEF const Cn_Type *cn__analyze_type_from_enum(Cn_Ast_Node *ts, bool is_in_decl
                 // but its value can't be evaluated.
                 if (cn_any_is_empty(result)) {
                     if (expr_type->kind == CN_OPAQUE) {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, enumerator->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Value of opaque expression in enumerator can't be evaluated.");
+                        cn_diagnostic(enumerator->expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ENUMERATOR_OPAQUE_VALUE, "Value of opaque expression in enumerator can't be evaluated.") {
+                            cn_diagnostic_span(enumerator->expression->src, enumerator->expression->loc.line);
+                            cn_diagnostic_annotate(enumerator->expression->src, "value is unknown");
+                        }
                     } else {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, enumerator->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Couldn't evaluate constant expression in enumerator.");
+                        cn_diagnostic(enumerator->expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ENUMERATOR_NON_CONSTANT, "Couldn't evaluate constant expression in enumerator.") {
+                            cn_diagnostic_span(enumerator->expression->src, enumerator->expression->loc.line);
+                            cn_diagnostic_annotate(enumerator->expression->src, "not a constant");
+                        }
                     }
                     goto error;
                 }
@@ -13854,8 +14466,7 @@ CNDEF const Cn_Type *cn__analyze_base_type_from_specifier(Cn_Ast_Node *type_spec
             break;
 #endif
         default:
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, type_specifier, CN_DC_INVALID_TYPE_SPECIFIER, "Unknown or invalid type specifier.");
-            goto error;
+            cn_panic("%s: Expected known type specifier.", __func__);
     }
  
     if (result == NULL) goto error;
@@ -13912,7 +14523,10 @@ CNDEF const Cn_Type *cn__analyze_type_apply_array(const Cn_Type *result, Cn_Ast_
  
     // Allow only complete element types.
     if (!(result->flags & CN_TYPE_COMPLETE)) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, dd, CN_DC_INCOMPLETE_TYPE, "Incomplete type not allowed in array declarator.");
+        cn_diagnostic(dd->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_INCOMPLETE_ELEMENT, "Incomplete type not allowed in array declarator.") {
+            cn_diagnostic_span(dd->src, dd->loc.line);
+            cn_diagnostic_annotate(dd->src, "element has incomplete type");
+        }
         goto error;
     }
  
@@ -13942,7 +14556,10 @@ CNDEF const Cn_Type *cn__analyze_type_apply_array(const Cn_Type *result, Cn_Ast_
     }
  
     if (!cn_type_is_integer(any.type)) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, dd, CN_DC_INVALID_CONSTANT_EXPRESSION, "Non integer result from constant expression in array declarator.");
+        cn_diagnostic(dd->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_LENGTH_NON_INTEGER, "Non integer result from constant expression in array declarator.") {
+            cn_diagnostic_span(dd->src, dd->loc.line);
+            cn_diagnostic_annotate(dd->src, "length is not an integer");
+        }
         goto error;
     }
  
@@ -13956,7 +14573,10 @@ CNDEF const Cn_Type *cn__analyze_type_apply_array(const Cn_Type *result, Cn_Ast_
 #endif // CN_GNU
 
     if (illegal_array_length) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, dd, CN_DC_INVALID_CONSTANT_EXPRESSION, "%"PRId64" length array resulting from constant expression in array declarator.", length);
+        cn_diagnostic(dd->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_LENGTH_INVALID, "%"PRId64" length array resulting from constant expression in array declarator.", length) {
+            cn_diagnostic_span(dd->src, dd->loc.line);
+            cn_diagnostic_annotate(dd->src, "length is %"PRId64, length);
+        }
         goto error;
     }
  
@@ -14177,7 +14797,10 @@ CNDEF const Cn_Type *cn__analyze_usual_arithmetic_conversion(const Cn_Type *a, c
 CNDEF void cn__analyze_error_illegal_binary(Cn_Ast_Node *node, const Cn_Type *left, const Cn_Type *right, const char *op_desc) {
     Cn_String left_str  = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), left, (Cn_String) {0});
     Cn_String right_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), right, (Cn_String) {0});
-    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Illegal %s between %.*s and %.*s types.", op_desc, CN_STR_UNPACK(left_str), CN_STR_UNPACK(right_str));
+    cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_BINARY_INVALID_OPERANDS, "Illegal %s between %.*s and %.*s types.", op_desc, CN_STR_UNPACK(left_str), CN_STR_UNPACK(right_str)) {
+        cn_diagnostic_span(node->src, node->loc.line);
+        cn_diagnostic_annotate(node->src, "'%.*s' and '%.*s'", CN_STR_UNPACK(left_str), CN_STR_UNPACK(right_str));
+    }
 }
 
 CNDEF bool cn__analyze_is_null_pointer_constant(Cn_Ast_Node *expression) {
@@ -14464,8 +15087,7 @@ CNDEF const Cn_Type *cn__analyze_typecheck_binary(Cn_Ast_Node *node) {
 
         default: 
             {
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_TOKEN, "Expected binary operator.");
-                goto error;
+                cn_panic("%s: Expected binary operator.", __func__);
             }
     }
 
@@ -14492,7 +15114,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_access(Cn_Ast_Node *node) {
     if (access->flags & CN_AST_ACCESS_IS_POINTER) {
         // '->' : operand must be a pointer to a struct/union.
         if (base->kind != CN_POINTER) {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "'->' requires a pointer operand.");
+            cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARROW_NON_POINTER, "'->' requires a pointer operand.") {
+                cn_diagnostic_span(node->src, node->loc.line);
+                cn_diagnostic_annotate(node->src, "operand is not a pointer");
+            }
             goto error;
         }
         struct_or_union_type = base->pointer.ptr_to;
@@ -14505,12 +15130,18 @@ CNDEF const Cn_Type *cn__analyze_typecheck_access(Cn_Ast_Node *node) {
     if (struct_or_union_type->kind == CN_OPAQUE) return access->type = struct_or_union_type;
 
     if (struct_or_union_type->kind != CN_STRUCT && struct_or_union_type->kind != CN_UNION) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Member access on non-struct or non-union type.");
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_MEMBER_ACCESS_NON_STRUCT, "Member access on non-struct or non-union type.") {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "operand is not a struct or union");
+        }
         goto error;
     }
 
     if (!(struct_or_union_type->flags & CN_TYPE_COMPLETE)) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_INCOMPLETE_TYPE, "Cannot access member of incomplete type.");
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_MEMBER_ACCESS_INCOMPLETE_TYPE, "Cannot access member of incomplete type.") {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "operand has incomplete type");
+        }
         goto error;
     }
 
@@ -14534,7 +15165,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_access(Cn_Ast_Node *node) {
         }
     }
 
-    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_INVALID_SYMBOL, "No member named '%.*s' in struct.", CN_STR_UNPACK(ident->name));
+    cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_MEMBER_ACCESS_UNKNOWN_MEMBER, "No member named '%.*s' in struct.", CN_STR_UNPACK(ident->name)) {
+        cn_diagnostic_span(node->src, node->loc.line);
+        cn_diagnostic_annotate(node->src, "unknown member '%.*s'", CN_STR_UNPACK(ident->name));
+    }
     goto error;
 
 error:
@@ -14564,7 +15198,10 @@ func_opaque:
     }
     
     if (callee->kind != CN_POINTER) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Called object is not a function pointer.");
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_CALL_NON_FUNCTION, "Called object is not a function pointer.") {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "not a function");
+        }
         goto error;
     }
 
@@ -14572,12 +15209,19 @@ func_opaque:
     const Cn_Type *fn = callee->pointer.ptr_to;
     fn = fn->unqualified;
 
-    if (fn->kind != CN_FUNCTION) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Called object is not a function pointer.");
-        goto error;
+    // Pointer to opaque, same as opaque callee.
+    if (fn->kind == CN_OPAQUE) {
+        callee = fn;
+        goto func_opaque;
     }
 
-    if (fn->kind == CN_OPAQUE) goto func_opaque;
+    if (fn->kind != CN_FUNCTION) {
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_CALL_NON_FUNCTION, "Called object is not a function pointer.") {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "not a function");
+        }
+        goto error;
+    }
 
 
     const Cn_Type_Function *func_type = &fn->function;
@@ -14587,11 +15231,17 @@ func_opaque:
     int64_t arg_count = call->arguments.length;
     if (func_type->is_variadic) {
         if (arg_count < func_type->params_length) {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Variadic function expects at least %lld argument(s) but %lld were provided.", func_type->params_length, arg_count);
+            cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_CALL_TOO_FEW_VARIADIC_ARGUMENTS, "Variadic function expects at least %"PRId64" argument(s) but %"PRId64" were provided.", func_type->params_length, arg_count) {
+                cn_diagnostic_span(node->src, node->loc.line);
+                cn_diagnostic_annotate(node->src, "too few arguments");
+            }
             goto error;
         }
     } else if (arg_count != func_type->params_length) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Function expects %lld argument(s) but %lld were provided.", func_type->params_length, arg_count);
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_CALL_ARGUMENT_COUNT_MISMATCH, "Function expects %"PRId64" argument(s) but %"PRId64" were provided.", func_type->params_length, arg_count) {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "wrong number of arguments");
+        }
         goto error;
     }
 
@@ -14615,7 +15265,10 @@ func_opaque:
                 if (!(param_type->kind == CN_POINTER && cn__analyze_is_null_pointer_constant(arg))) {
                         Cn_String a_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), arg_type, (Cn_String) {0});
                         Cn_String p_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), param_type, (Cn_String) {0});
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Argument %lld of type %.*s is not assignable to parameter type %.*s.", i + 1, CN_STR_UNPACK(a_str), CN_STR_UNPACK(p_str));
+                        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_CALL_ARGUMENT_TYPE_MISMATCH, "Argument %"PRId64" of type %.*s is not assignable to parameter type %.*s.", i + 1, CN_STR_UNPACK(a_str), CN_STR_UNPACK(p_str)) {
+                            cn_diagnostic_span(node->src, node->loc.line);
+                            cn_diagnostic_annotate(node->src, "argument has type '%.*s'", CN_STR_UNPACK(a_str));
+                        }
                         goto error;
                 }
             }
@@ -14656,12 +15309,18 @@ CNDEF const Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
         case CN_AST_UNARY_OP_DECREMENT: 
             {
                 if (!cn__analyze_is_modifiable_lvalue(operand_node)) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Operand of '++'/'--' is not a modifiable lvalue.");
+                    cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_PREFIX_NON_MODIFIABLE, "Operand of '++'/'--' is not a modifiable lvalue.") {
+                        cn_diagnostic_span(node->src, node->loc.line);
+                        cn_diagnostic_annotate(node->src, "operand can't be modified");
+                    }
                     goto error;
                 }
 
                 if (!cn_type_is_scalar(operand)) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Operand of '++'/'--' must be of scalar type.");
+                    cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_PREFIX_NON_SCALAR, "Operand of '++'/'--' must be of scalar type.") {
+                        cn_diagnostic_span(node->src, node->loc.line);
+                        cn_diagnostic_annotate(node->src, "operand is not scalar");
+                    }
                     goto error;
                 }
 
@@ -14673,7 +15332,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
         case CN_AST_UNARY_OP_NEGATIVE: 
             {
                 if (!cn_type_is_arithmetic(operand)) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Operand of unary '+'/'-' must be of arithmetic type.");
+                    cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_UNARY_SIGN_NON_ARITHMETIC, "Operand of unary '+'/'-' must be of arithmetic type.") {
+                        cn_diagnostic_span(node->src, node->loc.line);
+                        cn_diagnostic_annotate(node->src, "operand is not arithmetic");
+                    }
                     goto error;
                 }
                 return unary->type = cn__analyze_integer_promote(operand);
@@ -14683,7 +15345,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
         case CN_AST_UNARY_OP_BIT_NOT: 
             {
                 if (!cn_type_is_integer(operand)) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Operand of '~' must be of integer type.");
+                    cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_BITWISE_NOT_NON_INTEGER, "Operand of '~' must be of integer type.") {
+                        cn_diagnostic_span(node->src, node->loc.line);
+                        cn_diagnostic_annotate(node->src, "operand is not an integer");
+                    }
                     goto error;
                 }
                 return unary->type = cn__analyze_integer_promote(operand);
@@ -14693,7 +15358,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
         case CN_AST_UNARY_OP_NOT: 
             {
                 if (!cn_type_is_scalar(operand)) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Operand of '!' must be of scalar type.");
+                    cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_LOGICAL_NOT_NON_SCALAR, "Operand of '!' must be of scalar type.") {
+                        cn_diagnostic_span(node->src, node->loc.line);
+                        cn_diagnostic_annotate(node->src, "operand is not scalar");
+                    }
                     goto error;
                 }
 
@@ -14707,13 +15375,19 @@ CNDEF const Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
                 if (operand->kind == CN_OPAQUE) return unary->type = operand;
 
                 if (operand->kind != CN_POINTER) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot dereference a non-pointer type.");
+                    cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_DEREFERENCE_NON_POINTER, "Cannot dereference a non-pointer type.") {
+                        cn_diagnostic_span(node->src, node->loc.line);
+                        cn_diagnostic_annotate(node->src, "operand is not a pointer");
+                    }
                     goto error;
                 }
 
                 const Cn_Type *ptr_to = operand->pointer.ptr_to;
                 if (ptr_to->kind == CN_VOID) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot dereference a void * type.");
+                    cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_DEREFERENCE_VOID_POINTER, "Cannot dereference a void * type.") {
+                        cn_diagnostic_span(node->src, node->loc.line);
+                        cn_diagnostic_annotate(node->src, "operand is 'void *'");
+                    }
                     goto error;
                 }
 
@@ -14724,7 +15398,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
         case CN_AST_UNARY_OP_ADDROF: 
             {
                 if (!cn__analyze_is_lvalue(operand_node)) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot take the address of a non-lvalue.");
+                    cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ADDRESS_OF_NON_LVALUE, "Cannot take the address of a non-lvalue.") {
+                        cn_diagnostic_span(node->src, node->loc.line);
+                        cn_diagnostic_annotate(node->src, "operand is not an lvalue");
+                    }
                     goto error;
                 }
 
@@ -14735,8 +15412,7 @@ CNDEF const Cn_Type *cn__analyze_typecheck_unary(Cn_Ast_Node *node) {
 
         default: 
             {
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_TOKEN, "Expected unary operator.");
-                goto error;
+                cn_panic("%s: Expected unary operator.", __func__);
             }
     }
 
@@ -14782,14 +15458,20 @@ CNDEF const Cn_Type *cn__analyze_typecheck_cast(Cn_Ast_Node *node) {
     // Target must be scalar.
     if (!cn_type_is_scalar(target)) {
         Cn_String t_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), target, (Cn_String) {0});
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot cast to non-scalar type %.*s.", CN_STR_UNPACK(t_str));
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_CAST_TO_NON_SCALAR, "Cannot cast to non-scalar type %.*s.", CN_STR_UNPACK(t_str)) {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "target type is '%.*s'", CN_STR_UNPACK(t_str));
+        }
         goto error;
     }
 
     // Operand must be scalar.
     if (!cn_type_is_scalar(operand)) {
         Cn_String o_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), operand, (Cn_String) {0});
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot cast from non-scalar type %.*s.", CN_STR_UNPACK(o_str));
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_CAST_FROM_NON_SCALAR, "Cannot cast from non-scalar type %.*s.", CN_STR_UNPACK(o_str)) {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "operand has type '%.*s'", CN_STR_UNPACK(o_str));
+        }
         goto error;
     }
 
@@ -14797,7 +15479,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_cast(Cn_Ast_Node *node) {
     if ((target->kind == CN_POINTER && operand->kind == CN_FLOAT) || (target->kind == CN_FLOAT && operand->kind == CN_POINTER)) {
         Cn_String t_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), target, (Cn_String) {0});
         Cn_String o_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), operand, (Cn_String) {0});
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot cast between floating type and pointer %.*s to %.*s.", CN_STR_UNPACK(o_str), CN_STR_UNPACK(t_str));
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_CAST_FLOAT_POINTER, "Cannot cast between floating type and pointer %.*s to %.*s.", CN_STR_UNPACK(o_str), CN_STR_UNPACK(t_str)) {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "from '%.*s' to '%.*s'", CN_STR_UNPACK(o_str), CN_STR_UNPACK(t_str));
+        }
         goto error;
     }
 
@@ -14832,7 +15517,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_compound(Cn_Ast_Node *node) {
     // Any other incomplete type is error.
     if (!(target->flags & CN_TYPE_COMPLETE) && target->kind != CN_ARRAY) {
         Cn_String t_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), target, (Cn_String) {0});
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, cn_ast_as(Compound, node)->type_name, CN_DC_ILLEGAL_TYPE, "Cannot have incomplete target type `%.*s` in compound literal.", CN_STR_UNPACK(t_str));
+        cn_diagnostic(cn_ast_as(Compound, node)->type_name->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_COMPOUND_LITERAL_INCOMPLETE_TYPE, "Cannot have incomplete target type `%.*s` in compound literal.", CN_STR_UNPACK(t_str)) {
+            cn_diagnostic_span(cn_ast_as(Compound, node)->type_name->src, cn_ast_as(Compound, node)->type_name->loc.line);
+            cn_diagnostic_annotate(cn_ast_as(Compound, node)->type_name->src, "incomplete type");
+        }
          goto error;
     }
     
@@ -14870,17 +15558,26 @@ CNDEF const Cn_Type *cn__analyze_typecheck_sizeof_alignof(Cn_Ast_Node *node) {
     if (operand == NULL) goto error;
 
     if (operand->kind == CN_FUNCTION) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot take 'sizeof' nor 'alignof' a function type.");
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_SIZEOF_FUNCTION_TYPE, "Cannot take 'sizeof' nor 'alignof' of a function type.") {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "operand has function type");
+        }
         goto error;
     }
 
     if (operand->kind == CN_VOID) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot take 'sizeof' nor 'alignof' of a void type.");
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_SIZEOF_VOID_TYPE, "Cannot take 'sizeof' nor 'alignof' of a void type.") {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "operand has void type");
+        }
         goto error;
     }
 
     if (!(operand->flags & CN_TYPE_COMPLETE)) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_INCOMPLETE_TYPE, "Cannot take 'sizeof' nor 'alignof' of an incomplete type.");
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_SIZEOF_INCOMPLETE_TYPE, "Cannot take 'sizeof' nor 'alignof' of an incomplete type.") {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "operand has incomplete type");
+        }
         goto error;
     }
 
@@ -14912,12 +15609,18 @@ CNDEF const Cn_Type *cn__analyze_typecheck_offsetof(Cn_Ast_Node *node) {
     if (operand->kind != CN_STRUCT && operand->kind != CN_UNION) {
         Cn_String operand_str = CN_STR_BUFFER_EMPTY(128);
         cn_type_stringify(operand_str, operand, CN_STR_EMPTY);
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_INCOMPLETE_TYPE, "Cannot take 'offsetof' of non struct or non union type, received '%.*s'.", CN_STR_UNPACK(operand_str));
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_OFFSETOF_NON_STRUCT, "Cannot take 'offsetof' of non struct or non union type, received '%.*s'.", CN_STR_UNPACK(operand_str)) {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "not a struct or union");
+        }
         goto error;
     }
 
     if (!(operand->flags & CN_TYPE_COMPLETE)) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_INCOMPLETE_TYPE, "Cannot take 'offsetof' of an incomplete type.");
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_OFFSETOF_INCOMPLETE_TYPE, "Cannot take 'offsetof' of an incomplete type.") {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "incomplete type");
+        }
         goto error;
 
     }
@@ -14931,7 +15634,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_offsetof(Cn_Ast_Node *node) {
 
         // Layout of opaque is unknown, so offset inside of it can't be calculated.
         if (type->kind == CN_OPAQUE) {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator, CN_DC_ILLEGAL_TYPE, "Cannot take 'offsetof' inside of an opaque type.");
+            cn_diagnostic(designator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_OFFSETOF_OPAQUE_TYPE, "Cannot take 'offsetof' inside of an opaque type.") {
+                cn_diagnostic_span(designator->src, designator->loc.line);
+                cn_diagnostic_annotate(designator->src, "layout is unknown");
+            }
             goto error;
         }
 
@@ -15003,7 +15709,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_gnu_va_arg(Cn_Ast_Node *node) {
 
     if (type->kind == CN_FUNCTION || (type->kind != CN_OPAQUE && !(type->flags & CN_TYPE_COMPLETE))) {
         Cn_String type_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), type, (Cn_String) {0});
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, va_arg->type_name, CN_DC_INCOMPLETE_TYPE, "Cannot take '__builtin_va_arg' of type '%.*s', it must be a complete object type.", CN_STR_UNPACK(type_str));
+        cn_diagnostic(va_arg->type_name->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_VA_ARG_INCOMPLETE_TYPE, "Cannot take '__builtin_va_arg' of type '%.*s', it must be a complete object type.", CN_STR_UNPACK(type_str)) {
+            cn_diagnostic_span(va_arg->type_name->src, va_arg->type_name->loc.line);
+            cn_diagnostic_annotate(va_arg->type_name->src, "not a complete object type");
+        }
         goto error;
     }
 
@@ -15031,19 +15740,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_type_equals(Cn_Ast_Node *node) {
             );
     if (target == NULL) goto error;
 
-    Cn_String expression_buf = CN_STR_BUFFER_EMPTY(128);
-    Cn_String target_buf     = CN_STR_BUFFER_EMPTY(128);
-
-    cn_type_stringify(expression_buf, operand,  (Cn_String) {0});
-    cn_type_stringify(target_buf,     target,   (Cn_String) {0});
-
-
     if (cn_type_equals(operand, target)) {
         node->flags |= CN_AST_TYPE_EQUALS_IS_TRUE;
     } else {
         node->flags &= ~CN_AST_TYPE_EQUALS_IS_TRUE;
-        cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, type_equals->expression, 0, "type equals: expression: '%.*s'.", CN_STR_UNPACK(expression_buf));
-        cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, type_equals->type_name, 0, "type equals: target: '%.*s'.", CN_STR_UNPACK(target_buf));
     }
 
     return type_equals->type = cn__analyze_intern_type(CN_TYPE_INT);
@@ -15066,7 +15766,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_ternary(Cn_Ast_Node *node) {
 
     // Condition must be scalar.
     if (!cn_type_is_scalar(cond)) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Condition of '?:' must be of scalar type.");
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_TERNARY_CONDITION_NON_SCALAR, "Condition of '?:' must be of scalar type.") {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "condition is not scalar");
+        }
         goto error;
     }
 
@@ -15136,7 +15839,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_ternary(Cn_Ast_Node *node) {
     // No common type int vs pointer or mismatched structs.
     Cn_String a_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), a, (Cn_String) {0});
     Cn_String b_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), b, (Cn_String) {0});
-    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Incompatible operand types in '?:' expression, %.*s and %.*s.", CN_STR_UNPACK(a_str), CN_STR_UNPACK(b_str));
+    cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_TERNARY_INCOMPATIBLE_OPERANDS, "Incompatible operand types in '?:' expression, %.*s and %.*s.", CN_STR_UNPACK(a_str), CN_STR_UNPACK(b_str)) {
+        cn_diagnostic_span(node->src, node->loc.line);
+        cn_diagnostic_annotate(node->src, "'%.*s' and '%.*s'", CN_STR_UNPACK(a_str), CN_STR_UNPACK(b_str));
+    }
     goto error;
 
 error:
@@ -15157,7 +15863,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_assignment(Cn_Ast_Node *node) {
 
     // Left must be a modifiable lvalue for every assignment form.
     if (!cn__analyze_is_modifiable_lvalue(assign->left)) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Left operand of assignment is not a modifiable lvalue.");
+        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ASSIGNMENT_NON_MODIFIABLE, "Left operand of assignment is not a modifiable lvalue.") {
+            cn_diagnostic_span(node->src, node->loc.line);
+            cn_diagnostic_annotate(node->src, "left operand can't be modified");
+        }
         goto error;
     }
     
@@ -15174,7 +15883,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_assignment(Cn_Ast_Node *node) {
                     if (!(left->kind == CN_POINTER && cn__analyze_is_null_pointer_constant(cn_ast_as(Assign, node)->right))) {
                         Cn_String left_str  = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), left, (Cn_String) {0});
                         Cn_String right_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), right, (Cn_String) {0});
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Cannot assign %.*s to %.*s.", CN_STR_UNPACK(right_str), CN_STR_UNPACK(left_str));
+                        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ASSIGNMENT_TYPE_MISMATCH, "Cannot assign %.*s to %.*s.", CN_STR_UNPACK(right_str), CN_STR_UNPACK(left_str)) {
+                            cn_diagnostic_span(node->src, node->loc.line);
+                            cn_diagnostic_annotate(node->src, "'%.*s' to '%.*s'", CN_STR_UNPACK(right_str), CN_STR_UNPACK(left_str));
+                        }
                         goto error;
                     }
                 }
@@ -15217,8 +15929,7 @@ CNDEF const Cn_Type *cn__analyze_typecheck_assignment(Cn_Ast_Node *node) {
 
         default: 
             {
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_TOKEN, "Expected assignment operator.");
-                goto error;
+                cn_panic("%s: Expected assignment operator.", __func__);
             }
     }
 
@@ -15240,11 +15951,17 @@ CNDEF const Cn_Type *cn__analyze_typecheck_postfix(Cn_Ast_Node *node) {
         case CN_AST_POSTFIX_OP_DECREMENT: 
             {
                 if (!cn__analyze_is_modifiable_lvalue(operand_node)) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Operand of postfix '++'/'--' is not a modifiable lvalue.");
+                    cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_POSTFIX_NON_MODIFIABLE, "Operand of postfix '++'/'--' is not a modifiable lvalue.") {
+                        cn_diagnostic_span(node->src, node->loc.line);
+                        cn_diagnostic_annotate(node->src, "operand can't be modified");
+                    }
                     goto error;
                 }
                 if (!cn_type_is_scalar(operand)) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_ILLEGAL_TYPE, "Operand of postfix '++'/'--' must be of scalar type.");
+                    cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_POSTFIX_NON_SCALAR, "Operand of postfix '++'/'--' must be of scalar type.") {
+                        cn_diagnostic_span(node->src, node->loc.line);
+                        cn_diagnostic_annotate(node->src, "operand is not scalar");
+                    }
                     goto error;
                 }
                 return operand;
@@ -15252,8 +15969,7 @@ CNDEF const Cn_Type *cn__analyze_typecheck_postfix(Cn_Ast_Node *node) {
 
         default: 
             {
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_TOKEN, "Expected postfix operator.");
-                goto error;
+                cn_panic("%s: Expected postfix operator.", __func__);
             }
     }
 
@@ -15287,8 +16003,6 @@ CNDEF const Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
                             cn_diagnostic_span(literal->src, literal->loc.line);
                             cn_diagnostic_annotate(literal->src, "unknown builtin");
                         }
-
-                        // cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, literal, CN_DC_UNKNOWN_BUILTIN, "Detected '%.*s' as unknown builtin, it is binded, but no type information can be extracted from it.", CN_STR_UNPACK(name));
                     } else 
                     if (cn_str_is(name, CN_STR_LIT("__func__"))             || 
                         cn_str_is(name, CN_STR_LIT("__FUNCTION__"))         ||
@@ -15304,7 +16018,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
                         idx = cn_binding_declare_variable(name, literal, 0, type, true);
                         if (idx == CN_BINDING_NIL_IDX) goto error;
                     } else {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, literal, CN_DC_INVALID_SYMBOL, "Primary expression identifier is not a known symbol.");
+                        cn_diagnostic(literal->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_UNDECLARED_IDENTIFIER, "Primary expression identifier is not a known symbol.") {
+                            cn_diagnostic_span(literal->src, literal->loc.line);
+                            cn_diagnostic_annotate(literal->src, "not declared");
+                        }
                         goto error;
                     }
 
@@ -15313,7 +16030,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
 
                 Cn_Binding *binding = cn__tu_data->binding_list + idx;
                 if (binding->kind == CN_BINDING_TAG || binding->kind == CN_BINDING_TYPEDEF) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, literal, CN_DC_INVALID_SYMBOL, "Primary expression identifier is expected to be a variable name, function name, or enum name.");
+                    cn_diagnostic(literal->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_TYPE_NAME_IN_EXPRESSION, "Primary expression identifier is expected to be a variable name, function name, or enum name.") {
+                        cn_diagnostic_span(literal->src, literal->loc.line);
+                        cn_diagnostic_annotate(literal->src, "names a type");
+                    }
                     goto error;
                 }
 
@@ -15353,7 +16073,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
                     while (value > s_max) {
                         integer_t.size *= 2;
                         if (integer_t.size > 8) {
-                            cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, literal, CN_DC_INVALID_CONSTANT_EXPRESSION, "Integer literal is too big to represent signed value, converting it to unsigned.");
+                            cn_diagnostic(literal->loc, CN_DIAGNOSTIC_WARNING, &CN__DIAGNOSTIC_DOMAIN, CN_DC_INTEGER_LITERAL_UNSIGNED, "Integer literal is too big to represent signed value, converting it to unsigned.") {
+                                cn_diagnostic_span(literal->src, literal->loc.line);
+                                cn_diagnostic_annotate(literal->src, "converted to unsigned");
+                            }
                             integer_t.integer.is_signed = false;
                             integer_t.size = 8;
 
@@ -15393,8 +16116,7 @@ CNDEF const Cn_Type *cn__analyze_typecheck_primary(Cn_Ast_Node *node) {
                 return primary->type = cn__analyze_literal_type(cn_ast_as(Char, literal)->prefix, true);
             }
         default:
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_EXPRESSION, "Expected primary expression to typecheck.");
-            goto error;
+            cn_panic("%s: Expected primary expression to typecheck.", __func__);
     }
 
 error:
@@ -15439,15 +16161,10 @@ CNDEF const Cn_Type *cn_analyze_typecheck_expression(void *expression) {
             }
         case CN_AST_PRIMARY: result = cn__analyze_typecheck_primary(node);     break;
         default:
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_EXPRESSION, "Expected expression to typecheck.");
-            goto error;
+            cn_panic("%s: Expected expression to typecheck.", __func__);
     }
 
     return result;
-
-error:
-    CN__TRACE_ERROR;
-    return NULL;
 }
 
 CNDEF Cn_Any cn__analyze_evaluate_binary(Cn_Ast_Node *node, void *buffer) {
@@ -15639,7 +16356,10 @@ CNDEF Cn_Any cn__analyze_evaluate_binary(Cn_Ast_Node *node, void *buffer) {
             case CN_AST_BINARY_OP_DIVISION:
                 {
                     if (b == 0) {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_INVALID_CONSTANT_EXPRESSION, "Integer division '/' by 0.");
+                        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_DIVISION_BY_ZERO, "Integer division '/' by 0.") {
+                            cn_diagnostic_span(node->src, node->loc.line);
+                            cn_diagnostic_annotate(node->src, "right operand is 0");
+                        }
                         return (Cn_Any) {0};
                     }
                     if (is_signed) res = (a == INT64_MIN && b == -1) ? INT64_MIN : (a / b);
@@ -15650,7 +16370,10 @@ CNDEF Cn_Any cn__analyze_evaluate_binary(Cn_Ast_Node *node, void *buffer) {
             case CN_AST_BINARY_OP_MODULO:
                 {
                     if (b == 0) {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_INVALID_CONSTANT_EXPRESSION, "Integer modulo '%%' by 0.");
+                        cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_MODULO_BY_ZERO, "Integer modulo '%%' by 0.") {
+                            cn_diagnostic_span(node->src, node->loc.line);
+                            cn_diagnostic_annotate(node->src, "right operand is 0");
+                        }
                         return (Cn_Any) {0};
                     }
                     if (is_signed) res = (a == INT64_MIN && b == -1) ? 0 : (a % b);
@@ -15957,7 +16680,10 @@ CNDEF Cn_Any cn__analyze_evaluate_primary(Cn_Ast_Node *node, void *buffer) {
             {   
                 Cn_Binding_Idx idx = cn_binding_table_get(cn_ast_as(Identifier, literal)->name, &cn__tu_data->symbol_binding_table);
                 if (idx == CN_BINDING_NIL_IDX) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, literal, CN_DC_INVALID_SYMBOL, "Primary expression identifier is not a known symbol.");
+                    cn_diagnostic(literal->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_UNDECLARED_IDENTIFIER, "Primary expression identifier is not a known symbol.") {
+                        cn_diagnostic_span(literal->src, literal->loc.line);
+                        cn_diagnostic_annotate(literal->src, "not declared");
+                    }
                     return (Cn_Any) {0};
                 }
 
@@ -15971,8 +16697,7 @@ CNDEF Cn_Any cn__analyze_evaluate_primary(Cn_Ast_Node *node, void *buffer) {
             }
         default:
             {
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_TOKEN, "Expected identifier, float, integer, char, or string literal in primary expression.");
-                return (Cn_Any) {0};
+                cn_panic("%s: Expected identifier, float, integer, char, or string literal in primary expression.", __func__);
             }
     }
 
@@ -16027,6 +16752,11 @@ CNDEF Cn_Any cn_analyze_evaluate_expression(void *expression, void *buffer) {
             {
                 return cn__analyze_evaluate_gnu_types_compatible(node, buffer);
             }
+        case CN_AST_GNU_VA_ARG:
+            {
+                // Argument is only known at runtime.
+                return (Cn_Any) {0};
+            }
 #endif // CN_GNU
         case CN_AST_TERNARY:
             {   
@@ -16045,8 +16775,7 @@ CNDEF Cn_Any cn_analyze_evaluate_expression(void *expression, void *buffer) {
                 return cn__analyze_evaluate_primary(node, buffer);
             }
         default:
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_EXPECTED_EXPRESSION, "Expected expression to evaluate.");
-            break;
+            cn_panic("%s: Expected expression to evaluate.", __func__);
     }
     
     return (Cn_Any) {0};
@@ -16062,22 +16791,34 @@ CNDEF bool cn_analyze_static_assert(void *assertion) {
     if (type == NULL) goto error;
 
     if (type->kind != CN_INTEGER) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Expected integer result from constant expression in static assertion.");
+        cn_diagnostic(node->expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_STATIC_ASSERT_NON_INTEGER, "Expected integer result from constant expression in static assertion.") {
+            cn_diagnostic_span(node->expression->src, node->expression->loc.line);
+            cn_diagnostic_annotate(node->expression->src, "not an integer");
+        }
         goto error;
     }
 
     uint8_t buffer[CN_TYPE_SCALAR_MAX_SIZE];
     Cn_Any value = cn_analyze_evaluate_expression(node->expression, buffer);
     if (cn_any_is_empty(value)) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Invalid constant expression in static assertion.");
+        cn_diagnostic(node->expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_STATIC_ASSERT_NON_CONSTANT, "Invalid constant expression in static assertion.") {
+            cn_diagnostic_span(node->expression->src, node->expression->loc.line);
+            cn_diagnostic_annotate(node->expression->src, "not a constant");
+        }
         goto error;
     }
 
     if (cn_any_is_zero(value)) {
         if (node->message != NULL) {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_STATIC_ASSERTION_FAILED, "\"%.*s\"", CN_STR_UNPACK(node->message->str));
+            cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_STATIC_ASSERT_FAILED, "\"%.*s\"", CN_STR_UNPACK(node->message->str)) {
+                cn_diagnostic_span(node->src, node->loc.line);
+                cn_diagnostic_annotate(node->src, "assertion failed");
+            }
         } else {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, node, CN_DC_STATIC_ASSERTION_FAILED, "Expression evaluated to 0.");
+            cn_diagnostic(node->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_STATIC_ASSERT_FAILED, "Expression evaluated to 0.") {
+                cn_diagnostic_span(node->src, node->loc.line);
+                cn_diagnostic_annotate(node->src, "assertion failed");
+            }
         }
         goto error;
     }
@@ -16100,7 +16841,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designa
     // Shouldn't really happen, but still worth to check, if user decides to call this function.
     if (!(type->flags & CN_TYPE_COMPLETE)) {
         Cn_String type_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), type, (Cn_String) {0});
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator, CN_DC_ILLEGAL_TYPE, "Designator on incomplete type %.*s.", CN_STR_UNPACK(type_str));
+        cn_diagnostic(designator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_DESIGNATOR_INCOMPLETE_TYPE, "Designator on incomplete type %.*s.", CN_STR_UNPACK(type_str)) {
+            cn_diagnostic_span(designator->src, designator->loc.line);
+            cn_diagnostic_annotate(designator->src, "designates incomplete type");
+        }
         goto error;
     }
 
@@ -16108,7 +16852,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designa
         case CN_ARRAY: 
             {
                 if (designator->identifier != NULL) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator, CN_DC_ILLEGAL_TYPE, "Identifier designator used on array type.");
+                    cn_diagnostic(designator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_MEMBER_DESIGNATOR_ON_ARRAY, "Identifier designator used on array type.") {
+                        cn_diagnostic_span(designator->src, designator->loc.line);
+                        cn_diagnostic_annotate(designator->src, "expected array designator");
+                    }
                     goto error;
                 }
 
@@ -16120,19 +16867,28 @@ CNDEF const Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designa
                 Cn_Any any = cn_analyze_evaluate_expression(designator->expression, buffer);
 
                 if (cn_any_is_empty(any)) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Invalid constant expression in array designator.");
+                    cn_diagnostic(designator->expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_DESIGNATOR_NON_CONSTANT, "Invalid constant expression in array designator.") {
+                        cn_diagnostic_span(designator->expression->src, designator->expression->loc.line);
+                        cn_diagnostic_annotate(designator->expression->src, "not a constant");
+                    }
                     goto error;
                 }
 
                 if (any.type->kind != CN_INTEGER) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Non integer result from constant expression in array designator.");
+                    cn_diagnostic(designator->expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_DESIGNATOR_NON_INTEGER, "Non integer result from constant expression in array designator.") {
+                        cn_diagnostic_span(designator->expression->src, designator->expression->loc.line);
+                        cn_diagnostic_annotate(designator->expression->src, "not an integer");
+                    }
                     goto error;
                 }
 
                 int64_t index = cn_any_read_int(any);
 
                 if (index < 0 || index >= type->array.length) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator->expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Out of bound access from constant expression in array designator, at index %ld, for array length %ld.", index, type->array.length);
+                    cn_diagnostic(designator->expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_DESIGNATOR_OUT_OF_BOUNDS, "Out of bound access from constant expression in array designator, at index %"PRId64", for array length %"PRId64".", index, type->array.length) {
+                        cn_diagnostic_span(designator->expression->src, designator->expression->loc.line);
+                        cn_diagnostic_annotate(designator->expression->src, "out of bounds");
+                    }
                     goto error;
                 }
                 
@@ -16145,24 +16901,36 @@ CNDEF const Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designa
                     any = cn_analyze_evaluate_expression(designator->expression_range_end, buffer);
 
                     if (cn_any_is_empty(any)) {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator->expression_range_end, CN_DC_INVALID_CONSTANT_EXPRESSION, "Invalid constant expression in array designator.");
+                        cn_diagnostic(designator->expression_range_end->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_DESIGNATOR_NON_CONSTANT, "Invalid constant expression in array designator.") {
+                            cn_diagnostic_span(designator->expression_range_end->src, designator->expression_range_end->loc.line);
+                            cn_diagnostic_annotate(designator->expression_range_end->src, "not a constant");
+                        }
                         goto error;
                     }
 
                     if (any.type->kind != CN_INTEGER) {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator->expression_range_end, CN_DC_INVALID_CONSTANT_EXPRESSION, "Non integer result from constant expression in array designator.");
+                        cn_diagnostic(designator->expression_range_end->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_DESIGNATOR_NON_INTEGER, "Non integer result from constant expression in array designator.") {
+                            cn_diagnostic_span(designator->expression_range_end->src, designator->expression_range_end->loc.line);
+                            cn_diagnostic_annotate(designator->expression_range_end->src, "not an integer");
+                        }
                         goto error;
                     }
 
                     int64_t end_index = cn_any_read_int(any);
 
                     if (end_index >= type->array.length) {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator->expression_range_end, CN_DC_INVALID_CONSTANT_EXPRESSION, "Out of bound access from constant expression in array designator, at index %ld, for array length %ld.", end_index, type->array.length);
+                        cn_diagnostic(designator->expression_range_end->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_DESIGNATOR_OUT_OF_BOUNDS, "Out of bound access from constant expression in array designator, at index %"PRId64", for array length %"PRId64".", end_index, type->array.length) {
+                            cn_diagnostic_span(designator->expression_range_end->src, designator->expression_range_end->loc.line);
+                            cn_diagnostic_annotate(designator->expression_range_end->src, "out of bounds");
+                        }
                         goto error;
                     }
 
                     if (end_index < index) {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator->expression_range_end, CN_DC_INVALID_CONSTANT_EXPRESSION, "Invalid range in array designator, end index %ld is less then start index %ld.", end_index, index);
+                        cn_diagnostic(designator->expression_range_end->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_DESIGNATOR_INVALID_RANGE, "Invalid range in array designator, end index %"PRId64" is less than start index %"PRId64".", end_index, index) {
+                            cn_diagnostic_span(designator->expression_range_end->src, designator->expression_range_end->loc.line);
+                            cn_diagnostic_annotate(designator->expression_range_end->src, "ends before it starts");
+                        }
                         goto error;
                     }
 
@@ -16174,7 +16942,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designa
         case CN_STRUCT: 
             {
                 if (designator->expression != NULL) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator, CN_DC_ILLEGAL_TYPE, "Array designator used on struct type.");
+                    cn_diagnostic(designator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_DESIGNATOR_ON_STRUCT, "Array designator used on struct type.") {
+                        cn_diagnostic_span(designator->src, designator->loc.line);
+                        cn_diagnostic_annotate(designator->src, "expected member designator");
+                    }
                     goto error;
                 }
 
@@ -16186,13 +16957,19 @@ CNDEF const Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designa
                     }
                 }
 
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator, CN_DC_ILLEGAL_TYPE, "No member %.*s in struct specified by identifier designator.", CN_STR_UNPACK(identifier->name));
+                cn_diagnostic(designator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_STRUCT_DESIGNATOR_UNKNOWN_MEMBER, "No member %.*s in struct specified by identifier designator.", CN_STR_UNPACK(identifier->name)) {
+                    cn_diagnostic_span(designator->src, designator->loc.line);
+                    cn_diagnostic_annotate(designator->src, "unknown member");
+                }
                 goto error;
             }
         case CN_UNION: 
             {
                 if (designator->expression != NULL) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator, CN_DC_ILLEGAL_TYPE, "Array designator used on union type.");
+                    cn_diagnostic(designator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_DESIGNATOR_ON_UNION, "Array designator used on union type.") {
+                        cn_diagnostic_span(designator->src, designator->loc.line);
+                        cn_diagnostic_annotate(designator->src, "expected member designator");
+                    }
                     goto error;
                 }
 
@@ -16204,7 +16981,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designa
                     }
                 }
 
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator, CN_DC_ILLEGAL_TYPE, "No member %.*s in union specified by identifier designator.", CN_STR_UNPACK(identifier->name));
+                cn_diagnostic(designator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_UNION_DESIGNATOR_UNKNOWN_MEMBER, "No member %.*s in union specified by identifier designator.", CN_STR_UNPACK(identifier->name)) {
+                    cn_diagnostic_span(designator->src, designator->loc.line);
+                    cn_diagnostic_annotate(designator->src, "unknown member");
+                }
                 goto error;
             }
         // AI: Generated.
@@ -16218,7 +16998,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_designator(Cn_Ast_Designator *designa
                 return type;
             }
         default:
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator, CN_DC_ILLEGAL_TYPE, "Designator used on non-compound type.");
+            cn_diagnostic(designator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_DESIGNATOR_ON_SCALAR, "Designator used on non-compound type.") {
+                cn_diagnostic_span(designator->src, designator->loc.line);
+                cn_diagnostic_annotate(designator->src, "designated object is not an aggregate");
+            }
             goto error;
     }
 
@@ -16326,14 +17109,28 @@ CNDEF bool cn__init_evaluate_unbounded_index(Cn_Ast_Node *expression, int64_t *o
     uint8_t buffer[CN_TYPE_SCALAR_MAX_SIZE];
     Cn_Any any = cn_analyze_evaluate_expression(expression, buffer);
 
-    if (cn_any_is_empty(any) || any.type->kind != CN_INTEGER) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Array designator must be an integer constant expression.");
+    if (cn_any_is_empty(any)) {
+        cn_diagnostic(expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_DESIGNATOR_NON_CONSTANT, "Array designator must be a constant expression.") {
+            cn_diagnostic_span(expression->src, expression->loc.line);
+            cn_diagnostic_annotate(expression->src, "not a constant");
+        }
+        return false;
+    }
+
+    if (any.type->kind != CN_INTEGER) {
+        cn_diagnostic(expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_DESIGNATOR_NON_INTEGER, "Array designator must be of integer type.") {
+            cn_diagnostic_span(expression->src, expression->loc.line);
+            cn_diagnostic_annotate(expression->src, "not an integer");
+        }
         return false;
     }
 
     *out = cn_any_read_int(any);
     if (*out < 0) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, expression, CN_DC_INVALID_CONSTANT_EXPRESSION, "Negative index %"PRId64" in array designator.", *out);
+        cn_diagnostic(expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_DESIGNATOR_NEGATIVE_INDEX, "Negative index %"PRId64" in array designator.", *out) {
+            cn_diagnostic_span(expression->src, expression->loc.line);
+            cn_diagnostic_annotate(expression->src, "negative index");
+        }
         return false;
     }
 
@@ -16358,12 +17155,18 @@ CNDEF bool cn__init_check_expression(Cn_Ast_Node *expression, const Cn_Type *exp
         if (!cn_type_is_compatible_no_qualifiers(to->element_type, from->element_type)) {
             Cn_String left_str  = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), type, (Cn_String) {0});
             Cn_String right_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), expression_type, (Cn_String) {0});
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, expression, CN_DC_ILLEGAL_TYPE, "Cannot initialize %.*s with string literal of type %.*s.", CN_STR_UNPACK(left_str), CN_STR_UNPACK(right_str));
+            cn_diagnostic(expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_STRING_INITIALIZER_TYPE_MISMATCH, "Cannot initialize %.*s with string literal of type %.*s.", CN_STR_UNPACK(left_str), CN_STR_UNPACK(right_str)) {
+                cn_diagnostic_span(expression->src, expression->loc.line);
+                cn_diagnostic_annotate(expression->src, "has type '%.*s'", CN_STR_UNPACK(right_str));
+            }
             return false;
         }
 
         if ((type->flags & CN_TYPE_COMPLETE) && to->length < from->length - 1) {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, expression, CN_DC_ILLEGAL_TYPE, "String literal of length %"PRId64" is too long for array of length %"PRId64".", from->length - 1, to->length);
+            cn_diagnostic(expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_STRING_INITIALIZER_TOO_LONG, "String literal of length %"PRId64" is too long for array of length %"PRId64".", from->length - 1, to->length) {
+                cn_diagnostic_span(expression->src, expression->loc.line);
+                cn_diagnostic_annotate(expression->src, "string is too long");
+            }
             return false;
         }
 
@@ -16374,7 +17177,10 @@ CNDEF bool cn__init_check_expression(Cn_Ast_Node *expression, const Cn_Type *exp
     if (!cn_type_is_assignable(type, expression_type) && !(type->kind == CN_POINTER && cn__analyze_is_null_pointer_constant(expression))) {
         Cn_String left_str  = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), type, (Cn_String) {0});
         Cn_String right_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), expression_type, (Cn_String) {0});
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, expression, CN_DC_ILLEGAL_TYPE, "Cannot assign %.*s to %.*s in initializer.", CN_STR_UNPACK(right_str), CN_STR_UNPACK(left_str));
+        cn_diagnostic(expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_INITIALIZER_TYPE_MISMATCH, "Cannot assign %.*s to %.*s in initializer.", CN_STR_UNPACK(right_str), CN_STR_UNPACK(left_str)) {
+            cn_diagnostic_span(expression->src, expression->loc.line);
+            cn_diagnostic_annotate(expression->src, "has type '%.*s'", CN_STR_UNPACK(right_str));
+        }
         return false;
     }
 
@@ -16425,12 +17231,18 @@ CNDEF const Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes desig
 
     if (!incomplete_array && !(type->flags & CN_TYPE_COMPLETE) && type->kind != CN_OPAQUE) {
         Cn_String type_str = cn_type_stringify(CN_STR_BUFFER_EMPTY(128), type, (Cn_String) {0});
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, source, CN_DC_ILLEGAL_TYPE, "Initializer list for incomplete type %.*s.", CN_STR_UNPACK(type_str));
+        cn_diagnostic(((Cn_Ast_Node *)source)->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_INITIALIZER_INCOMPLETE_TYPE, "Initializer list for incomplete type %.*s.", CN_STR_UNPACK(type_str)) {
+            cn_diagnostic_span(((Cn_Ast_Node *)source)->src, ((Cn_Ast_Node *)source)->loc.line);
+            cn_diagnostic_annotate(((Cn_Ast_Node *)source)->src, "initializes incomplete type");
+        }
         goto error;
     }
 
     if (type->kind == CN_ARRAY && (type->flags & CN_TYPE_ARRAY_VARIABLE) && designations.length > 0) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designations.ptrs[0], CN_DC_ILLEGAL_TYPE, "Variable length array may only be initialized with empty braces.");
+        cn_diagnostic(designations.ptrs[0]->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_INITIALIZER_VARIABLE_LENGTH_ARRAY, "Variable length array may only be initialized with empty braces.") {
+            cn_diagnostic_span(designations.ptrs[0]->src, designations.ptrs[0]->loc.line);
+            cn_diagnostic_annotate(designations.ptrs[0]->src, "array has variable length");
+        }
         goto error;
     }
 
@@ -16472,7 +17284,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes desig
 
                 if (depth == 1 && incomplete_array) {
                     if (designator->identifier != NULL) {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator, CN_DC_ILLEGAL_TYPE, "Identifier designator used on array type.");
+                        cn_diagnostic(designator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_MEMBER_DESIGNATOR_ON_ARRAY, "Identifier designator used on array type.") {
+                            cn_diagnostic_span(designator->src, designator->loc.line);
+                            cn_diagnostic_annotate(designator->src, "expected array designator");
+                        }
                         goto error;
                     }
 
@@ -16482,7 +17297,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes desig
                         int64_t end;
                         if (!cn__init_evaluate_unbounded_index(designator->expression_range_end, &end)) goto error;
                         if (end < frame->index) {
-                            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator->expression_range_end, CN_DC_INVALID_CONSTANT_EXPRESSION, "Invalid range in array designator, end index %"PRId64" is less then start index %"PRId64".", end, frame->index);
+                            cn_diagnostic(designator->expression_range_end->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ARRAY_DESIGNATOR_INVALID_RANGE, "Invalid range in array designator, end index %"PRId64" is less than start index %"PRId64".", end, frame->index) {
+                                cn_diagnostic_span(designator->expression_range_end->src, designator->expression_range_end->loc.line);
+                                cn_diagnostic_annotate(designator->expression_range_end->src, "ends before it starts");
+                            }
                             goto error;
                         }
                         frame->index = end;
@@ -16491,7 +17309,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes desig
                     target = type->array.element_type;
                 } else {
                     if (frame->type->kind != CN_OPAQUE && !cn__init_is_aggregate(frame->type)) {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator, CN_DC_ILLEGAL_TYPE, "Designator used on non-aggregate type.");
+                        cn_diagnostic(designator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_DESIGNATOR_ON_SCALAR, "Designator used on non-aggregate type.") {
+                            cn_diagnostic_span(designator->src, designator->loc.line);
+                            cn_diagnostic_annotate(designator->src, "designated object is not an aggregate");
+                        }
                         goto error;
                     }
 
@@ -16500,14 +17321,20 @@ CNDEF const Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes desig
                 }
 
                 if (frame->type->kind == CN_STRUCT && !(target->flags & CN_TYPE_COMPLETE)) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator, CN_DC_INVALID_FAM, "Initialization of flexible array member is not supported.");
+                    cn_diagnostic(designator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_INITIALIZER_FAM, "Initialization of flexible array member is not supported.") {
+                        cn_diagnostic_span(designator->src, designator->loc.line);
+                        cn_diagnostic_annotate(designator->src, "flexible array member");
+                    }
                     goto error;
                 }
 
                 // Every designator but the last one steps into the designated subobject.
                 if (j + 1 < designation->designators.length) {
                     if (depth == CN__INIT_MAX_DEPTH) {
-                        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator, CN_DC_ILLEGAL_TYPE, "Initializer is nested too deep.");
+                        cn_diagnostic(designator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_INITIALIZER_TOO_DEEP, "Initializer is nested too deep.") {
+                            cn_diagnostic_span(designator->src, designator->loc.line);
+                            cn_diagnostic_annotate(designator->src, "nested too deep");
+                        }
                         goto error;
                     }
                     stack[depth++] = cn__init_frame_make(target);
@@ -16517,7 +17344,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes desig
             // Positional element takes next subobject, leaving every exhausted aggregate.
             while (cn__init_frame_exhausted(&stack[depth - 1])) {
                 if (depth == 1) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designation, CN_DC_ILLEGAL_TYPE, "Excess elements in initializer.");
+                    cn_diagnostic(designation->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_INITIALIZER_EXCESS_ELEMENTS, "Excess elements in initializer.") {
+                        cn_diagnostic_span(designation->src, designation->loc.line);
+                        cn_diagnostic_annotate(designation->src, "excess element");
+                    }
                     goto error;
                 }
                 depth--;
@@ -16545,13 +17375,19 @@ CNDEF const Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes desig
                 if (!cn__init_is_aggregate(unqualified) || cn__init_expression_is_whole(expression, expression_type, unqualified)) break;
 
                 if (depth == CN__INIT_MAX_DEPTH) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, expression, CN_DC_ILLEGAL_TYPE, "Initializer is nested too deep.");
+                    cn_diagnostic(expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_INITIALIZER_TOO_DEEP, "Initializer is nested too deep.") {
+                        cn_diagnostic_span(expression->src, expression->loc.line);
+                        cn_diagnostic_annotate(expression->src, "nested too deep");
+                    }
                     goto error;
                 }
 
                 stack[depth++] = cn__init_frame_make(unqualified);
                 if (cn__init_frame_exhausted(&stack[depth - 1])) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, expression, CN_DC_ILLEGAL_TYPE, "Cannot initialize empty aggregate with an expression.");
+                    cn_diagnostic(expression->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_INITIALIZER_EMPTY_AGGREGATE, "Cannot initialize empty aggregate with an expression.") {
+                        cn_diagnostic_span(expression->src, expression->loc.line);
+                        cn_diagnostic_annotate(expression->src, "initializes empty aggregate");
+                    }
                     goto error;
                 }
                 target = cn__init_frame_child(&stack[depth - 1]);
@@ -16566,7 +17402,10 @@ CNDEF const Cn_Type *cn__analyze_typecheck_list(void *source, Cn_Ast_Nodes desig
     if (incomplete_array) {
 #ifndef CN_GNU
         if (length == 0) {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, source, CN_DC_ILLEGAL_TYPE, "Zero size array from empty initializer.");
+            cn_diagnostic(((Cn_Ast_Node *)source)->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_INITIALIZER_ZERO_SIZE_ARRAY, "Zero size array from empty initializer.") {
+                cn_diagnostic_span(((Cn_Ast_Node *)source)->src, ((Cn_Ast_Node *)source)->loc.line);
+                cn_diagnostic_annotate(((Cn_Ast_Node *)source)->src, "empty initializer");
+            }
             goto error;
         }
 #endif // CN_GNU
@@ -17943,7 +18782,10 @@ CNDEF bool cn_parse_expect(Cn_Lexer *lexer, Cn_Token_Kind kind) {
     }
 
     Cn_Token token = cn_lexer_peek(lexer, 0);
-    cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &token.loc, &token.src, CN_DC_EXPECTED_TOKEN, "Expected '%s' token, but got '%s'.", cn_token_kind_name(kind), cn_token_kind_name(cn_lexer_token(lexer).kind));
+    cn_diagnostic(token.loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_EXPECTED_TOKEN, "Expected '%s' token, but got '%s'.", cn_token_kind_name(kind), cn_token_kind_name(token.kind)) {
+        cn_diagnostic_span(token.src, token.loc.line);
+        cn_diagnostic_annotate(token.src, "expected '%s'", cn_token_kind_name(kind));
+    }
     return false;
 }
 
@@ -18084,7 +18926,10 @@ CNDEF Cn_Ast_External_Declaration *cn_parse_external_declaration(Cn_Lexer *lexer
         if (statement == NULL) goto error;
 
         if (statement->qualifiers != 0 || (statement->flags & CN_AST_GNU_ASM_STATEMENT_IS_EXTENDED)) {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, statement, CN_DC_UNEXPECTED_TOKEN, "Only basic asm without qualifiers is allowed at file scope.");
+            cn_diagnostic(statement->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ASM_FILE_SCOPE_NOT_BASIC, "Only basic asm without qualifiers is allowed at file scope.") {
+                cn_diagnostic_span(statement->src, statement->loc.line);
+                cn_diagnostic_annotate(statement->src, "not a basic asm");
+            }
             goto error;
         }
 
@@ -18162,7 +19007,10 @@ CNDEF Cn_Ast_Node *cn_parse_function_or_declaration(Cn_Lexer *lexer) {
     
     // Non-empty abstract declarator handling:
     if (declarator->flags & CN_AST_DECLARATOR_IS_ABSTRACT) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INVALID_DECLARATOR, "Expected non-abstract declarator in declaration.");
+        cn_diagnostic(declarator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_DECLARATION_ABSTRACT_DECLARATOR, "Expected non-abstract declarator in declaration.") {
+            cn_diagnostic_span(declarator->src, declarator->loc.line);
+            cn_diagnostic_annotate(declarator->src, "declarator has no name");
+        }
         goto error;
     }
 
@@ -18267,7 +19115,10 @@ CNDEF Cn_Ast_Node *cn_parse_finish_declaration(Cn_Lexer *lexer, Cn_Ast_Nodes att
     
     // Non-empty abstract declarator handling:
     if (declarator->flags & CN_AST_DECLARATOR_IS_ABSTRACT) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INVALID_DECLARATOR, "Expected non-abstract declarator in declaration.");
+        cn_diagnostic(declarator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_DECLARATION_ABSTRACT_DECLARATOR, "Expected non-abstract declarator in declaration.") {
+            cn_diagnostic_span(declarator->src, declarator->loc.line);
+            cn_diagnostic_annotate(declarator->src, "declarator has no name");
+        }
         goto error;
     }
     
@@ -18598,23 +19449,16 @@ CNDEF Cn_Ast_Node *cn_parse_if_statement(Cn_Lexer *lexer) {
     Cn_Ast_If node = { .kind = CN_AST_IF, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_IF)) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected 'if' keyword.");
-        goto error;
+        cn_panic("%s: Expected 'if' keyword.", __func__);
     }
     cn_lexer_next_token(lexer);
 
-    if (!cn_lexer_expect(lexer, CN_TOKEN_PARAN_OPEN)) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected '(' in if statement.");
-    }
-    cn_lexer_next_token(lexer);
+    if (!cn_parse_expect(lexer, CN_TOKEN_PARAN_OPEN)) goto error;
 
     node.condition = cn_parse_expression(lexer, -1, 0);
     if (node.condition == NULL) goto error;
 
-    if (!cn_lexer_expect(lexer, CN_TOKEN_PARAN_CLOSE)) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected ')' in if statement.");
-    }
-    cn_lexer_next_token(lexer);
+    if (!cn_parse_expect(lexer, CN_TOKEN_PARAN_CLOSE)) goto error;
 
     node.then_statement = cn_parse_statement(lexer);
     if (node.then_statement == NULL) goto error;
@@ -18637,23 +19481,16 @@ CNDEF Cn_Ast_Node *cn_parse_switch_statement(Cn_Lexer *lexer) {
     Cn_Ast_Switch node = { .kind = CN_AST_SWITCH, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_SWITCH)) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected 'switch' keyword.");
-        goto error;
+        cn_panic("%s: Expected 'switch' keyword.", __func__);
     }
     cn_lexer_next_token(lexer);
 
-    if (!cn_lexer_expect(lexer, CN_TOKEN_PARAN_OPEN)) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected '(' in switch statement.");
-    }
-    cn_lexer_next_token(lexer);
+    if (!cn_parse_expect(lexer, CN_TOKEN_PARAN_OPEN)) goto error;
 
     node.condition = cn_parse_expression(lexer, -1, 0);
     if (node.condition == NULL) goto error;
 
-    if (!cn_lexer_expect(lexer, CN_TOKEN_PARAN_CLOSE)) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected ')' in switch statement.");
-    }
-    cn_lexer_next_token(lexer);
+    if (!cn_parse_expect(lexer, CN_TOKEN_PARAN_CLOSE)) goto error;
 
     node.body = cn_parse_statement(lexer);
     if (node.body == NULL) goto error;
@@ -18764,7 +19601,10 @@ CNDEF Cn_Ast_Node *cn_parse_for_statement(Cn_Lexer *lexer) {
             }
 
             if (attribute_specifiers.length > 0) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, attribute_specifiers.ptrs[0], CN_DC_ILLEGAL_ATTRIBUTE, "Attribute can't appear in here.");
+                cn_diagnostic(attribute_specifiers.ptrs[0]->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_FOR_INIT_ATTRIBUTE, "Attribute can't appear in here.") {
+                    cn_diagnostic_span(attribute_specifiers.ptrs[0]->src, attribute_specifiers.ptrs[0]->loc.line);
+                    cn_diagnostic_annotate(attribute_specifiers.ptrs[0]->src, "attribute is not allowed here");
+                }
                 goto error;
             }
 
@@ -18812,8 +19652,7 @@ CNDEF Cn_Ast_Node *cn_parse_goto_statement(Cn_Lexer *lexer) {
     Cn_Ast_Goto node = { .kind = CN_AST_GOTO, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_GOTO)) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected 'goto' keyword.");
-        goto error;
+        cn_panic("%s: Expected 'goto' keyword.", __func__);
     }
     cn_lexer_next_token(lexer);
 
@@ -18834,8 +19673,7 @@ CNDEF Cn_Ast_Node *cn_parse_return_statement(Cn_Lexer *lexer) {
     Cn_Ast_Return node = { .kind = CN_AST_RETURN, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_RETURN)) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected 'return' keyword.");
-        goto error;
+        cn_panic("%s: Expected 'return' keyword.", __func__);
     }
     cn_lexer_next_token(lexer);
 
@@ -18861,8 +19699,7 @@ CNDEF Cn_Ast_Node *cn_parse_break_statement(Cn_Lexer *lexer) {
     Cn_Ast_Break node = { .kind = CN_AST_BREAK, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_BREAK)) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected 'break' keyword.");
-        goto error;
+        cn_panic("%s: Expected 'break' keyword.", __func__);
     }
     cn_lexer_next_token(lexer);
 
@@ -18879,8 +19716,7 @@ CNDEF Cn_Ast_Node *cn_parse_continue_statement(Cn_Lexer *lexer) {
     Cn_Ast_Continue node = { .kind = CN_AST_CONTINUE, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_CONTINUE)) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected 'continue' keyword.");
-        goto error;
+        cn_panic("%s: Expected 'continue' keyword.", __func__);
     }
     cn_lexer_next_token(lexer);
 
@@ -19059,7 +19895,7 @@ CNDEF Cn_Ast_Node *cn_parse_expression_increasing_precedence(Cn_Lexer *lexer, vo
         Cn_Ast_Binary node = { .kind = CN_AST_BINARY, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
         if (cn_parse_optional(lexer, CN_TOKEN_SQR_BRACES_OPEN)) {
-            // nocheck
+                
             Cn_Ast_Node *right = cn_parse_expression(lexer, -1, flags);
             if (right == NULL) goto error;
 
@@ -19319,7 +20155,10 @@ CNDEF Cn_Ast_Node *cn_parse_expression_leaf(Cn_Lexer *lexer, Cn_Parse_Expression
             literal = cn_ast_upcast(cn_parse_string(lexer));
             break;
         default:
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_EXPRESSION, "Expected symbol, integer, float or string token for primary expression.");
+            cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_EXPECTED_EXPRESSION, "Expected symbol, integer, float or string token for primary expression.") {
+                cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+                cn_diagnostic_annotate(cn_lexer_token(lexer).src, "expected expression");
+            }
             goto error;
     }
     
@@ -19365,7 +20204,10 @@ CNDEF Cn_Ast_Offsetof *cn_parse_offsetof(Cn_Lexer *lexer) {
         if (designator == NULL) goto error;
 
         if(designator->expression_range_end != NULL) {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, designator->expression_range_end, CN_DC_INVALID_DESIGNATOR, "Range designator is not allowed in offsetof.");
+            cn_diagnostic(designator->expression_range_end->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_OFFSETOF_RANGE_DESIGNATOR, "Range designator is not allowed in offsetof.") {
+                cn_diagnostic_span(designator->expression_range_end->src, designator->expression_range_end->loc.line);
+                cn_diagnostic_annotate(designator->expression_range_end->src, "range designator");
+            }
             goto error;
         }
 
@@ -19486,7 +20328,13 @@ CNDEF Cn_Ast_Nodes cn_parse_init_declarators(Cn_Lexer *lexer, bool *ok, void *de
     if (!decl_ok) goto error;
 
     if (declarator == NULL || declarator->flags & CN_AST_DECLARATOR_IS_ABSTRACT) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INVALID_DECLARATOR, "Expected non-abstract declarator inside init declarator.");
+        // Declarator can be missing completely, then current token is reported.
+        Cn_Location loc = declarator != NULL ? declarator->loc : cn_lexer_token(lexer).loc;
+        Cn_Source   src = declarator != NULL ? declarator->src : cn_lexer_token(lexer).src;
+        cn_diagnostic(loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_INIT_ABSTRACT_DECLARATOR, "Expected non-abstract declarator inside init declarator.") {
+            cn_diagnostic_span(src, loc.line);
+            cn_diagnostic_annotate(src, "expected declarator with a name");
+        }
         goto error;
     }
 
@@ -19509,7 +20357,10 @@ CNDEF Cn_Ast_Init_Declarator *cn_parse_finish_init_declarator(Cn_Lexer *lexer, C
     while (true) {
         if (cn_lexer_expect(lexer, CN_TOKEN_GNU_ASM)) {
             if (node.asm_label != NULL) {
-                cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_UNEXPECTED_TOKEN, "Duplicate asm label.");
+                cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ASM_DUPLICATE_LABEL, "Duplicate asm label.") {
+                    cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+                    cn_diagnostic_annotate(cn_lexer_token(lexer).src, "duplicate asm label");
+                }
                 goto error;
             }
 
@@ -19559,7 +20410,13 @@ CNDEF Cn_Ast_Init_Declarator *cn_parse_init_declarator(Cn_Lexer *lexer, void *de
     if (!ok) goto error;
 
     if (declarator == NULL || declarator->flags & CN_AST_DECLARATOR_IS_ABSTRACT) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INVALID_DECLARATOR, "Expected non-abstract declarator inside init declarator.");
+        // Declarator can be missing completely, then current token is reported.
+        Cn_Location loc = declarator != NULL ? declarator->loc : cn_lexer_token(lexer).loc;
+        Cn_Source   src = declarator != NULL ? declarator->src : cn_lexer_token(lexer).src;
+        cn_diagnostic(loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_INIT_ABSTRACT_DECLARATOR, "Expected non-abstract declarator inside init declarator.") {
+            cn_diagnostic_span(src, loc.line);
+            cn_diagnostic_annotate(src, "expected declarator with a name");
+        }
         goto error;
     }
 
@@ -19898,7 +20755,10 @@ CNDEF Cn_Ast_Identifier *cn_parse_identifier(Cn_Lexer *lexer) {
     Cn_Ast_Identifier node = { .kind = CN_AST_IDENTIFIER, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_IDENTIFIER)) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected identifier token.");
+        cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_EXPECTED_IDENTIFIER, "Expected identifier token.") {
+            cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+            cn_diagnostic_annotate(cn_lexer_token(lexer).src, "expected identifier");
+        }
         goto error;
     }
     
@@ -19917,13 +20777,15 @@ CNDEF Cn_Ast_Integer *cn_parse_integer(Cn_Lexer *lexer) {
     Cn_Ast_Integer node = { .kind = CN_AST_INTEGER, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_INTEGER_VALUE)) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected integer token.");
-        goto error;
+        cn_panic("%s: Expected integer token.", __func__);
     }
 
     bool ok = cn_parse_int_literal(cn_source_to_str(&cn_lexer_token(lexer).src), &node.value, &node.suffix);
     if (!ok) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Invalid integer literal or integer literal magnitude exceeds 2^64 - 1.");
+        cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_INTEGER_LITERAL_INVALID, "Invalid integer literal or integer literal magnitude exceeds 2^64 - 1.") {
+            cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+            cn_diagnostic_annotate(cn_lexer_token(lexer).src, "invalid integer");
+        }
         goto error;
     }
 
@@ -19940,13 +20802,15 @@ CNDEF Cn_Ast_Float *cn_parse_float(Cn_Lexer *lexer) {
     Cn_Ast_Float node = { .kind = CN_AST_FLOAT, .loc = cn_lexer_token(lexer).loc, .src = cn_lexer_token(lexer).src };
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_FLOAT_VALUE)) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected or unsupported float token.");
-        goto error;
+        cn_panic("%s: Expected float token.", __func__);
     }
 
     bool ok = cn_parse_float_literal(cn_source_to_str(&cn_lexer_token(lexer).src), &node.value, &node.suffix);
     if (!ok) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Invalid or unsupported float literal.");
+        cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_FLOAT_LITERAL_INVALID, "Invalid or unsupported float literal.") {
+            cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+            cn_diagnostic_annotate(cn_lexer_token(lexer).src, "invalid float");
+        }
         goto error;
     }
 
@@ -19967,8 +20831,7 @@ CNDEF Cn_Ast_Char *cn_parse_character(Cn_Lexer *lexer) {
     Cn_String_Builder sb = cn_sb_make(CN_SB_STACK_STORAGE_CAP);
 
     if (!cn_lexer_expect(lexer, CN_TOKEN_CHAR_VALUE)) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected char token.");
-        goto error;
+        cn_panic("%s: Expected char token.", __func__);
     }
 
     Cn_Location *loc = &cn_lexer_token(lexer).loc;
@@ -19982,14 +20845,20 @@ CNDEF Cn_Ast_Char *cn_parse_character(Cn_Lexer *lexer) {
     int64_t unit_count = sb.length / unit_size;
 
     if (unit_count == 0) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, loc, src, CN_DC_INVALID_LITERAL, "Empty character constant.");
+        cn_diagnostic(*loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_CHAR_LITERAL_EMPTY, "Empty character constant.") {
+            cn_diagnostic_span(*src, loc->line);
+            cn_diagnostic_annotate(*src, "empty character constant");
+        }
         goto error;
     }
 
     if (node.prefix == CN_AST_STRING_NO_PREFIX) {
         // Type is int, multi-character constants pack units, first one ending up most significant.
         if (unit_count > (int64_t)sizeof(int)) {
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, loc, src, CN_DC_INVALID_LITERAL, "Character constant too long for its type.");
+            cn_diagnostic(*loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_CHAR_LITERAL_TOO_LONG, "Character constant too long for its type.") {
+                cn_diagnostic_span(*src, loc->line);
+                cn_diagnostic_annotate(*src, "too many characters");
+            }
             goto error;
         }
 
@@ -20006,7 +20875,10 @@ CNDEF Cn_Ast_Char *cn_parse_character(Cn_Lexer *lexer) {
         }
     } else {
         if (unit_count != 1) {
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, loc, src, CN_DC_INVALID_LITERAL, "Character constant with a prefix must be a single code unit, got %"PRId64" units.", unit_count);
+            cn_diagnostic(*loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_CHAR_LITERAL_MULTIPLE_UNITS, "Character constant with a prefix must be a single code unit, got %"PRId64" units.", unit_count) {
+                cn_diagnostic_span(*src, loc->line);
+                cn_diagnostic_annotate(*src, "more than one code unit");
+            }
             goto error;
         }
 
@@ -20042,7 +20914,10 @@ CNDEF Cn_Ast_String *cn_parse_string(Cn_Lexer *lexer) {
     Cn_String_Builder sb = cn_sb_make(CN_SB_STACK_STORAGE_CAP);
     
     if (!cn_lexer_expect(lexer, CN_TOKEN_STRING)){
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected string token.");
+        cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_EXPECTED_STRING, "Expected string token.") {
+            cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+            cn_diagnostic_annotate(cn_lexer_token(lexer).src, "expected string");
+        }
         goto error;
     }
 
@@ -20060,7 +20935,10 @@ CNDEF Cn_Ast_String *cn_parse_string(Cn_Lexer *lexer) {
 
         if (prefix != CN_AST_STRING_NO_PREFIX) {
             if (node.prefix != CN_AST_STRING_NO_PREFIX && node.prefix != prefix) {
-                cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, loc, src, CN_DC_INVALID_LITERAL, "Concatenation of string literals with different prefixes.");
+                cn_diagnostic(*loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_STRING_LITERAL_PREFIX_MISMATCH, "Concatenation of string literals with different prefixes.") {
+                    cn_diagnostic_span(*src, loc->line);
+                    cn_diagnostic_annotate(*src, "different prefix");
+                }
                 goto error;
             }
             node.prefix = prefix;
@@ -20162,7 +21040,10 @@ CNDEF Cn_Ast_Declaration_Specifiers *cn_parse_declaration_specifiers(Cn_Lexer *l
 
     // If at least one other declaration specifier present continue, if not error.
     if (!at_least_one) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_MISSING_DECLARATION_SPECIFIER, "At least one declaration specifier should be present.");
+        cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_DECLARATION_MISSING_SPECIFIER, "At least one declaration specifier should be present.") {
+            cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+            cn_diagnostic_annotate(cn_lexer_token(lexer).src, "expected declaration specifier");
+        }
         goto error;
     }
 
@@ -20221,7 +21102,10 @@ CNDEF int cn_parse_try_storage_specifier(Cn_Lexer *lexer, Cn_Ast_Storage_Specifi
     }
 
 error_multiple_storage_specifier:
-    cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_MULTIPLE_STORAGE_SPECIFIERS, "Multiple storage specifiers are not allowed.");
+    cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_MULTIPLE_STORAGE_SPECIFIERS, "Multiple storage specifiers are not allowed.") {
+        cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+        cn_diagnostic_annotate(cn_lexer_token(lexer).src, "extra storage specifier");
+    }
     goto error;
 
 error:
@@ -20305,7 +21189,10 @@ CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specif
             }
 
             if ((*type_specifier)->kind != CN_AST_TYPE_SPECIFIER_PRIMITIVE || cn_ast_as(Type_Specifier_Primitive, *type_specifier)->primitive_kind != CN_AST_TYPE_NONE) {
-                cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_SPECIFIER, "Only single type specifier kind is allowed.");
+                cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_MULTIPLE_TYPE_SPECIFIERS, "Only single type specifier kind is allowed.") {
+                    cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+                    cn_diagnostic_annotate(cn_lexer_token(lexer).src, "extra type specifier");
+                }
                 goto error;
             }
 
@@ -20354,7 +21241,10 @@ CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specif
     // Checking if token is struct or union.
     if (cn_lexer_expect(lexer, CN_TOKEN_STRUCT) || cn_lexer_expect(lexer, CN_TOKEN_UNION)) {
         if (*type_specifier != NULL) {
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_SPECIFIER, "Only single type specifier kind is allowed.");
+            cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_MULTIPLE_TYPE_SPECIFIERS, "Only single type specifier kind is allowed.") {
+                cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+                cn_diagnostic_annotate(cn_lexer_token(lexer).src, "extra type specifier");
+            }
             goto error;
         }
 
@@ -20367,7 +21257,10 @@ CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specif
     // Checking if token is enum.
     if (cn_lexer_expect(lexer, CN_TOKEN_ENUM)) {
         if (*type_specifier != NULL) {
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_SPECIFIER, "Only single type specifier kind is allowed.");
+            cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_MULTIPLE_TYPE_SPECIFIERS, "Only single type specifier kind is allowed.") {
+                cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+                cn_diagnostic_annotate(cn_lexer_token(lexer).src, "extra type specifier");
+            }
             goto error;
         }
 
@@ -20381,7 +21274,10 @@ CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specif
     // Checking if token is GNU typeof.
     if (cn_lexer_expect(lexer, CN_TOKEN_GNU_TYPEOF)) {
         if (*type_specifier != NULL) {
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_SPECIFIER, "Only single type specifier kind is allowed.");
+            cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_MULTIPLE_TYPE_SPECIFIERS, "Only single type specifier kind is allowed.") {
+                cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+                cn_diagnostic_annotate(cn_lexer_token(lexer).src, "extra type specifier");
+            }
             goto error;
         }
 
@@ -20412,12 +21308,18 @@ CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specif
         }
 
         if ((*type_specifier)->kind != CN_AST_TYPE_SPECIFIER_PRIMITIVE) {
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_SPECIFIER, "Type signs 'signed' or 'unsigned' are not allowed on non-primitive type kind.");
+            cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_TYPE_SIGN_NON_PRIMITIVE, "Type signs 'signed' or 'unsigned' are not allowed on non-primitive type kind.") {
+                cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+                cn_diagnostic_annotate(cn_lexer_token(lexer).src, "sign on non-primitive type");
+            }
             goto error;
         }
 
         if (cn_ast_as(Type_Specifier_Primitive, *type_specifier)->sign != CN_AST_TYPE_SIGN_NONE) {
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_DUPLICATE_TYPE_SPECIFIER, "Duplicate type signs 'signed' or 'usigned' are not allowed in type specifier.");
+            cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_DUPLICATE_TYPE_SIGN, "Duplicate type signs 'signed' or 'unsigned' are not allowed in type specifier.") {
+                cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+                cn_diagnostic_annotate(cn_lexer_token(lexer).src, "duplicate sign");
+            }
             goto error;
         }
 
@@ -20446,7 +21348,10 @@ CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specif
         }
 
         if ((*type_specifier)->kind != CN_AST_TYPE_SPECIFIER_PRIMITIVE) {
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_SPECIFIER, "Type widths 'short', 'long' or 'long long' are not allowed on non-primitive type kind.");
+            cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_TYPE_WIDTH_NON_PRIMITIVE, "Type widths 'short', 'long' or 'long long' are not allowed on non-primitive type kind.") {
+                cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+                cn_diagnostic_annotate(cn_lexer_token(lexer).src, "width on non-primitive type");
+            }
             goto error;
         }
 
@@ -20456,7 +21361,10 @@ CNDEF int cn_parse_try_type_specifier(Cn_Lexer *lexer, Cn_Ast_Node **type_specif
             if (width == CN_AST_TYPE_WIDTH_LONG && cn_ast_as(Type_Specifier_Primitive, *type_specifier)->width == CN_AST_TYPE_WIDTH_LONG) {
                 width = CN_AST_TYPE_WIDTH_LONG_LONG;
             } else {
-                cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_DUPLICATE_TYPE_SPECIFIER, "Duplicate type widths 'short', 'long' or 'long long' are not allowed in type specifier.");
+                cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_DUPLICATE_TYPE_WIDTH, "Duplicate type widths 'short', 'long' or 'long long' are not allowed in type specifier.") {
+                    cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+                    cn_diagnostic_annotate(cn_lexer_token(lexer).src, "duplicate width");
+                }
                 goto error;
             }
         }
@@ -20486,7 +21394,10 @@ CNDEF Cn_Ast_Type_Name *cn_parse_type_name(Cn_Lexer *lexer) {
 
     if (abstract_declarator != NULL) {
         if (!(abstract_declarator->flags & CN_AST_DECLARATOR_IS_ABSTRACT)) {
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_INVALID_TYPE_NAME, "Only abstract declarator is allowed in type name.");
+            cn_diagnostic(abstract_declarator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_TYPE_NAME_NON_ABSTRACT_DECLARATOR, "Only abstract declarator is allowed in type name.") {
+                cn_diagnostic_span(abstract_declarator->src, abstract_declarator->loc.line);
+                cn_diagnostic_annotate(abstract_declarator->src, "name is not allowed in type name");
+            }
             goto error;
         }
     }
@@ -20546,7 +21457,10 @@ CNDEF Cn_Ast_Specifier_Qualifier *cn_parse_specifier_qualifier(Cn_Lexer *lexer) 
 
     // If at least one specifier/qualifier present continue, if not error.
     if (!at_least_one) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_MISSING_DECLARATION_SPECIFIER, "At least one specifier qualifier should be present.");
+        cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_MISSING_SPECIFIER_QUALIFIER, "At least one specifier qualifier should be present.") {
+            cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+            cn_diagnostic_annotate(cn_lexer_token(lexer).src, "expected type specifier or qualifier");
+        }
         goto error;
     }
 
@@ -20628,8 +21542,7 @@ CNDEF Cn_Ast_Node *cn_parse_struct_or_union_specifier(Cn_Lexer *lexer) {
         case CN_TOKEN_UNION:    node.kind = CN_AST_UNION_SPECIFIER;     break;
         default:
             {
-                cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_UNEXPECTED_TOKEN, "Not a struct or union specifier.");
-                goto error;
+                cn_panic("%s: Expected 'struct' or 'union' keyword.", __func__);
             }
     }
 
@@ -20744,7 +21657,10 @@ CNDEF Cn_Ast_Member_Declarator *cn_parse_member_declarator(Cn_Lexer *lexer) {
         if (!ok) goto error;
 
         if (declarator != NULL && declarator->flags & CN_AST_DECLARATOR_IS_ABSTRACT) {
-            cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, declarator, CN_DC_INVALID_DECLARATOR, "Expected non-abstract declarator inside member declarator.");
+            cn_diagnostic(declarator->loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_MEMBER_ABSTRACT_DECLARATOR, "Expected non-abstract declarator inside member declarator.") {
+                cn_diagnostic_span(declarator->src, declarator->loc.line);
+                cn_diagnostic_annotate(declarator->src, "member has no name");
+            }
             goto error;
         }
 
@@ -20844,7 +21760,10 @@ CNDEF Cn_Ast_Node *cn_parse_enum_specifier(Cn_Lexer *lexer) {
         
         if (!cn_parse_expect(lexer, CN_TOKEN_CURLY_CLOSE)) goto error;
     } else if (!is_enum_definition_optional) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected enum definition '{' in enum specifier.");
+        cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ENUM_EXPECTED_DEFINITION, "Expected enum definition '{' in enum specifier.") {
+            cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+            cn_diagnostic_annotate(cn_lexer_token(lexer).src, "expected '{'");
+        }
         goto error;
     }
 
@@ -21132,7 +22051,10 @@ CNDEF Cn_Ast_Gnu_Asm_Statement *cn_parse_gnu_asm_statement(Cn_Lexer *lexer) {
 
                 if (cn_lexer_expect(lexer, CN_TOKEN_COLON)) {
                     if (!(node.qualifiers & CN_AST_GNU_ASM_QUALIFIER_GOTO)) {
-                        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_UNEXPECTED_TOKEN, "Goto labels section is not allowed without 'goto' asm qualifier.");
+                        cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ASM_LABELS_WITHOUT_GOTO, "Goto labels section is not allowed without 'goto' asm qualifier.") {
+                            cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+                            cn_diagnostic_annotate(cn_lexer_token(lexer).src, "asm has no 'goto' qualifier");
+                        }
                         goto error;
                     }
                     cn_lexer_next_token(lexer);
@@ -21147,11 +22069,17 @@ CNDEF Cn_Ast_Gnu_Asm_Statement *cn_parse_gnu_asm_statement(Cn_Lexer *lexer) {
 
     if (node.qualifiers & CN_AST_GNU_ASM_QUALIFIER_GOTO) {
         if (!(node.flags & CN_AST_GNU_ASM_STATEMENT_IS_EXTENDED)) {
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &node.loc, &node.src, CN_DC_UNEXPECTED_TOKEN, "'goto' asm qualifier is not allowed in basic asm.");
+            cn_diagnostic(node.loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ASM_GOTO_IN_BASIC, "'goto' asm qualifier is not allowed in basic asm.") {
+                cn_diagnostic_span(node.src, node.loc.line);
+                cn_diagnostic_annotate(node.src, "asm has no goto labels");
+            }
             goto error;
         }
         if (!has_goto_labels) {
-            cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_EXPECTED_TOKEN, "Expected goto labels section in 'asm goto'.");
+            cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ASM_GOTO_MISSING_LABELS, "Expected goto labels section in 'asm goto'.") {
+                cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+                cn_diagnostic_annotate(cn_lexer_token(lexer).src, "expected goto labels");
+            }
             goto error;
         }
     }
@@ -21179,7 +22107,10 @@ CNDEF int cn_parse_try_gnu_asm_qualifier(Cn_Lexer *lexer, Cn_Ast_Gnu_Asm_Qualifi
     }
 
     if (*output & qualifier) {
-        cn_diagnostic_src(CN_DIAGNOSTIC_ERROR, &cn_lexer_token(lexer).loc, &cn_lexer_token(lexer).src, CN_DC_UNEXPECTED_TOKEN, "Duplicate '%s' asm qualifier.", cn_token_kind_name(cn_lexer_token(lexer).kind));
+        cn_diagnostic(cn_lexer_token(lexer).loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, CN_DC_ASM_DUPLICATE_QUALIFIER, "Duplicate '%s' asm qualifier.", cn_token_kind_name(cn_lexer_token(lexer).kind)) {
+            cn_diagnostic_span(cn_lexer_token(lexer).src, cn_lexer_token(lexer).loc.line);
+            cn_diagnostic_annotate(cn_lexer_token(lexer).src, "duplicate qualifier");
+        }
         goto error;
     }
 
@@ -21655,7 +22586,7 @@ CNDEF int cn_parse_literal_unit_size(Cn_Ast_String_Prefix prefix) {
 /**
  * Reports error at `length` bytes from `at`, narrowed to that part of `src` when `at` is inside it.
  */
-CNDEF void cn__literal_error(Cn_Location *loc, Cn_Source *src, const char *at, int64_t length, const char *format, ...) {
+CNDEF void cn__literal_error(Cn_Location *loc, Cn_Source *src, const char *at, int64_t length, Cn_Diagnostic_Code_Id code, const char *format, ...) {
     if (loc == NULL || src == NULL) return;
 
     Cn_Source narrowed = *src;
@@ -21665,11 +22596,16 @@ CNDEF void cn__literal_error(Cn_Location *loc, Cn_Source *src, const char *at, i
         narrowed.length = length;
     }
 
-    CN_TODO("literal error.");
-    // va_list args;
-    // va_start(args, format);
-    // cn__diagnostic_src(CN_DIAGNOSTIC_ERROR, loc, &narrowed, CN_DC_INVALID_LITERAL, format, args);
-    // va_end(args);
+    char message[256];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(message, sizeof(message), format, args);
+    va_end(args);
+
+    cn_diagnostic(*loc, CN_DIAGNOSTIC_ERROR, &CN__DIAGNOSTIC_DOMAIN, code, "%s", message) {
+        cn_diagnostic_span(narrowed, loc->line);
+        cn_diagnostic_annotate(narrowed, "");
+    }
 }
 
 /**
@@ -21762,7 +22698,7 @@ CNDEF bool cn_parse_decode_literal(Cn_Location *loc, Cn_Source *src, Cn_String t
         uint8_t c = (uint8_t)*p++;
 
         if (c == '\n') {
-            cn__literal_error(loc, src, start, 1, "Missing terminating quote, literal can't contain a newline.");
+            cn__literal_error(loc, src, start, 1, CN_DC_LITERAL_UNTERMINATED, "Missing terminating quote, literal can't contain a newline.");
             return false;
         }
 
@@ -21776,7 +22712,7 @@ CNDEF bool cn_parse_decode_literal(Cn_Location *loc, Cn_Source *src, Cn_String t
             uint32_t cp;
             int length = cn__literal_decode_utf8(start, end, &cp);
             if (length == 0) {
-                cn__literal_error(loc, src, start, 1, "Invalid UTF-8 sequence in a literal.");
+                cn__literal_error(loc, src, start, 1, CN_DC_LITERAL_INVALID_UTF8, "Invalid UTF-8 sequence in a literal.");
                 return false;
             }
 
@@ -21786,7 +22722,7 @@ CNDEF bool cn_parse_decode_literal(Cn_Location *loc, Cn_Source *src, Cn_String t
         }
 
         if (p == end) {
-            cn__literal_error(loc, src, start, 1, "Incomplete escape sequence at the end of a literal.");
+            cn__literal_error(loc, src, start, 1, CN_DC_ESCAPE_INCOMPLETE, "Incomplete escape sequence at the end of a literal.");
             return false;
         }
 
@@ -21823,7 +22759,7 @@ CNDEF bool cn_parse_decode_literal(Cn_Location *loc, Cn_Source *src, Cn_String t
                 }
 
                 if (v > unit_max) {
-                    cn__literal_error(loc, src, start, p - start, "Octal escape sequence out of range.");
+                    cn__literal_error(loc, src, start, p - start, CN_DC_ESCAPE_OCTAL_OUT_OF_RANGE, "Octal escape sequence out of range.");
                     return false;
                 }
 
@@ -21842,12 +22778,12 @@ CNDEF bool cn_parse_decode_literal(Cn_Location *loc, Cn_Source *src, Cn_String t
                 }
 
                 if (digits == 0) {
-                    cn__literal_error(loc, src, start, p - start, "\\x used with no following hex digits.");
+                    cn__literal_error(loc, src, start, p - start, CN_DC_ESCAPE_HEX_NO_DIGITS, "\\x used with no following hex digits.");
                     return false;
                 }
 
                 if (v > unit_max) {
-                    cn__literal_error(loc, src, start, p - start, "Hex escape sequence out of range.");
+                    cn__literal_error(loc, src, start, p - start, CN_DC_ESCAPE_HEX_OUT_OF_RANGE, "Hex escape sequence out of range.");
                     return false;
                 }
 
@@ -21862,7 +22798,7 @@ CNDEF bool cn_parse_decode_literal(Cn_Location *loc, Cn_Source *src, Cn_String t
                 for (int i = 0; i < ndigits; i++) {
                     int d = p < end ? cn__literal_hex_digit(*p) : -1;
                     if (d == -1) {
-                        cn__literal_error(loc, src, start, p - start, "Incomplete universal character name, \\%c needs %d hex digits.", c, ndigits);
+                        cn__literal_error(loc, src, start, p - start, CN_DC_UNIVERSAL_NAME_INCOMPLETE, "Incomplete universal character name, \\%c needs %d hex digits.", c, ndigits);
                         return false;
                     }
                     p++;
@@ -21870,12 +22806,12 @@ CNDEF bool cn_parse_decode_literal(Cn_Location *loc, Cn_Source *src, Cn_String t
                 }
 
                 if (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
-                    cn__literal_error(loc, src, start, p - start, "Universal character name is not a valid Unicode code point.");
+                    cn__literal_error(loc, src, start, p - start, CN_DC_UNIVERSAL_NAME_INVALID, "Universal character name is not a valid Unicode code point.");
                     return false;
                 }
 
                 if (cp < 0xA0 && cp != 0x24 && cp != 0x40 && cp != 0x60) {
-                    cn__literal_error(loc, src, start, p - start, "Universal character name can't specify a basic character, only '$', '@' and '`' below U+00A0.");
+                    cn__literal_error(loc, src, start, p - start, CN_DC_UNIVERSAL_NAME_BASIC_CHARACTER, "Universal character name can't specify a basic character, only '$', '@' and '`' below U+00A0.");
                     return false;
                 }
 
@@ -21883,7 +22819,7 @@ CNDEF bool cn_parse_decode_literal(Cn_Location *loc, Cn_Source *src, Cn_String t
             } break;
 
             default:
-                cn__literal_error(loc, src, start, p - start, "Unknown escape sequence.");
+                cn__literal_error(loc, src, start, p - start, CN_DC_ESCAPE_UNKNOWN, "Unknown escape sequence.");
                 return false;
         }
     }
@@ -21916,7 +22852,7 @@ CNDEF bool cn__literal_split(Cn_Location *loc, Cn_Source *src, char quote, Cn_As
     // its token can end past the content then.
     bool in_bounds = src->offset + src->length <= src->source.length;
     if (!in_bounds || text.length < i + 2 || text.data[i] != quote || text.data[text.length - 1] != quote) {
-        cn__literal_error(loc, src, text.data, 1, "Missing terminating %c character.", quote);
+        cn__literal_error(loc, src, text.data, 1, CN_DC_LITERAL_UNTERMINATED, "Missing terminating %c character.", quote);
         return false;
     }
 
