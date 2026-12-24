@@ -24370,7 +24370,7 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
 
 /* 
     Revision history:
-        0.4.0 ()            Revised documentation layout and added tag modifiers for PARAM and MEMBER.
+        0.4.0 (2026-12-24)  Revised documentation layout and added tag modifiers for PARAM and MEMBER.
                             Added optional parameters to `cn_analyze_to_type`.
                             Added ability to pass additional attribute specifiers to `cn_analyze_to_type` and `cn_analyze_declaration`.
                             Added hacky GNU `__attribute__((vector_size(...)))` support, now it sets base type to `OPAQUE` whenever applied.
@@ -24428,6 +24428,10 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
                             Added GNU builtins `__builtin_types_compatible_p` and `__builtin_va_arg`, which take type names, see `cn_parse_gnu_types_compatible` and `cn_parse_gnu_va_arg`.
                             Fixed `__builtin_offsetof` missing expression precedence.
                             Fixed constant evaluation of logical not `!`, which was inverted, and of unary operators on non constant operands.
+                            Revised type system, removed `CN_QUALIFIED` now qualfication is handled through simpler mechanism for better user expirience.
+                            Revised diagnostics interface, now can produce more detailed diagnostics, each one gets a more precise id, making it eaiser to target in tests.
+                            Added lexing hook and diagnostic hook.
+                            Added a lot more testing, specifically targetting diagnostics and now `CN_GNU` version of the library runs over std testing too.
         0.3.0 (2026-11-27)  Revised whole documentation throughout public API:
                                 - All items now contain entries.
                                 - All items now contain `SINCE` tag, marking when entry was added.

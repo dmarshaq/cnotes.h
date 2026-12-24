@@ -3,7 +3,7 @@
     "symbol": "Cn_Log_Level",
     "kind": "enum",
     "module": "Logging",
-    "decl": "typedef enum {\n    CN_INFO,\n    CN_WARNING,\n    CN_ERROR,\n    CN_NO_LOGS,\n} Cn_Log_Level",
+    "decl": "typedef enum {\n    CN_LOG_INFO    = CN_INFO,\n    CN_LOG_WARNING = CN_WARNING,\n    CN_LOG_ERROR   = CN_ERROR,\n    CN_NO_LOGS,\n} Cn_Log_Level",
     "summary": "Log levels that are given to each logged message.",
     "description": "",
     "tags": [
@@ -80,6 +80,18 @@
     "description": "Message is printed by calling `cn_log_handler` with `level`, `format` and its arguments.",
     "tags": [
       { "kind": "SINCE", "text": "0.3.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_panic",
+    "kind": "function",
+    "module": "Logging",
+    "decl": "void cn_panic(const char *format, ...)",
+    "summary": "Logs specified message as an error and aborts the program, flushing `stdout` and `stderr`.",
+    "description": "Message goes through `cn_log_handler`, so if error messages are filtered it won't be visible,\nbut the program will still get aborted.",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
     ],
     "flags": []
   },
@@ -1811,9 +1823,9 @@
     "symbol": "Cn_Location",
     "kind": "struct",
     "module": "Source & Location",
-    "decl": "typedef struct {\n    Cn_String file;\n    int64_t line;\n    int64_t column;\n} Cn_Location",
+    "decl": "typedef struct {\n    Cn_String file;\n    int64_t   line;\n    int64_t   column;\n} Cn_Location",
     "summary": "Struct definition that represents file location,\nstoring `file:line:col:` values.",
-    "description": "Used to track file location for the diagnostics.",
+    "description": "",
     "tags": [
       { "kind": "SINCE", "text": "0.3.0" }
     ],
@@ -1947,7 +1959,7 @@
     "symbol": "Cn_Lexer",
     "kind": "struct",
     "module": "Lexer",
-    "decl": "typedef struct {\n    int64_t cursor;\n    int64_t bol;\n    int64_t line;\n    Cn_String file;\n    Cn_String content;\n    int64_t head_idx;\n    int64_t tail_idx;\n    int64_t current_idx;\n    Cn_Token queue[CN_LEXER_QUEUE_COUNT];\n    Cn_Lexer_Blacklist blacklist;\n} Cn_Lexer",
+    "decl": "typedef struct {\n    int64_t             cursor;\n    int64_t             bol;\n    int64_t             line;\n    Cn_String           file;\n    Cn_String           content;\n    int64_t             head_idx;\n    int64_t             tail_idx;\n    int64_t             current_idx;\n    Cn_Token            queue[CN_LEXER_QUEUE_COUNT];\n    Cn_Lexer_Blacklist  blacklist;\n} Cn_Lexer",
     "summary": "Definition of the lexer struct.",
     "description": "This lexer goes through source linearly producing tokens. Tokens are stored in the `queue`,\nwhich is done so that user can easily `peek` previous or upcoming tokens, while the current token\nis always stored at `current_idx` in the `queue`.",
     "tags": [
@@ -2094,10 +2106,10 @@
     "kind": "function",
     "module": "Lexer",
     "decl": "const char *cn_token_kind_name(Cn_Token_Kind kind)",
-    "summary": "Gets name of the token `type`, used in messages.",
+    "summary": "Gets name of the token `kind`, used in messages.",
     "description": "",
     "tags": [
-      { "kind": "RETURNS", "text": "Static string of the token type." },
+      { "kind": "RETURNS", "text": "Static string of the token kind." },
       { "kind": "SINCE", "text": "0.3.0" }
     ],
     "flags": []
@@ -2762,7 +2774,7 @@
     "symbol": "Cn_Ast_Function_Specifier_Flags",
     "kind": "enum",
     "module": "Ast",
-    "decl": "typedef enum {\n    CN_AST_FUNCTION_SPECIFIER_INLINE = 0x1,\n    // TEMPORARY: CN_AST_FUNCTION_SPECIFIER_NORETURN  = 0x2,\n} Cn_Ast_Function_Specifier_Flags",
+    "decl": "typedef enum {\n    CN_AST_FUNCTION_SPECIFIER_INLINE    = 0x1,\n    CN_AST_FUNCTION_SPECIFIER_NORETURN  = 0x2,\n} Cn_Ast_Function_Specifier_Flags",
     "summary": "Enum to store function specifier information.",
     "description": "",
     "tags": [
@@ -4361,26 +4373,74 @@
     "flags": []
   },
   {
-    "symbol": "Cn_Diagnostic_Code",
+    "symbol": "Cn_Diagnostic_Group_Id",
     "kind": "enum",
     "module": "Diagnostics",
-    "decl": "typedef enum {\n    CN_DC_ZERO = 0,\n    CN_DC_DUPLICATE_TYPE_SPECIFIER,\n    CN_DC_EXPECTED_TOKEN,\n    CN_DC_EXPECTED_EXPRESSION,\n    CN_DC_UNEXPECTED_TOKEN,\n    CN_DC_INVALID_DECLARATOR,\n    CN_DC_INVALID_TYPE_NAME,\n    CN_DC_MULTIPLE_STORAGE_SPECIFIERS,\n    CN_DC_MISSING_DECLARATION_SPECIFIER,\n    CN_DC_INVALID_TYPE_SPECIFIER,\n    CN_DC_IMPLICIT_INT,\n    CN_DC_REDEFINITION,\n    CN_DC_INCOMPLETE_TYPE,\n    CN_DC_INVALID_SYMBOL,\n    CN_DC_ILLEGAL_TYPE,\n    CN_DC_INVALID_CONSTANT_EXPRESSION,\n    CN_DC_ILLEGAL_BINDING,\n    CN_DC_FROM,\n    CN_DC_EXPECTED_AST_NODE,\n    CN_DC_UNEXPECTED_FUNCTION,\n    CN_DC_ILLEGAL_ATTRIBUTE,\n    CN_DC_UNKNOWN_BUILTIN,\n    CN_DC_STATIC_ASSERTION_FAILED,\n    CN_DC_MISSING_DECLARATOR,\n    CN_DC_INVALID_DESIGNATOR,\n    CN_DC_INVALID_FAM,\n    CN_DC_INVALID_LITERAL,\n    CN__DC_COUNT,\n} Cn_Diagnostic_Code",
-    "summary": "Enum for each possible diagnostic code.",
+    "decl": "typedef enum {\n    CN_DG_NONE             = 0,\n    CN_DG_UNKNOWN_BUILTIN,\n    CN__DG_COUNT,\n} Cn_Diagnostic_Group_Id",
+    "summary": "Id for each one of the cnotes diagnostic groups.",
     "description": "",
     "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
+      { "kind": "SINCE", "text": "0.4.0" }
     ],
     "flags": []
   },
   {
-    "symbol": "CN_DIAGNOSTIC_CODES",
-    "kind": "variable",
+    "symbol": "Cn_Diagnostic_Group",
+    "kind": "struct",
     "module": "Diagnostics",
-    "decl": "extern const Cn_String CN_DIAGNOSTIC_CODES[CN__DC_COUNT]",
-    "summary": "Array that maps `Cn_Diagnostic_Code` to diagnostic code messages.",
+    "decl": "typedef struct {\n    Cn_String name;\n    bool      disabled;\n} Cn_Diagnostic_Group",
+    "summary": "Diagnostic group, each diagnostic has one, and if\ngroup is `soft` it can be turned off.",
     "description": "",
     "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_diagnostic_disable_group",
+    "kind": "function",
+    "module": "Diagnostics",
+    "decl": "void cn_diagnostic_disable_group(Cn_Diagnostic_Group_Id group)",
+    "summary": "Disables specific diagnostic group.",
+    "description": "Diagnostics from that group won't be emitted.",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "Cn_Diagnostic_Code_Id",
+    "kind": "enum",
+    "module": "Diagnostics",
+    "decl": "typedef enum {\n    CN__DC_ZERO,\n\n    // Bindings.\n    CN_DC_BINDING_KIND_MISMATCH,\n    CN_DC_BINDING_TYPE_MISMATCH,\n    CN_DC_FUNCTION_REDEFINITION,\n    CN_DC_VARIABLE_INCOMPLETE_TYPE,\n    CN_DC_LOCAL_VARIABLE_REDECLARATION,\n    CN_DC_VARIABLE_REDEFINITION,\n    CN_DC_ENUM_CONSTANT_REDEFINITION,\n    CN_DC_TAG_KIND_MISMATCH,\n    CN_DC_LABEL_REDEFINITION,\n    CN_DC_BUILTIN_REDEFINITION,\n\n    // Declarations and type specifiers.\n    CN_DC_DECLARATION_MISSING_TYPE,\n    CN_DC_DECLARATION_MISSING_SPECIFIER,\n    CN_DC_MISSING_SPECIFIER_QUALIFIER,\n    CN_DC_DECLARATION_ABSTRACT_DECLARATOR,\n    CN_DC_INIT_ABSTRACT_DECLARATOR,\n    CN_DC_MEMBER_ABSTRACT_DECLARATOR,\n    CN_DC_TYPE_NAME_NON_ABSTRACT_DECLARATOR,\n    CN_DC_FUNCTION_DEFINITION_INVALID_DECLARATOR,\n    CN_DC_MULTIPLE_STORAGE_SPECIFIERS,\n    CN_DC_MULTIPLE_TYPE_SPECIFIERS,\n    CN_DC_TYPE_SIGN_NON_PRIMITIVE,\n    CN_DC_TYPE_WIDTH_NON_PRIMITIVE,\n    CN_DC_DUPLICATE_TYPE_SIGN,\n    CN_DC_DUPLICATE_TYPE_WIDTH,\n\n    // Primitive types (warnings).\n    CN_DC_IMPLICIT_INT,\n    CN_DC_CHAR_WIDTH_MODIFIER,\n    CN_DC_FLOAT_WIDTH_MODIFIER,\n    CN_DC_FLOAT_SIGN_MODIFIER,\n    CN_DC_DOUBLE_SIGN_MODIFIER,\n    CN_DC_DOUBLE_WIDTH_MODIFIER,\n    CN_DC_BOOL_WIDTH_MODIFIER,\n    CN_DC_BOOL_SIGN_MODIFIER,\n    CN_DC_VOID_WIDTH_MODIFIER,\n    CN_DC_VOID_SIGN_MODIFIER,\n\n    // Struct, union and enum.\n    CN_DC_STRUCT_REDEFINITION,\n    CN_DC_UNION_REDEFINITION,\n    CN_DC_EMPTY_MEMBER_DECLARATION,\n    CN_DC_MEMBER_INCOMPLETE_TYPE,\n    CN_DC_FAM_NOT_LAST,\n    CN_DC_FAM_ONLY_MEMBER,\n    CN_DC_FAM_IN_UNION,\n    CN_DC_FAM_INCOMPLETE_ELEMENT,\n    CN_DC_ENUM_REDEFINITION,\n    CN_DC_ENUM_FORWARD_DECLARATION,\n    CN_DC_ENUM_EXPECTED_DEFINITION,\n    CN_DC_ENUM_BASE_NON_INTEGER,\n    CN_DC_ENUM_BASE_MISMATCH,\n    CN_DC_ENUMERATOR_NON_INTEGER,\n    CN_DC_ENUMERATOR_NON_CONSTANT,\n    CN_DC_ENUMERATOR_OPAQUE_VALUE,\n\n    // Array declarators.\n    CN_DC_ARRAY_INCOMPLETE_ELEMENT,\n    CN_DC_ARRAY_LENGTH_NON_INTEGER,\n    CN_DC_ARRAY_LENGTH_INVALID,\n\n    // Expressions.\n    CN_DC_UNDECLARED_IDENTIFIER,\n    CN_DC_TYPE_NAME_IN_EXPRESSION,\n    CN_DC_BINARY_INVALID_OPERANDS,\n    CN_DC_ARROW_NON_POINTER,\n    CN_DC_MEMBER_ACCESS_NON_STRUCT,\n    CN_DC_MEMBER_ACCESS_INCOMPLETE_TYPE,\n    CN_DC_MEMBER_ACCESS_UNKNOWN_MEMBER,\n    CN_DC_CALL_NON_FUNCTION,\n    CN_DC_CALL_TOO_FEW_VARIADIC_ARGUMENTS,\n    CN_DC_CALL_ARGUMENT_COUNT_MISMATCH,\n    CN_DC_CALL_ARGUMENT_TYPE_MISMATCH,\n    CN_DC_PREFIX_NON_MODIFIABLE,\n    CN_DC_PREFIX_NON_SCALAR,\n    CN_DC_POSTFIX_NON_MODIFIABLE,\n    CN_DC_POSTFIX_NON_SCALAR,\n    CN_DC_UNARY_SIGN_NON_ARITHMETIC,\n    CN_DC_BITWISE_NOT_NON_INTEGER,\n    CN_DC_LOGICAL_NOT_NON_SCALAR,\n    CN_DC_DEREFERENCE_NON_POINTER,\n    CN_DC_DEREFERENCE_VOID_POINTER,\n    CN_DC_ADDRESS_OF_NON_LVALUE,\n    CN_DC_CAST_TO_NON_SCALAR,\n    CN_DC_CAST_FROM_NON_SCALAR,\n    CN_DC_CAST_FLOAT_POINTER,\n    CN_DC_COMPOUND_LITERAL_INCOMPLETE_TYPE,\n    CN_DC_SIZEOF_FUNCTION_TYPE,\n    CN_DC_SIZEOF_VOID_TYPE,\n    CN_DC_SIZEOF_INCOMPLETE_TYPE,\n    CN_DC_OFFSETOF_NON_STRUCT,\n    CN_DC_OFFSETOF_INCOMPLETE_TYPE,\n    CN_DC_OFFSETOF_OPAQUE_TYPE,\n    CN_DC_OFFSETOF_RANGE_DESIGNATOR,\n    CN_DC_VA_ARG_INCOMPLETE_TYPE,\n    CN_DC_TERNARY_CONDITION_NON_SCALAR,\n    CN_DC_TERNARY_INCOMPATIBLE_OPERANDS,\n    CN_DC_ASSIGNMENT_NON_MODIFIABLE,\n    CN_DC_ASSIGNMENT_TYPE_MISMATCH,\n    CN_DC_DIVISION_BY_ZERO,\n    CN_DC_MODULO_BY_ZERO,\n\n    // Static assert.\n    CN_DC_STATIC_ASSERT_NON_INTEGER,\n    CN_DC_STATIC_ASSERT_NON_CONSTANT,\n    CN_DC_STATIC_ASSERT_FAILED,\n\n    // Designators.\n    CN_DC_DESIGNATOR_INCOMPLETE_TYPE,\n    CN_DC_DESIGNATOR_ON_SCALAR,\n    CN_DC_MEMBER_DESIGNATOR_ON_ARRAY,\n    CN_DC_ARRAY_DESIGNATOR_ON_STRUCT,\n    CN_DC_ARRAY_DESIGNATOR_ON_UNION,\n    CN_DC_STRUCT_DESIGNATOR_UNKNOWN_MEMBER,\n    CN_DC_UNION_DESIGNATOR_UNKNOWN_MEMBER,\n    CN_DC_ARRAY_DESIGNATOR_NON_CONSTANT,\n    CN_DC_ARRAY_DESIGNATOR_NON_INTEGER,\n    CN_DC_ARRAY_DESIGNATOR_OUT_OF_BOUNDS,\n    CN_DC_ARRAY_DESIGNATOR_NEGATIVE_INDEX,\n    CN_DC_ARRAY_DESIGNATOR_INVALID_RANGE,\n\n    // Initializers.\n    CN_DC_INITIALIZER_TYPE_MISMATCH,\n    CN_DC_INITIALIZER_INCOMPLETE_TYPE,\n    CN_DC_INITIALIZER_VARIABLE_LENGTH_ARRAY,\n    CN_DC_INITIALIZER_FAM,\n    CN_DC_INITIALIZER_TOO_DEEP,\n    CN_DC_INITIALIZER_EXCESS_ELEMENTS,\n    CN_DC_INITIALIZER_EMPTY_AGGREGATE,\n    CN_DC_INITIALIZER_ZERO_SIZE_ARRAY,\n    CN_DC_STRING_INITIALIZER_TYPE_MISMATCH,\n    CN_DC_STRING_INITIALIZER_TOO_LONG,\n\n    // Literals.\n    CN_DC_INTEGER_LITERAL_INVALID,\n    CN_DC_INTEGER_LITERAL_UNSIGNED,\n    CN_DC_FLOAT_LITERAL_INVALID,\n    CN_DC_CHAR_LITERAL_EMPTY,\n    CN_DC_CHAR_LITERAL_TOO_LONG,\n    CN_DC_CHAR_LITERAL_MULTIPLE_UNITS,\n    CN_DC_STRING_LITERAL_PREFIX_MISMATCH,\n    CN_DC_ESCAPE_UNKNOWN,\n    CN_DC_LITERAL_UNTERMINATED,\n    CN_DC_LITERAL_INVALID_UTF8,\n    CN_DC_ESCAPE_INCOMPLETE,\n    CN_DC_ESCAPE_OCTAL_OUT_OF_RANGE,\n    CN_DC_ESCAPE_HEX_NO_DIGITS,\n    CN_DC_ESCAPE_HEX_OUT_OF_RANGE,\n    CN_DC_UNIVERSAL_NAME_INCOMPLETE,\n    CN_DC_UNIVERSAL_NAME_INVALID,\n    CN_DC_UNIVERSAL_NAME_BASIC_CHARACTER,\n\n    // Syntax.\n    CN_DC_EXPECTED_TOKEN,\n    CN_DC_EXPECTED_EXPRESSION,\n    CN_DC_EXPECTED_IDENTIFIER,\n    CN_DC_EXPECTED_STRING,\n    CN_DC_FOR_INIT_ATTRIBUTE,\n\n    // GNU asm.\n    CN_DC_ASM_FILE_SCOPE_NOT_BASIC,\n    CN_DC_ASM_DUPLICATE_LABEL,\n    CN_DC_ASM_DUPLICATE_QUALIFIER,\n    CN_DC_ASM_LABELS_WITHOUT_GOTO,\n    CN_DC_ASM_GOTO_MISSING_LABELS,\n    CN_DC_ASM_GOTO_IN_BASIC,\n\n    // Other.\n    CN_DC_UNKNOWN_BUILTIN,\n\n    CN__DC_COUNT,\n} Cn_Diagnostic_Code_Id",
+    "summary": "Enum for each possible library diagnostic.",
+    "description": "Usually each diagnostic call gets unique entry.",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "Cn_Diagnostic_Code",
+    "kind": "struct",
+    "module": "Diagnostics",
+    "decl": "typedef struct {\n    Cn_String              name;\n    Cn_Diagnostic_Group_Id group;\n} Cn_Diagnostic_Code",
+    "summary": "Represents single diagnostic code, each diagnostic call gets one.",
+    "description": "If specified group id is not `0`, and is disabled, diagnostic will\nbe ignored.",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "Cn_Diagnostic_Domain",
+    "kind": "struct",
+    "module": "Diagnostics",
+    "decl": "typedef struct {\n    const char      *name;\n    const Cn_Diagnostic_Code *codes;\n    int64_t                   codes_length;\n} Cn_Diagnostic_Domain",
+    "summary": "Struct that represents domain of for diagnostic codes.\nEach diagnostic code is used as index inside specific domain.",
+    "description": "",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
     ],
     "flags": []
   },
@@ -4388,7 +4448,7 @@
     "symbol": "Cn_Diagnostic_Level",
     "kind": "enum",
     "module": "Diagnostics",
-    "decl": "typedef enum {\n    CN_DIAGNOSTIC_INFO    = 0,\n    CN_DIAGNOSTIC_WARNING = 1,\n    CN_DIAGNOSTIC_ERROR   = 2,\n} Cn_Diagnostic_Level",
+    "decl": "typedef enum {\n    CN_DIAGNOSTIC_INFO    = CN_INFO,\n    CN_DIAGNOSTIC_WARNING = CN_WARNING,\n    CN_DIAGNOSTIC_ERROR   = CN_ERROR,\n} Cn_Diagnostic_Level",
     "summary": "Enum for diagnostic level that is given to each diagnostic message.",
     "description": "",
     "tags": [
@@ -4412,7 +4472,7 @@
     "symbol": "Cn_Diagnostic_Annotation",
     "kind": "struct",
     "module": "Diagnostics",
-    "decl": "typedef struct {\n    int64_t offset;\n    int64_t length;\n} Cn_Diagnostic_Annotation",
+    "decl": "typedef struct {\n    int64_t   offset;\n    int64_t   length;\n    Cn_String remark;\n} Cn_Diagnostic_Annotation",
     "summary": "Represents region in the diagnostic snippet that is highlighted.",
     "description": "",
     "tags": [
@@ -4421,10 +4481,58 @@
     "flags": []
   },
   {
+    "symbol": "Cn_Diagnostic_Span",
+    "kind": "struct",
+    "module": "Diagnostics",
+    "decl": "typedef struct {\n    int64_t                   line; // Line number of the first line in the span.\n    Cn_String                 text;\n    Cn_Diagnostic_Annotation *annotations;\n    size_t                    annotations_length;\n} Cn_Diagnostic_Span",
+    "summary": "Represents diagnostic's span box.",
+    "description": "",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "Cn_Diagnostic_Note",
+    "kind": "typedef",
+    "module": "Diagnostics",
+    "decl": "typedef struct cn_diagnostic_note Cn_Diagnostic_Note",
+    "summary": "Forward declaration of attached note to the diagnostic.",
+    "description": "",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_diagnostic_note",
+    "kind": "struct",
+    "module": "Diagnostics",
+    "decl": "struct cn_diagnostic_note {\n    Cn_Location         loc;\n    Cn_String           message;\n    Cn_Diagnostic_Span  span;\n    Cn_Diagnostic_Note *next;\n}",
+    "summary": "Attached note to the diagnostic.",
+    "description": "Does contain things as regular diagnositc except for the domain, code and level.",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "Cn_Diagnostic",
+    "kind": "struct",
+    "module": "Diagnostics",
+    "decl": "typedef struct {\n    Cn_Diagnostic_Level level;\n    Cn_Location         loc;\n    const char         *domain;\n    Cn_String           code;\n    Cn_String           group;\n    Cn_String           message;\n    Cn_Diagnostic_Span  span;\n    Cn_Diagnostic_Note *note;\n} Cn_Diagnostic",
+    "summary": "Diagnostic struct, contains everything a proper diagnostic needs.",
+    "description": "",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
     "symbol": "Cn_Diagnostic_Handler",
     "kind": "typedef",
     "module": "Diagnostics",
-    "decl": "typedef void (Cn_Diagnostic_Handler)(Cn_Diagnostic_Level level, Cn_Location *loc, Cn_Diagnostic_Code code, Cn_String span, Cn_Diagnostic_Annotation annotations[], size_t annotations_length, const char *format, va_list args)",
+    "decl": "typedef void (Cn_Diagnostic_Handler)(Cn_Diagnostic *diagnostic)",
     "summary": "Type definition of diagnostic handler, `cn_diagnostic_handler` is declared with this type.",
     "description": "",
     "tags": [
@@ -4469,26 +4577,81 @@
     "flags": []
   },
   {
-    "symbol": "cn_diagnostic_src",
+    "symbol": "cn_diagnostic_begin",
     "kind": "function",
     "module": "Diagnostics",
-    "decl": "void cn_diagnostic_src(Cn_Diagnostic_Level level, Cn_Location *loc, Cn_Source *src, Cn_Diagnostic_Code code, const char *format, ...)",
-    "summary": "Passes formatted diagnostic message to the current diagnostic handler.",
-    "description": "Uses `loc` and `src` to directly specify location and code source for the diagnostic.",
+    "decl": "bool cn_diagnostic_begin(Cn_Location loc, Cn_Diagnostic_Level level, Cn_Diagnostic_Domain *domain, Cn_Diagnostic_Code_Id code, const char *format, ...)",
+    "summary": "Starts building new diagnostic with formatted message, it becomes the current diagnostic.",
+    "description": "Diagnostic is built by builder functions called between `cn_diagnostic_begin` and `cn_diagnostic_end`,\nthey always work on the current diagnostic.",
     "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
+      { "kind": "IMPORTANT", "text": "Only one diagnostic can be built at a time, starting new one before `cn_diagnostic_end`\nis an error. Diagnostic and everything built in it is valid only until `cn_diagnostic_end` finishes." },
+      { "kind": "RETURNS", "text": "`true` if diagnostic is started, `false` if it is silenced, then nothing\nis built and `cn_diagnostic_end` must not be called." },
+      { "kind": "SINCE", "text": "0.4.0" }
     ],
     "flags": []
   },
   {
-    "symbol": "cn_diagnostic_node",
+    "symbol": "cn_diagnostic_end",
     "kind": "function",
     "module": "Diagnostics",
-    "decl": "void cn_diagnostic_node(Cn_Diagnostic_Level level, void *node, Cn_Diagnostic_Code code, const char *format, ...)",
-    "summary": "Reports diagnostic using current diagnostic handler per node.",
+    "decl": "void cn_diagnostic_end(void)",
+    "summary": "Sends the current diagnostic to `cn_diagnostic_handler` and frees everything built in it once finished.",
     "description": "",
     "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
+      { "kind": "IMPORTANT", "text": "Must be called once for every `cn_diagnostic_begin` that returned `true`." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_diagnostic",
+    "kind": "macro",
+    "module": "Diagnostics",
+    "decl": "#define cn_diagnostic(location, level, domain, code, ...) \\\n    for (bool cn__diagnostic_open = cn_diagnostic_begin((location), (level), (domain), (code), __VA_ARGS__); \\\n         cn__diagnostic_open; \\\n         cn__diagnostic_open = (cn_diagnostic_end(), false))",
+    "summary": "Builds diagnostic in the statement or block that follows,\n`cn_diagnostic_end` is called after it automatically.",
+    "description": "Takes the same arguments as `cn_diagnostic_begin`, block is skipped if diagnostic is silenced.",
+    "tags": [
+      { "kind": "IMPORTANT", "text": "Block must not be left by `break`, `return` or `goto`,\nit skips `cn_diagnostic_end` and leaves diagnostic unfinished.\nMacro is a `for` loop, so `break` inside the block leaves the block, not an outer loop or `switch`." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_diagnostic_span",
+    "kind": "function",
+    "module": "Diagnostics",
+    "decl": "void cn_diagnostic_span(Cn_Source source, int64_t src_line)",
+    "summary": "Attaches span to the most recent part of diagnostic.",
+    "description": "",
+    "tags": [
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_diagnostic_annotate",
+    "kind": "function",
+    "module": "Diagnostics",
+    "decl": "void cn_diagnostic_annotate(Cn_Source src, const char *format, ...)",
+    "summary": "Highlights the source of `node` with formatted remark, in the snippet of the most recent part\nof the current diagnostic: the last attached note, or the diagnostic itself if there is no note.",
+    "description": "",
+    "tags": [
+      { "kind": "PARAM", "name": "format", "modifiers": ["in"], "text": "Remark of the highlight, `\"\"` empty string for a highlight without remark." },
+      { "kind": "IMPORTANT", "text": "Highlighted source must be inside the `span` it is added to." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_diagnostic_note",
+    "kind": "function",
+    "module": "Diagnostics",
+    "decl": "void cn_diagnostic_note(Cn_Location loc, const char *format, ...)",
+    "summary": "Attaches note with formatted message and no location to the current diagnostic.",
+    "description": "",
+    "tags": [
+      { "kind": "NOTE", "text": "Note becomes the most recent part of the diagnostic, it has no snippet, so it can't be annotated." },
+      { "kind": "SINCE", "text": "0.4.0" }
     ],
     "flags": []
   },
@@ -4592,6 +4755,19 @@
     "description": "",
     "tags": [
       { "kind": "SINCE", "text": "0.3.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "cn_binding_kind_name",
+    "kind": "function",
+    "module": "Binding",
+    "decl": "const char *cn_binding_kind_name(Cn_Binding_Kind kind)",
+    "summary": "Gets name of the binding `kind`, used in messages.",
+    "description": "",
+    "tags": [
+      { "kind": "RETURNS", "text": "Static string of the binding kind." },
+      { "kind": "SINCE", "text": "0.4.0" }
     ],
     "flags": []
   },
@@ -4774,7 +4950,7 @@
     "kind": "typedef",
     "module": "Hook",
     "decl": "typedef Cn_Hook_Response (Cn_Hook_Tu_End)(Cn_Ast_Node **null_ptr)",
-    "summary": "Meta programming hook that is called right after parsing of translation unit ends.",
+    "summary": "Meta-programming hook that is called right after parsing of translation unit ends.",
     "description": "Exaclty the same as `Cn_Hook_Tu_Start`, it guarantees that given `*null_ptr == NULL` is `true`.\nDifference is that it allows appending of AST into translation unit instead of prepending,\nby setting `*null_ptr` to whatever AST node needed. That AST is reparsed as external declarations,\nsee `cn_parse_external_declaration`.",
     "tags": [
       { "kind": "IMPORTANT", "text": "Each such hook registered is called only once." },
@@ -4783,10 +4959,36 @@
     "flags": []
   },
   {
+    "symbol": "Cn_Hook_Lex_Token",
+    "kind": "typedef",
+    "module": "Hook",
+    "decl": "typedef Cn_Hook_Response (Cn_Hook_Lex_Token)(Cn_Token token)",
+    "summary": "Lexing hook, called right after new token was lexed right before it is enqueued in the lexer.",
+    "description": "Lexing can go far ahead of the parsing, this hook is called on the most fresh token,\njust before it is put into lexer stream. If hook returns error response, library will error\nand panic, aborting the process.",
+    "tags": [
+      { "kind": "NOTE", "text": "As of right not this hook is purely to introspect tokens, so copy of an actual token\nis returned." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
+    "symbol": "Cn_Hook_Diagnostic",
+    "kind": "typedef",
+    "module": "Hook",
+    "decl": "typedef Cn_Hook_Response (Cn_Hook_Diagnostic)(Cn_Diagnostic *diagnostic, bool *silence_diagnostic)",
+    "summary": "Diagnostic hook, is called right after new diagnostic was emitted.",
+    "description": "It is called step before diagnostic is sent to the diagnostic handler,\nso any hook can intrsopect and change the contents, the life time of the\nmemory used by diagnostic is limited till the end of diagnostic handler.\nSee `cn_diagnostic_end` for more info.",
+    "tags": [
+      { "kind": "PARAM", "name": "silence_diagnostic", "modifiers": ["out"], "text": "Set to `true` if you want to keep diagnostic from getting into diagnostic\nhandler and to keep it from affecting the global state." },
+      { "kind": "SINCE", "text": "0.4.0" }
+    ],
+    "flags": []
+  },
+  {
     "symbol": "Cn_Hooks",
     "kind": "struct",
     "module": "Hook",
-    "decl": "typedef struct {\n    Cn_Hook_Ast_Parsed         **ast_parsed_hooks;\n    Cn_Hook_Tu_Start           **tu_start_hooks;\n    Cn_Hook_Tu_End             **tu_end_hooks;\n} Cn_Hooks",
+    "decl": "typedef struct {\n    Cn_Hook_Ast_Parsed **ast_parsed_hooks;\n    Cn_Hook_Tu_Start   **tu_start_hooks;\n    Cn_Hook_Tu_End     **tu_end_hooks;\n    Cn_Hook_Lex_Token  **lex_token_hooks;\n    Cn_Hook_Diagnostic **diagnostic_hooks;\n} Cn_Hooks",
     "summary": "Struct of dynamic arrays of hooks.",
     "description": "",
     "tags": [
@@ -6608,11 +6810,14 @@
     "symbol": "Cn_Tu_Flags",
     "kind": "enum",
     "module": "Translation Unit",
-    "decl": "typedef enum {\n    CN_TU_PRINT_SOURCE   = 0x1,\n    CN_TU_PRINT_TOKENS   = 0x2,\n    CN_TU_PRINT_AST      = 0x4,\n    CN_TU_PRINT_TYPES    = 0x8,\n    CN_TU_PRINT_BINDINGS = 0x10,\n    CN_TU_NO_CODE_OUTPUT = 0x20,\n    CN__TU_OPT_SOURCE    = 0x40,\n} Cn_Tu_Flags",
+    "decl": "typedef enum {\n    CN_TU_NO_CODE_OUTPUT        = 0x1,\n    CN_TU_LEXER_IGNORE_ERRORS   = 0x2,\n    CN_TU_PRINT_TOKENS          = 0x4,\n    CN__TU_OPT_SOURCE           = 0x8,\n} Cn_Tu_Flags",
     "summary": "Flags that can be passed to `cn_tu_init` to enable or disable some behaviour.",
     "description": "",
     "tags": [
-      { "kind": "SINCE", "text": "0.3.0" }
+      { "kind": "MEMBER", "name": "CN_TU_NO_CODE_OUTPUT", "modifiers": [], "text": "Disables emittion of AST back into C code after\nprocessing translation unit." },
+      { "kind": "MEMBER", "name": "CN_TU_LEXER_IGNORE_ERRORS", "modifiers": [], "text": "Makes lexer ignore diangostic errors, meaning\nit won't stop lexing even if parsing completely stops,\nlexer will finish till EOF is reached." },
+      { "kind": "MEMBER", "name": "CN_TU_PRINT_TOKENS", "modifiers": [], "text": "Creates a separate instance of lexer that goes through\nsource code and logs each token, uses `cn_lexer_print_tokens` underneath.\nKeep in mind while that happens all lexing hooks will execute as usual." },
+      { "kind": "SINCE", "text": "0.4.0" }
     ],
     "flags": []
   },

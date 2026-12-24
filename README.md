@@ -27,7 +27,7 @@ The library core meta-programming ideas are also heavily inspired by Jai Program
 
 `cnotes.h` aims to integrate with major C compilers — GCC, Clang, and MSVC —
 understanding each compiler's syntax and extensions, while staying compatible
-with the C99 standard.
+with mostly C99 standard, bringing some features that seem fit from C11, C17 and C23.
 
 ### :clipboard: Current Status
 
@@ -42,17 +42,29 @@ Following is the list of features that are still not implemented, but will be in
 > [!NOTE]
 > This list might NOT include every feature that was not implemented, and can be added to as they are discovered or suggested.
 
- -  **Struct and Union empty member declarations.**
- -  **Tag type same name proper shadowing.**
- -  **K&R-style function definitions.**
+ -  **Empty structs and unions**, e.g. `struct S {};`.
+ -  **Bit-field layout.** Bit-fields are parsed, but their width doesn't affect size and offsets. Unnamed bit-fields are not supported.
+ -  **Flexible Array Member initialization and `offsetof` into its elements.**
  -  **_Complex types.**
- -  **HEX float literals.**
+ -  **_Generic selections.**
+ -  **_Alignas.**
  -  **Binary integer literals.**
- -  **Label + goto correctness checking.**
- -  **FAM, Flexible Array Member.**
+ -  **Control flow correctness checking.** `goto` to an undefined label, `break`, `continue` and `case` outside of their statements, duplicate `case` values and `return` type mismatch are not diagnosed.
+ -  **GNU statement expressions, nested functions, labels as values, `case` ranges, `a ?: b`, `__label__`, `__auto_type` and casts to union.**
+ -  **GNU 128-bit types**, `__int128` and `__float128`.
+ -  **GNU attributes that affect type layout.** `packed` works before the tag name and on members, but is ignored after the closing brace. `aligned` and `mode` are parsed, but don't change the type, and `vector_size` types are treated as opaque.
+ -  **Most of GNU `__builtin_*` functions.** They are treated as opaque and reported with a warning.
  -  **MSVC Specific compiler extensions.**
+ -  **Full implementation layer of macro pre-processing, to be free from compiler specific macro expansions.**
  -  **Full Type Table serialization into .i file for Cn_Type introspection.**
  -  **CFG, Control-Flow Graph construction and analysis interface for the advanced meta-programming.**
+
+Following is the list of features that are not currently supported and probably won't be implemented.
+
+ -  **Most of C23**, including `constexpr`, `auto` type inference, `nullptr`, `_BitInt`, `typeof_unqual`, digit separators, unnamed parameters in function definitions, labels before declarations, and keyword spellings like `bool`, `true`, `alignas` and `static_assert`.
+ -  **_Atomic.**
+ -  **_Thread_local** and GNU `__thread`.
+ -  **K&R-style function definitions.**
 
 ---
 

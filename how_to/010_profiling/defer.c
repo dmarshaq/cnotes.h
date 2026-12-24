@@ -137,7 +137,7 @@ Cn_Hook_Response defer_hook(Cn_Ast_Node **node_ptr, bool *ast_is_modified, bool 
             // being written somewhere else. An expression statement and a block cover everything
             // clean up code ever needs, anything else is far more likely to be a mistake.
             if (statement->kind != CN_AST_EXPRESSION_STATEMENT && statement->kind != CN_AST_BLOCK) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, statement, CN_DC_ILLEGAL_ATTRIBUTE, "Expected 'defer' attribute on expression statement or block.");
+                cn_panic("Expected 'defer' attribute on expression statement or block.");
                 continue;
             }
 
@@ -249,7 +249,7 @@ void defer_replace_returns(Cn_Ast_Node **statement_ptr) {
     // Any `[[defer]]` that reaches this function is nested somewhere inside the function scope,
     // the walk in `defer_hook` handles the function scope itself and never passes those here.
     if (cn_get_attribute(cn_get_attribute_specifiers(statement), CN_STR_LIT("defer")) != NULL) {
-        cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, statement, CN_DC_ILLEGAL_ATTRIBUTE, "Expected 'defer' attribute in the function scope, this defer implementation only defers to the end of the function.");
+        cn_panic("Expected 'defer' attribute in the function scope, this defer implementation only defers to the end of the function.");
         return;
     }
 
@@ -299,7 +299,7 @@ void defer_replace_returns(Cn_Ast_Node **statement_ptr) {
         // straight out of the function's clean up chain, so all we can do is warn about it.
         case CN_AST_GOTO:
             if (cn_array_list_length(&deferred_stack) > 0) {
-                cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, statement, CN_DC_EXPECTED_AST_NODE, "Expected other statements but 'goto' in the function with defer, use of this 'goto' can lead to undefined behavioar, if it jumps over the deferred statements.");
+                cn_log(CN_WARNING, "Expected other statements but 'goto' in the function with defer, use of this 'goto' can lead to undefined behavioar, if it jumps over the deferred statements.");
             }
             break;
 

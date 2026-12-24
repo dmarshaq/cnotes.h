@@ -25,7 +25,6 @@ Tags are written inside comments to signify the importance of certain informatio
 | `TODO`            | Planned work.                                                                                                                         | **No**                 |
 | `LEAK`            | Known memory leak, usually one done on purpose.                                                                                       | **No**                 |
 | `TEMPORARY`       | Code meant to be replaced.                                                                                                            | **No**                 |
-| `FIXME`           | Known bug.                                                                                                                            | **No**                 |
 | `TEST`            | Signifies that doc comment is for the test. See **Testing**.                                                                          | **Yes**                |
 
 By default, all tags should be renderable by the documentation tool---documentation-specific tags are simply the ones used only inside documentation blocks.
@@ -34,7 +33,7 @@ By default, all tags should be renderable by the documentation tool---documentat
 
 `cnotes.h` already contains a description of how API stability is achieved, so it won't be repeated here. The version number must be incremented according to the level of change. There are two things to remember:
 
-* Deprecated functions are marked with `CN_DEPRECATED(msg)` and kept for at least one minor release, then removed.
+* Deprecated functions are marked with `[[deprecated("message")]]` and kept for at least one minor release, then removed.
 * The changelog must be updated on every PATCH, MINOR or MAJOR change. For now, it is kept at the bottom of the `cnotes.h` file.
 
 An API documentation block is formatted in the following way:
@@ -67,30 +66,34 @@ The `AI` tag can be used in both **Documentation** and **In-Code Comments**. It 
 
 ## Testing
 
-The project relies heavely on **single execution**  tests.
+The project relies heavily on **single execution** tests. There are two kinds of them:
+
+* `tests/integration/`---C source files processed by the runner built from `tests/runner.c`. This is the primary way of testing the library.
+* `tests/exec/`---programs that use the library directly. Each one is compiled, linked against the static library and executed.
 
 ### Commands
 
 ```bash
 ./nob test                      # Run all tests.
+./nob test parse_enum.c         # Run only specified tests, multiple file names can be given.
 ```
 
 ### How It Works
 
-1. **Recording**: Each tests result is checked against the golden file created by the user: `.stdout.txt` file.
-2. **Testing**: `./nob test` compiles and runs the test, comparing stdout against the recorded `.stdout.txt`.
-3. **Results**: `SUCCESS`, `BUILD_FAIL`, `RUNTIME_FAIL`, `UNEXPECTED_OUTPUT` or `TIMEOUT`.
+1. **Running**: `./nob test` builds two runners, `std` and `gnu` (`CN_GNU` defined), and runs every integration test with both of them. Exec tests are built and run only with the standard library.
+2. **Checking output**: stdout of the test is compared against its golden file, `.stdout.txt`, created by the user. If there is no golden file, stdout is expected to be empty.
+3. **Checking diagnostics**: Diagnostics reported during an integration test are compared against the ones the test expects. See **Tests Structure**.
+4. **Results**: `SUCCESS`, `BUILD_FAIL`, `RUNTIME_FAIL`, `UNEXPECTED_OUTPUT` or `TIMEOUT`. Mismatched diagnostics result in `RUNTIME_FAIL`.
 
 ### Tests Structure
 
-This section is specifically applied to `tests/parse/` tests since they will be primary testing
-way for this library.
+This section is specifically applied to `tests/integration/` tests.
 
 Each test gets one `.c` file. On the very top of the file optional doc `/**...*/` comment can be inserted that
 starts with `TEST: ...` tag. It will be scanned by the testing tool for the `--flags`.
 
-Flags are written on the last line of the comment, on their own, without any other text. A line
-whose first non space characters are `--` is parsed as a flags line; any non flag text on it is an error.
+Flags are written on their own line of the comment, without any other text. A line whose first non space
+characters are `--` is parsed as a flags line; any non flag text or unknown flag on it is an error.
 
 ```c
 /**
@@ -98,22 +101,42 @@ whose first non space characters are `--` is parsed as a flags line; any non fla
  *
  * Description of what the test covers.
  *
- * --gnu
+ * --gnu --meta=reparse.c
  */
 ```
 
-Upon completion the test will be ran with all flags accounted for. If no comment or no flags are written
-the test will be ran in default configuration.
+If no comment or no flags are written the test will be run in default configuration.
 
-Once test is ran, the output is compared against `.stdout.txt` golden file that **MUST** be located next to
-the test file.
+| FLAG              | Meaning                                                                                                        |
+|-------------------|----------------------------------------------------------------------------------------------------------------|
+| `--gnu`           | Test will be run only by the `gnu` runner.                                                                     |
+| `--emit`          | Code emitted by the library is compared against `.emit.txt` golden file.                                       |
+| `--meta=file.c`   | Enables meta program from `tests/meta/`, it must be listed in `meta_test_extensions.h`. Can be used repeatedly.|
 
-| FLAG              | Meaning                                                                   |
-|-------------------|---------------------------------------------------------------------------|
-| `--gnu`           | Test will be ran with cnotes gnu runner (`CN_GNU` defined).               |
+Golden files **MUST** be located next to the test file and share its name, both runners are compared against
+the same golden file.
 
+Expected diagnostics are written in a `//` comment, on the line the diagnostic is reported at:
 
-### Known tool feature limitation are all stated in README.md.
+```c
+struct S { int x; };
+struct S { int x; };                        // --diagnose struct-redefinition
+
+int a = __builtin_a + __builtin_b;          // --diagnose unknown-builtin 2
+
+enum E {
+    A = 1 / 0,                              // --diagnose division-by-zero --diagnose enumerator-non-constant
+};
+```
+
+The format is `--diagnose name [count]`, where `name` is the diagnostic name from `CN__DIAGNOSTIC_DOMAIN` and `count`
+is the exact amount of such diagnostics expected on the line, `1` by default. The comment must start with
+`--diagnose`, and can contain multiple of them. Test fails if an expected diagnostic is not reported, or if
+any other diagnostic is.
+
+Tests that target a specific diagnostic are named `diagnose_*.c` after it, e.g. `diagnose_struct_redefinition.c`.
+
+### Known feature limitations are all stated in README.md.
 
 Everything else should be a fair ground to cover with testing.
 

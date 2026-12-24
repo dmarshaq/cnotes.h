@@ -190,7 +190,7 @@ bool defer_walk_block(Cn_Ast_Block *block) {
                 case CN_AST_SWITCH:
                     break;
                 default: 
-                    cn_diagnostic_node(CN_DIAGNOSTIC_ERROR, statement, CN_DC_EXPECTED_AST_NODE, "Expected 'defer' attribute on declaration, expression statement, block, for, while, if or switch.");
+                    cn_panic("Expected 'defer' attribute on declaration, expression statement, block, for, while, if or switch.");
                     return 0;
             }
 
@@ -396,7 +396,7 @@ bool defer_explore_statement(Cn_Ast_Node **statement_ptr) {
 
             case CN_AST_GOTO:
                 if (cn_array_list_length(&deferred_stack) > 0) {
-                    cn_diagnostic_node(CN_DIAGNOSTIC_WARNING, statement, CN_DC_EXPECTED_AST_NODE, "Expected other statements but 'goto' in the function scope with defer, use of this 'goto' can lead to undefined behavioar, if it jumps outside of the block with deferred items.");
+                    cn_log(CN_WARNING, "Expected other statements but 'goto' in the function scope with defer, use of this 'goto' can lead to undefined behavioar, if it jumps outside of the block with deferred items.");
                 }
                 break;
 
