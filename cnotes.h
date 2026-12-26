@@ -1,4 +1,4 @@
-/*  cnotes - v0.4.0 - MIT License - https://github.com/dmarshaq/cnotes.hannotation);
+/*  cnotes - v0.4.1 - MIT License - https://github.com/dmarshaq/cnotes.h
 
     A header-only library for building C meta programs, static analysis tools, 
     and source transformation pipelines - operating directly on pre-processed .i files.
@@ -1011,6 +1011,8 @@ CNDEF Cn_Chained_Arena cn_chained_arena_make(size_t block_capacity);
  * NOTE: If `size` is bigger than the arena's `block_capacity`, an oversized block of exactly
  * that size is allocated to hold it, and a warning is logged.
  *
+ * IMPORTANT: Aligns `size` to `CN_ARENA_ALIGNMENT`.
+ *
  * SINCE: 0.3.0
  */
 CNDEF void *cn_chained_arena_alloc(Cn_Chained_Arena *arena, size_t size);
@@ -1496,7 +1498,6 @@ typedef struct {
 typedef enum {
     CN_HASH_TABLE_SLOT_EMPTY,
     CN_HASH_TABLE_SLOT_OCCUPIED,
-    CN_HASH_TABLE_SLOT_DELETED,
 } Cn_Hash_Table_Slot_State;
 
 /**
@@ -1644,7 +1645,6 @@ typedef struct {
 typedef enum {
     CN_HASH_SET_SLOT_EMPTY,
     CN_HASH_SET_SLOT_OCCUPIED,
-    CN_HASH_SET_SLOT_DELETED,
 } Cn_Hash_Set_Slot_State;
 
 /**
@@ -8594,13 +8594,12 @@ CNDEF Cn_Arena cn_arena_make(size_t capacity) {
 }
 
 CNDEF void *cn_arena_alloc(Cn_Arena *arena, size_t size) {
-    arena->ptr += size;
-
-    if (arena->ptr > arena->allocation + arena->capacity) {
+    if (arena->ptr + size > arena->allocation + arena->capacity) {
         cn_log(CN_LOG_ERROR, "Couldn't allocate %zu bytes of memory from the arena, this allocation exceeded arena's capacity.", size);
         return NULL;
     }
 
+    arena->ptr += size;
     return arena->ptr - size;
 }
 
@@ -9323,6 +9322,7 @@ CNDEF int64_t cn__hash_table_push_key(void **table, void *key) {
         slot = cn__hash_table_get_slot(header, insertion_idx);
 
         if (slot->state != CN_HASH_TABLE_SLOT_OCCUPIED) {
+
             slot->state = CN_HASH_TABLE_SLOT_OCCUPIED;
             slot->hash = hash;
             memcpy(slot + 1, key, header->key_size);
@@ -9364,23 +9364,34 @@ CNDEF void *cn__hash_table_get(void **table, void *key) {
 CNDEF void cn__hash_table_remove(void **table, void *key) {
     Cn_Hash_Table_Header *header = cn_hash_table_header(table);
 
-    uint64_t hash = header->hash_func(key);
-    int64_t idx = hash % header->capacity;
+    uint8_t *item = cn__hash_table_get(table, key);
+    if (item == NULL) return;
 
-    Cn_Hash_Table_Slot *slot;
-    int64_t probe_idx;
-    for (int64_t i = 0; i < header->capacity; i++) {
-        probe_idx = (idx + i) % header->capacity;
-        slot = cn__hash_table_get_slot(header, probe_idx);
+    uint8_t *data = (uint8_t *)*table;
+    int64_t  hole = (item - data) / header->item_size;
 
-        if (slot->state == CN_HASH_TABLE_SLOT_EMPTY) return;
+    // Walking the rest of the cluster, moving back every entry that is allowed to live in the hole.
+    for (int64_t i = 1, idx = hole; i < header->capacity; i++) {
+        idx = (idx + 1) % header->capacity;
 
-        if (slot->state == CN_HASH_TABLE_SLOT_OCCUPIED && slot->hash == hash && header->equals_func(key, slot + 1)) {
-            slot->state = CN_HASH_TABLE_SLOT_DELETED;
-            return;
-        }
+        Cn_Hash_Table_Slot *slot = cn__hash_table_get_slot(header, idx);
+        if (slot->state != CN_HASH_TABLE_SLOT_OCCUPIED) break;
+
+        // How far the entry is from its home index, and how far it is from the hole.
+        int64_t home          = slot->hash % header->capacity;
+        int64_t home_distance = (idx - home + header->capacity) % header->capacity;
+        int64_t hole_distance = (idx - hole + header->capacity) % header->capacity;
+
+        // Hole is before the home index, lookup would never find the entry there.
+        if (home_distance < hole_distance) continue;
+
+        memcpy(cn__hash_table_get_slot(header, hole), slot, sizeof(Cn_Hash_Table_Slot) + header->key_size);
+        memcpy(data + hole * header->item_size, data + idx * header->item_size, header->item_size);
+        hole = idx;
     }
 
+    cn__hash_table_get_slot(header, hole)->state = CN_HASH_TABLE_SLOT_EMPTY;
+    header->count--;
 }
 
 CNDEF void cn__hash_table_free(void **table) {
@@ -9576,22 +9587,43 @@ CNDEF void cn__hash_set_remove(Cn_Hash_Set_Header *header) {
     uint8_t *data = item + header->item_size;
 
     uint64_t hash = header->hash_func(item);
-    int64_t idx = hash % header->capacity;
+    int64_t  hole = -1;
 
-    Cn_Hash_Set_Slot *slot;
-    int64_t probe_idx;
-    for (int64_t i = 0; i < header->capacity; i++) {
-        probe_idx = (idx + i) % header->capacity;
-        slot = cn__hash_set_get_slot(header, probe_idx);
-        
-        if (slot->state == CN_HASH_SET_SLOT_EMPTY) return;
+    // Finding the item, its slot becomes the hole.
+    for (int64_t i = 0, idx = hash % header->capacity; i < header->capacity; i++, idx = (idx + 1) % header->capacity) {
+        Cn_Hash_Set_Slot *slot = cn__hash_set_get_slot(header, idx);
+        if (slot->state != CN_HASH_SET_SLOT_OCCUPIED) return;
 
-        if (slot->state == CN_HASH_SET_SLOT_OCCUPIED && slot->hash == hash && header->equals_func(item, data + probe_idx * header->item_size)) {
-            slot->state = CN_HASH_SET_SLOT_DELETED;
-            header->count--;
-            return;
+        if (slot->hash == hash && header->equals_func(item, data + idx * header->item_size)) {
+            hole = idx;
+            break;
         }
     }
+
+    if (hole == -1) return;
+
+    // Walking the rest of the cluster, moving back every item that is allowed to live in the hole.
+    for (int64_t i = 1, idx = hole; i < header->capacity; i++) {
+        idx = (idx + 1) % header->capacity;
+
+        Cn_Hash_Set_Slot *slot = cn__hash_set_get_slot(header, idx);
+        if (slot->state != CN_HASH_SET_SLOT_OCCUPIED) break;
+
+        // How far the item is from its home index, and how far it is from the hole.
+        int64_t home          = slot->hash % header->capacity;
+        int64_t home_distance = (idx - home + header->capacity) % header->capacity;
+        int64_t hole_distance = (idx - hole + header->capacity) % header->capacity;
+
+        // Hole is before the home index, lookup would never find the item there.
+        if (home_distance < hole_distance) continue;
+
+        *cn__hash_set_get_slot(header, hole) = *slot;
+        memcpy(data + hole * header->item_size, data + idx * header->item_size, header->item_size);
+        hole = idx;
+    }
+
+    cn__hash_set_get_slot(header, hole)->state = CN_HASH_SET_SLOT_EMPTY;
+    header->count--;
 }
 
 CNDEF void cn__hash_set_free(Cn_Hash_Set_Header *header) {
@@ -10456,26 +10488,6 @@ CNDEF bool cn_token_equals(Cn_Token *a, Cn_Token *b) {
             cn_str_equals(&a->loc.file, &b->loc.file)       &&
             cn_str_equals(&a->src.source, &b->src.source)
             ;
-}
-
-CNDEF void cn_lexer_print_snippet(Cn_Lexer *lexer, uint64_t index, int64_t length) {
-    Cn_String line = cn_str_eat_chars(lexer->content, lexer->bol);
-    int64_t end = cn_str_find_char_left(line, '\n');
-    if (end == -1) {
-        end = lexer->content.length - lexer->bol;
-    }
-    line = cn_str_substring(line, 0, end);
-    uint64_t underline_offset = index - lexer->bol;
-
-    fprintf(stderr, "\n%4"PRId64" | %.*s", lexer->line, CN_STR_UNPACK(cn_str_substring(line, 0, underline_offset)));
-    fprintf(stderr, "\033[31m%.*s\033[0m", CN_STR_UNPACK(cn_str_substring(line, underline_offset, underline_offset + length)));
-    fprintf(stderr, "%.*s\n", CN_STR_UNPACK(cn_str_substring(line, underline_offset + length, line.length)));
-    fprintf(stderr, "     | %*s\033[31m^", (int)underline_offset, "");
-
-    for(int64_t i = 1; i < length; i++)
-        fputc('~', stderr);
-
-    fputs("\033[0m\n\n", stderr);
 }
 
 /**
@@ -24370,6 +24382,9 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
 
 /* 
     Revision history:
+        0.4.1 ()            Fixed `cn_hash_table_remove` bug, not decrementing count.
+                            Revise `cn_hash_table_remove` and `cn_hash_set_removed` now both don't leave DELETED slots.
+                                - `CN_HASH_TABLE_SLOT_DELETED` and `CN_HASH_SET_SLOT_DELETED` are now removed.
         0.4.0 (2026-12-24)  Revised documentation layout and added tag modifiers for PARAM and MEMBER.
                             Added optional parameters to `cn_analyze_to_type`.
                             Added ability to pass additional attribute specifiers to `cn_analyze_to_type` and `cn_analyze_declaration`.
