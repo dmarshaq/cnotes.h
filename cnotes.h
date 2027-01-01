@@ -376,6 +376,13 @@ typedef struct {
 #define CN_STR_BUFFER_EMPTY(size)       CN_STR(size, (char[size]){})
 
 /**
+ * Constructs `Cn_String` directly from NUL terminated string.
+ *
+ * SINCE: 0.4.1
+ */
+#define CN_STRC(cstr)                   ((Cn_String) { (int64_t)strlen(cstr), (char *)cstr } )
+
+/**
  * Unpacks `Cn_String` into its length and data components, for use with `%.*s` in formatting.
  *
  * For example given string `str`:
@@ -1510,6 +1517,8 @@ typedef struct {
     uint64_t hash;
 } Cn_Hash_Table_Slot;
 
+CNDEF Cn_Hash_Table_Slot *cn__hash_table_get_slot(Cn_Hash_Table_Header *header, int64_t idx);
+
 /**
  * Makes new hash table allocated dynamically with a `Cn_Hash_Table_Header` included.
  *
@@ -1562,7 +1571,7 @@ typedef struct {
 #define cn_hash_table_put(ptr_table, item, ptr_key)\
     do {\
         cn__hash_table_resize_to_fit((void **)(ptr_table), cn_hash_table_count(ptr_table) + 1);\
-        (*ptr_table)[cn__hash_table_push_key((void **)(ptr_table), ptr_key)] = item;\
+        (*ptr_table)[cn__hash_table_push_key((void **)(ptr_table), (void *)(ptr_key))] = item;\
     } while(0)
 
 /**
@@ -1573,7 +1582,7 @@ typedef struct {
  * SINCE: 0.3.0
  */
 #define cn_hash_table_get(ptr_table, ptr_key)\
-    cn__hash_table_get((void **)(ptr_table), ptr_key)
+    cn__hash_table_get((void **)(ptr_table), (void*)ptr_key)
 
 /**
  * Removes `item` from the hash table, by the hash of its key.
@@ -10908,7 +10917,7 @@ CNDEF Cn_String cn_type_stringify(Cn_String buffer, const Cn_Type *type, Cn_Stri
 CNDEF void cn_type_print(const Cn_Type *t) {
     if (t == NULL) { fputs("<null>", stderr); return; }
 
-    char buf[256];
+    char buf[512];
     Cn_String str = cn_type_stringify(CN_STR(sizeof(buf), buf), t, (Cn_String) {0});
     if (str.data == NULL) {
         fputs("<stringify failed>", stderr);
@@ -13520,7 +13529,7 @@ CNDEF const Cn_Type *cn__analyze_type_from_primitive(Cn_Ast_Node *ts) {
     Cn_Type type = {0};
 
     if (prim->primitive_kind == CN_AST_TYPE_NONE) {
-        // @TODO: This warning won't ever be emitted?
+        // TODO: This warning won't ever be emitted?
         // Because, no primitive data means there was no type specifier to begin with,
         // which would be an error when parsing declaration specifiers.
         if (prim->width == CN_AST_TYPE_WIDTH_NONE && prim->sign == CN_AST_TYPE_SIGN_NONE) {
@@ -14525,7 +14534,7 @@ CNDEF const Cn_Type *cn__analyze_type_apply_array(const Cn_Type *result, Cn_Ast_
     Cn_Ast_Direct_Declarator_Array *arr = cn_ast_as(Direct_Declarator_Array, dd);
     
     // Casting down to pointer type if adjusting parameter.
-    // @TODO: Add qualifiers to pointer, 
+    // TODO: Add qualifiers to pointer, 
     // once parsing qualifiers in array declarator is supported.
     if (apply_parameter_adjustment && (arr->direct_declarator == NULL || arr->direct_declarator->kind == CN_AST_IDENTIFIER)) {
         result = cn__analyze_make_pointer(result);
@@ -14760,7 +14769,7 @@ CNDEF const Cn_Type *cn__analyze_to_type_opt(Cn_Ast_Qualifier_Flags qualifier, v
     // as libraries extension under GNU. If later it will cause problems it will be implemented
     // as its own type.
     //
-    // @TODO: Opaque solution described above doesn't work on real headers that use vector types.
+    // TODO: Opaque solution described above doesn't work on real headers that use vector types.
     // So until the library implements its own vector type those headers will sadly be incompatible.
     Cn_Ast_Attribute *attr_vec_size = cn_get_attribute(opt.attribute_specifiers, CN_STR_LIT("vector_size"));
     if (attr_vec_size != NULL) {
@@ -16556,7 +16565,7 @@ CNDEF Cn_Any cn__analyze_evaluate_sizeof_alignof(Cn_Ast_Node *node, void *buffer
 
     Cn_Ast_Node *child = (cn_ast_as(Sizeof, node)->target);
 
-    // @TODO: Future me, this is just repetition of the code from 
+    // TODO: Future me, this is just repetition of the code from 
     // typechecker, ideally that should be optimized?
     const Cn_Type *operand_type;
     if (child->kind == CN_AST_TYPE_NAME) {
@@ -16577,7 +16586,7 @@ CNDEF Cn_Any cn__analyze_evaluate_sizeof_alignof(Cn_Ast_Node *node, void *buffer
     // Size of opaque is unknown, so it is not a constant.
     if (operand_type->kind == CN_OPAQUE) return (Cn_Any) {0};
 
-    // @TODO: Future me, is `operand_type->size < 0` check redundant?
+    // TODO: Future me, is `operand_type->size < 0` check redundant?
     if (!(operand_type->flags & CN_TYPE_COMPLETE) || operand_type->size < 0) return (Cn_Any) {0};      
 
     Cn_Any result = { 
@@ -17554,6 +17563,20 @@ CNDEF void cn__emit_code(Cn_Emitter *e, Cn_Ast_Code *node) {
     cn__emit_str(e, left);
 }
 
+/**
+ * Helper to emit expression in the context where 
+ * comma expression MUST be wrapped in '(...)'
+ */
+CNDEF void cn__emit_no_comma(Cn_Emitter *e, void *expression) {
+    if (CN_AST_ASSIGNMENT_OPERATOR_PRECEDENCE > cn_get_expression_precedence(expression)) {
+        cn__emit_str_lit(e, "(");
+        cn_emit(e, expression);
+        cn__emit_str_lit(e, ")");
+    } else {
+        cn_emit(e, expression);
+    }
+}
+
 // Forward declarations of internal emit functions.
 CNDEF void cn__emit_storage_specifiers(Cn_Emitter *e, Cn_Ast_Storage_Specifier_Flags storage);
 CNDEF void cn__emit_qualifiers(Cn_Emitter *e, Cn_Ast_Qualifier_Flags qualifiers);
@@ -17638,11 +17661,13 @@ CNDEF void cn__emit_block(Cn_Emitter *e, Cn_Ast_Block *node) {
 }
 
 CNDEF void cn__emit_block_items(Cn_Emitter *e, Cn_Ast_Nodes block_items) {
-    for (int64_t i = 0; i < block_items.length - 1; i++) {
-        cn_emit(e, block_items.ptrs[i]);
-        cn__emit_newline(e);
+    if (block_items.length > 0) {
+        for (int64_t i = 0; i < block_items.length - 1; i++) {
+            cn_emit(e, block_items.ptrs[i]);
+            cn__emit_newline(e);
+        }
+        cn_emit(e, block_items.ptrs[block_items.length - 1]);
     }
-    cn_emit(e, block_items.ptrs[block_items.length - 1]);
 }
 
 CNDEF void cn__emit_block_item(Cn_Emitter *e, Cn_Ast_Block_Item *node) {
@@ -18006,7 +18031,7 @@ CNDEF void cn__emit_call(Cn_Emitter *e, Cn_Ast_Call *node) {
     cn__emit_str_lit(e, "(");
     for (int64_t i = 0; i < node->arguments.length; i++) {
         if (i > 0) cn__emit_str_lit(e, ", ");
-        cn_emit(e, node->arguments.ptrs[i]);
+        cn__emit_no_comma(e, node->arguments.ptrs[i]);
     }
     cn__emit_str_lit(e, ")");
 }
@@ -18068,7 +18093,7 @@ CNDEF void cn__emit_gnu_types_compatible(Cn_Emitter *e, Cn_Ast_Gnu_Types_Compati
 
 CNDEF void cn__emit_gnu_va_arg(Cn_Emitter *e, Cn_Ast_Gnu_Va_Arg *node) {
     cn__emit_str_lit(e, "__builtin_va_arg(");
-    cn_emit(e, node->expression);
+    cn__emit_no_comma(e, node->expression);
     cn__emit_str_lit(e, ", ");
     cn_emit(e, node->type_name);
     cn__emit_str_lit(e, ")");
@@ -18076,11 +18101,11 @@ CNDEF void cn__emit_gnu_va_arg(Cn_Emitter *e, Cn_Ast_Gnu_Va_Arg *node) {
 #endif // CN_GNU
 
 CNDEF void cn__emit_type_equals(Cn_Emitter *e, Cn_Ast_Type_Equals *node) {
-    // @TODO: Check if this can even be the case...
+    // TODO: Check if this can even be the case...
     // Not typechecked yet, emitted as written, so it can be parsed again.
     if (node->type == NULL) {
         cn__emit_str_lit(e, "__cn_type_equals(");
-        cn_emit(e, node->expression);
+        cn__emit_no_comma(e, node->expression);
         cn__emit_str_lit(e, ", ");
         cn_emit(e, node->type_name);
         cn__emit_str_lit(e, ")");
@@ -18175,7 +18200,7 @@ cn_emit(e, node->literal);
 
 CNDEF void cn__emit_initializer(Cn_Emitter *e, Cn_Ast_Initializer *node) {
     if (node->expression != NULL) {
-        cn_emit(e, node->expression);
+        cn__emit_no_comma(e, node->expression);
         return;
     }
 
@@ -18200,7 +18225,7 @@ CNDEF void cn__emit_designation(Cn_Emitter *e, Cn_Ast_Designation *node) {
     for (int64_t i = 0; i < node->designators.length; i++) {
         cn_emit(e, node->designators.ptrs[i]);
 
-        // @TODO: Figure out if I was smoking smth when I wrote it;
+        // TODO: Figure out if I was smoking smth when I wrote it;
         // once figured factor it out.
         if (i == node->designators.length - 1) {
             cn__emit_str_lit(e, " = ");
@@ -19846,7 +19871,7 @@ CNDEF Cn_Ast_Node *cn_parse_expression_increasing_precedence(Cn_Lexer *lexer, vo
 
         if (!cn_parse_expect(lexer, CN_TOKEN_COLON)) goto error;
 
-        child = cn_parse_expression(lexer, -1, flags);
+        child = cn_parse_expression(lexer, 2, flags);
         if (child == NULL) goto error;
 
         node.if_false = child;
@@ -23602,7 +23627,7 @@ CNDEF void cn_tu_log_types(Cn_Translation_Unit *tu) {
         void *block = tu->data.type_arena.block;
         Cn_Chained_Arena_Block_Header *h;
         while(true) {
-            cn_chained_arena_foreach_in_block(Cn_Type, type, tu->data.type_arena.block) {
+            cn_chained_arena_foreach_in_block(Cn_Type, type, block) {
                 cn_type_print(type);
                 fputc('\n', stderr);
             }
@@ -24382,9 +24407,14 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
 
 /* 
     Revision history:
-        0.4.1 ()            Fixed `cn_hash_table_remove` bug, not decrementing count.
+        0.4.1 (2027-01-01)  Fixed `cn_hash_table_remove` bug, not decrementing count.
                             Revise `cn_hash_table_remove` and `cn_hash_set_removed` now both don't leave DELETED slots.
                                 - `CN_HASH_TABLE_SLOT_DELETED` and `CN_HASH_SET_SLOT_DELETED` are now removed.
+                            Added `CN_STRC` macro to convert NUL terminated strings into `Cn_String`.
+                            Fixed ternary expression parsing bug where `if_false` child was parsed with precedence `-1` instead of `2`.
+                            Revised `cn_type_stringify` now buffer is of size `512`, some types where overflowing `256` buffer.
+                            Fixed comma expression bug, now is `cn__emit_no_comma` is used to wrap comma expression in parenthesis in cases where it is required.
+                            Fixed `cn_tu_log_types` bug where same block was used over and over again in the iteration.
         0.4.0 (2026-12-24)  Revised documentation layout and added tag modifiers for PARAM and MEMBER.
                             Added optional parameters to `cn_analyze_to_type`.
                             Added ability to pass additional attribute specifiers to `cn_analyze_to_type` and `cn_analyze_declaration`.

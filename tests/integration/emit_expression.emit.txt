@@ -130,7 +130,7 @@ void test_expressions() {
     a = add(a, b);
     a = add(add(1, 2), 3);
     a = add(a + b, c * i);
-    a = add(a, b, c);
+    a = add((a, b), c);
     add(a, b);
     fp = negate;
     fp = &negate;
