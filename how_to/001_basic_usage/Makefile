@@ -1,5 +1,5 @@
 CC      	:= gcc
-CFLAGS  	:= -Wextra -Wall -std=c99
+CFLAGS  	:= -Wextra -Wno-override-init -Wall -std=c99
 SRC_DIR 	:= src
 BUILD_DIR 	:= build
 

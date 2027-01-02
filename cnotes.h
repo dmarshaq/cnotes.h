@@ -1,4 +1,4 @@
-/*  cnotes - v0.4.1 - MIT License - https://github.com/dmarshaq/cnotes.h
+/*  cnotes - v0.4.2 - MIT License - https://github.com/dmarshaq/cnotes.h
 
     A header-only library for building C meta programs, static analysis tools, 
     and source transformation pipelines - operating directly on pre-processed .i files.
@@ -171,6 +171,13 @@
 #define CN_INFO     0
 #define CN_WARNING  1
 #define CN_ERROR    2 
+
+#define CN_MAX_ALIGN 16
+#define CN_ALIGN_UP(x, a)   (((x) + (a) - 1) & ~((a) - 1))
+#define CN_ALIGN_DOWN(x, a) ((x) & ~((a) - 1))
+#define CN_IS_ALIGNED(x, a) (((x) & ((a) - 1)) == 0)
+
+#define CN_FOREACH_IN(type, it, mem, mem_size) for (type *it = (type *)(mem); (uint8_t *)it <= (uint8_t *)(mem) + mem_size - sizeof(type); it++)
 
 /**
  * ============================================
@@ -888,18 +895,36 @@ struct cn_allocator {
  */
 typedef struct { CN_ALLOCATOR_BASE;
     size_t capacity;
+    size_t alignment;
     void *allocation;
     void *ptr;
 } Cn_Arena;
 
 /**
+ * Struct that contains optionals when making 
+ * arena or chained arena allocator.
+ *
+ * SINCE: 0.4.2
+ */
+typedef struct {
+    size_t alignment;
+} Cn_Arena_Opt;
+
+/**
  * Constructs arena and allocates `capacity` bytes of memory for it.
+ *
+ * See `Cn_Arena_Opt` for all optional params.
+ *
+ * PARAM alignment [optional]: Must be multiple of `2`, all allocations are aligned to this value.
+ * By default is `CN_MAX_ALIGN` which is `16` bytes.
  *
  * RETURNS: New arena, zeroed out if memory couldn't be allocated.
  *
- * SINCE: 0.3.0
+ * SINCE: 0.4.2
  */
-CNDEF Cn_Arena cn_arena_make(size_t capacity);
+#define cn_arena_make(capacity, ...)    cn__arena_make_opt(capacity, (Cn_Arena_Opt) { .alignment = max_align_t, __VA_ARGS__ })
+
+CNDEF Cn_Arena cn__arena_make_opt(size_t capacity, Cn_Arena_Opt opt);
 
 /**
  * Allocates next chunk of `size` bytes from `arena`.
@@ -976,6 +1001,7 @@ CNDEF void cn_arena_destroy(Cn_Arena *arena);
  * SINCE: 0.3.0
  */
 typedef struct { CN_ALLOCATOR_BASE;
+    size_t alignment;
     size_t block_capacity;
     void  *block;
 } Cn_Chained_Arena;
@@ -1004,11 +1030,18 @@ typedef struct {
 /**
  * Constructs chained arena, allocating its first block of `block_capacity` bytes.
  *
+ * See `Cn_Arena_Opt` for all optional params.
+ *
+ * PARAM alignment [optional]: Must be multiple of `2`, all allocations are aligned to this value.
+ * By default is `CN_MAX_ALIGN` which is `16` bytes.
+ *
  * RETURNS: New chained arena.
  *
- * SINCE: 0.3.0
+ * SINCE: 0.4.2
  */
-CNDEF Cn_Chained_Arena cn_chained_arena_make(size_t block_capacity);
+#define cn_chained_arena_make(block_capacity, ...)  cn__chained_arena_make_opt(block_capacity, (Cn_Arena_Opt) { .alignment = CN_MAX_ALIGN, __VA_ARGS__ })
+
+CNDEF Cn_Chained_Arena cn__chained_arena_make_opt(size_t block_capacity, Cn_Arena_Opt opt);
 
 /**
  * Allocates `size` bytes from `arena`.
@@ -1017,8 +1050,6 @@ CNDEF Cn_Chained_Arena cn_chained_arena_make(size_t block_capacity);
  *
  * NOTE: If `size` is bigger than the arena's `block_capacity`, an oversized block of exactly
  * that size is allocated to hold it, and a warning is logged.
- *
- * IMPORTANT: Aligns `size` to `CN_ARENA_ALIGNMENT`.
  *
  * SINCE: 0.3.0
  */
@@ -1096,7 +1127,8 @@ CNDEF size_t cn_chained_arena_allocated(Cn_Chained_Arena *arena);
  *
  * SINCE: 0.3.0
  */
-#define cn_chained_arena_foreach_in_block(type, it, block) for (type *it = (type *)(block); (uint8_t *)it <= (uint8_t *)(block) + CN_CHAINED_ARENA_BLOCK_HEADER(block)->allocated - sizeof(type); it++)
+#define cn_chained_arena_foreach_in_block(type, it, block) CN_FOREACH_IN(type, it, block, CN_CHAINED_ARENA_BLOCK_HEADER(block)->allocated)
+
 
 /**
  * Completely destroys `arena` and frees all memory occupied by it.
@@ -8581,7 +8613,8 @@ CNDEF Cn_String cn_sb_to_str(Cn_String_Builder *sb) {
  * IMPLEMENTATION SECTION: Allocator 
  * ============================================
  */
-CNDEF Cn_Arena cn_arena_make(size_t capacity) {
+CNDEF Cn_Arena cn__arena_make_opt(size_t capacity, Cn_Arena_Opt opt) {
+    CN_ASSERT(opt.alignment > 0);
     CN_ASSERT(capacity > 0);
 
     void *mem = realloc(NULL, capacity);
@@ -8597,12 +8630,19 @@ CNDEF Cn_Arena cn_arena_make(size_t capacity) {
         .free       = (Cn_Free *)cn_arena_free,
         .free_all   = (Cn_Free_All *)cn_arena_free_all,
         .capacity   = capacity,
+        .alignment  = opt.alignment,
         .allocation = mem,
         .ptr        = mem,
     };
 }
 
 CNDEF void *cn_arena_alloc(Cn_Arena *arena, size_t size) {
+    if (size == 0) {
+        cn_log(CN_WARNING, "0 sized allocation in arena.");
+        return arena->ptr;
+    }
+
+    size = CN_ALIGN_UP(size, arena->alignment);
     if (arena->ptr + size > arena->allocation + arena->capacity) {
         cn_log(CN_LOG_ERROR, "Couldn't allocate %zu bytes of memory from the arena, this allocation exceeded arena's capacity.", size);
         return NULL;
@@ -8632,7 +8672,8 @@ CNDEF void cn_arena_destroy(Cn_Arena *arena) {
     *arena = (Cn_Arena) {0};
 }
 
-CNDEF Cn_Chained_Arena cn_chained_arena_make(size_t block_capacity) {
+CNDEF Cn_Chained_Arena cn__chained_arena_make_opt(size_t block_capacity, Cn_Arena_Opt opt) {
+    CN_ASSERT(opt.alignment > 0);
     CN_ASSERT(block_capacity > 0);
 
     Cn_Chained_Arena_Block_Header *header = realloc(NULL, sizeof(Cn_Chained_Arena_Block_Header) + block_capacity);
@@ -8647,15 +8688,20 @@ CNDEF Cn_Chained_Arena cn_chained_arena_make(size_t block_capacity) {
         .realloc    = (Cn_Realloc *)cn_chained_arena_realloc,
         .free       = (Cn_Free *)cn_chained_arena_free,
         .free_all   = (Cn_Free_All *)cn_chained_arena_free_all,
+        .alignment  = opt.alignment,
         .block_capacity = block_capacity,
         .block = header + 1,
     };
 }
 
 CNDEF void *cn_chained_arena_alloc(Cn_Chained_Arena *arena, size_t size) {
-    CN_ASSERT(size > 0);
-
     Cn_Chained_Arena_Block_Header *header = CN_CHAINED_ARENA_BLOCK_HEADER(arena->block);
+    if (size == 0) {
+        cn_log(CN_WARNING, "0 sized allocation in chained arena.");
+        return (uint8_t *)arena->block + header->allocated;
+    }
+
+    size = CN_ALIGN_UP(size, arena->alignment);
 
     if ((header->allocated + size) > header->capacity) {
         Cn_Chained_Arena_Block_Header *next = header->next;
@@ -8717,6 +8763,8 @@ CNDEF void cn_chained_arena_free_all(Cn_Chained_Arena *arena) {
 CNDEF void cn_chained_arena_dealloc(Cn_Chained_Arena *arena, size_t size) {
     Cn_Chained_Arena_Block_Header *header = CN_CHAINED_ARENA_BLOCK_HEADER(arena->block);
     size_t decrease;
+
+    size = CN_ALIGN_UP(size, arena->alignment);
 
     while (size > 0) {
         if (header->allocated == 0) {
@@ -12520,9 +12568,9 @@ CNDEF Cn_String cn__diagnostic_format_alloc(const char *format, va_list args) {
     int64_t needed_length = vsnprintf(NULL, 0, format, args_copy) + 1;
     va_end(args_copy);
 
-    // 2. Allocating buffer
-    // Size is rounded up to 8 bytes, so notes allocated after it in the same arena stay aligned.
-    void *message_buffer = cn_chained_arena_alloc(&cn__diagnostic_arena, (needed_length + 7) & ~(int64_t)7);
+    // 2. Allocating buffer, allocation will be aligned, because arena is made 
+    // 8 bytes aligned so notes allocated in there are aligned.
+    void *message_buffer = cn_chained_arena_alloc(&cn__diagnostic_arena, needed_length);
 
     // 3. Write the formatted string into the buffer
     vsnprintf(message_buffer, needed_length, format, args);
@@ -12535,7 +12583,7 @@ CNDEF bool cn_diagnostic_begin(Cn_Location loc, Cn_Diagnostic_Level level, Cn_Di
     if (CN__DIAGNOSTIC_GROUPS[domain->codes[code].group].disabled)  return false;
 
     if (cn__diagnostic_arena.block == NULL) {
-        cn__diagnostic_arena = cn_chained_arena_make(2048);
+        cn__diagnostic_arena = cn_chained_arena_make(2048, .alignment = 8);
     }
 
     if (cn__diagnostic_annotations == NULL) {
@@ -13710,8 +13758,6 @@ CNDEF const Cn_Type *cn__gnu_analyze_typeof(Cn_Ast_Node *type_specifier) {
 }
 #endif // CN_GNU
 
-#define CN__ALIGN_UP(x, a) (((x) + (a) - 1) & ~((a) - 1))
-
 typedef enum {
     CN__ALIGNMENT_NATURAL = 0,
     CN__ALIGNMENT_PACKED  = 1
@@ -13842,7 +13888,7 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
                 int64_t added_offset = 0;
                 switch (kind) {
                     case CN_AST_STRUCT_SPECIFIER:
-                        added_offset = CN__ALIGN_UP(pre_offset + pre_size, anonymous_alignment);
+                        added_offset = CN_ALIGN_UP(pre_offset + pre_size, anonymous_alignment);
                         break;
                     case CN_AST_UNION_SPECIFIER:
                         added_offset = 0;
@@ -13976,7 +14022,7 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
             // 4. Getting member offset.
             switch (kind) {
                 case CN_AST_STRUCT_SPECIFIER:
-                        member.offset = CN__ALIGN_UP(pre_offset + pre_size, member.alignment);
+                        member.offset = CN_ALIGN_UP(pre_offset + pre_size, member.alignment);
                         break;
                 case CN_AST_UNION_SPECIFIER:
                         member.offset = 0;
@@ -14009,10 +14055,10 @@ CNDEF bool cn__analyze_members(Cn_Ast_Kind kind, Cn_Ast_Nodes member_declaration
 
     switch (kind) {
         case CN_AST_STRUCT_SPECIFIER:
-            *size = CN__ALIGN_UP(pre_offset + pre_size, max_alignment);
+            *size = CN_ALIGN_UP(pre_offset + pre_size, max_alignment);
             break;
         case CN_AST_UNION_SPECIFIER:
-            *size = CN__ALIGN_UP(max_size, max_alignment);
+            *size = CN_ALIGN_UP(max_size, max_alignment);
             break;
         default: CN_UNREACHABLE("Unreachable switch case in member analysis.");
     }
@@ -23429,12 +23475,12 @@ CNDEF Cn_String cn__tu_emit_and_rollback(Cn_Ast_Node *node, Cn_Tu_Saved *state) 
 }
 
 CNDEF bool cn__tu_data_init(Cn_Tu_Data *data) {
-    data->ast_arena = cn_chained_arena_make(CN_AST_ARENA_BLOCK_CAP);
-    data->output_arena = cn_chained_arena_make(4096);
-    data->type_arena = cn_chained_arena_make(CN_AST_TYPE_ARENA_BLOCK_CAP);
-    data->type_ptr_set = cn_hash_set_make(const Cn_Type *, CN_AST_TYPE_PTR_SET_INITIAL_CAP, (Cn_Hash_Function *)cn_ast_type_ptr_hash, (Cn_Equals_Function *)cn_ast_type_ptr_equals);
-    data->type_children_arena = cn_chained_arena_make(CN_AST_TYPE_CHILDREN_ARENA_BLOCK_CAP);
-    data->type_member_list = cn_array_list_make(Cn_Type_Member, CN_AST_TYPE_MEMBER_LIST_INITIAL_CAP);
+    data->ast_arena             = cn_chained_arena_make(CN_AST_ARENA_BLOCK_CAP, .alignment = 8);
+    data->output_arena          = cn_chained_arena_make(4096, .alignment = 1);
+    data->type_arena            = cn_chained_arena_make(CN_AST_TYPE_ARENA_BLOCK_CAP, .alignment = 8);
+    data->type_ptr_set          = cn_hash_set_make(const Cn_Type *, CN_AST_TYPE_PTR_SET_INITIAL_CAP, (Cn_Hash_Function *)cn_ast_type_ptr_hash, (Cn_Equals_Function *)cn_ast_type_ptr_equals);
+    data->type_children_arena   = cn_chained_arena_make(CN_AST_TYPE_CHILDREN_ARENA_BLOCK_CAP, .alignment = 8);
+    data->type_member_list      = cn_array_list_make(Cn_Type_Member, CN_AST_TYPE_MEMBER_LIST_INITIAL_CAP);
 
     data->binding_list = cn_array_list_make(Cn_Binding, CN_AST_BINDING_LIST_INITIAL_CAP);
     // Inserting first element as NIL.
@@ -23455,16 +23501,17 @@ CNDEF bool cn__tu_data_init(Cn_Tu_Data *data) {
         if (data->binding_list == NULL) return -1;
     }
 
-    data->label_binding_table = cn_hash_table_make(Cn_String, Cn_Binding_Idx, CN_AST_LABEL_BINDING_TABLE_INITIAL_CAP,(Cn_Hash_Function *)cn_str_hash, (Cn_Equals_Function *)cn_str_equals);
-    data->binding_defined_idx_list = cn_array_list_make(Cn_Binding_Idx, 16);
-    data->scoped_strings_arena = cn_chained_arena_make(CN_AST_SCOPED_STRINGS_ARENA_BLOCK_CAP);
-    data->permanent_strings_arena = cn_chained_arena_make(CN_AST_PERMANENT_STRINGS_ARENA_BLOCK_CAP);
-    data->scope_stack = cn_array_list_make(Cn_Scope, CN_AST_SCOPE_STACK_INITIAL_CAP);
-    data->ptr_stack = cn_array_list_make(Cn_Ast_Node *, CN_AST_PTR_STACK_INITIAL_CAP);
-    data->warning_count = 0;
-    data->error_count = 0;
+    data->label_binding_table       = cn_hash_table_make(Cn_String, Cn_Binding_Idx, CN_AST_LABEL_BINDING_TABLE_INITIAL_CAP,(Cn_Hash_Function *)cn_str_hash, (Cn_Equals_Function *)cn_str_equals);
+    data->binding_defined_idx_list  = cn_array_list_make(Cn_Binding_Idx, 16);
+    data->scoped_strings_arena      = cn_chained_arena_make(CN_AST_SCOPED_STRINGS_ARENA_BLOCK_CAP, .alignment = 1);
+    data->permanent_strings_arena   = cn_chained_arena_make(CN_AST_PERMANENT_STRINGS_ARENA_BLOCK_CAP, .alignment = 1);
+    data->scope_stack               = cn_array_list_make(Cn_Scope, CN_AST_SCOPE_STACK_INITIAL_CAP);
+    data->ptr_stack                 = cn_array_list_make(Cn_Ast_Node *, CN_AST_PTR_STACK_INITIAL_CAP);
 
-    cn__tu_data = data;
+    data->warning_count = 0;
+    data->error_count   = 0;
+                        
+    cn__tu_data = data; 
 
     return 0;
 }
@@ -23627,12 +23674,13 @@ CNDEF void cn_tu_log_types(Cn_Translation_Unit *tu) {
         void *block = tu->data.type_arena.block;
         Cn_Chained_Arena_Block_Header *h;
         while(true) {
-            cn_chained_arena_foreach_in_block(Cn_Type, type, block) {
+            h = CN_CHAINED_ARENA_BLOCK_HEADER(block);
+
+            CN_FOREACH_IN(Cn_Type, type, block, h->allocated) {
                 cn_type_print(type);
                 fputc('\n', stderr);
             }
 
-            h = CN_CHAINED_ARENA_BLOCK_HEADER(block);
             if (h->prev == NULL) break;
 
             block = h->prev;
@@ -24407,6 +24455,7 @@ static Cn_Ast_Info cn__ast_infos[CN_AST__END] = {
 
 /* 
     Revision history:
+        0.4.2 ()            Added optional alignment setting for arena allocators, now they align all allocations to that value.
         0.4.1 (2027-01-01)  Fixed `cn_hash_table_remove` bug, not decrementing count.
                             Revise `cn_hash_table_remove` and `cn_hash_set_removed` now both don't leave DELETED slots.
                                 - `CN_HASH_TABLE_SLOT_DELETED` and `CN_HASH_SET_SLOT_DELETED` are now removed.
